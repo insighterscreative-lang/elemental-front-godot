@@ -57,22 +57,16 @@ jobs:
         continue-on-error: true
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb mesa-vulkan-drivers libgl1-mesa-dri >/dev/null
-          mkdir -p shots
-          timeout 240 xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-driver vulkan --resolution 1600x900 --windowed -- --shots "$PWD/shots" 2>&1 | grep -vE "^\s*$" | tail -40 || true
-          if [ -z "$(ls shots)" ]; then
+          S=$RUNNER_TEMP/shots; mkdir -p $S
+          timeout 240 xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-driver vulkan --resolution 1600x900 --windowed -- --shots "$S" 2>&1 | grep -vE "^\s*$" | tail -40 || true
+          if [ -z "$(ls $S)" ]; then
             echo "Vulkan no funciono, probando modo compatible"
-            timeout 240 xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-method gl_compatibility --resolution 1600x900 --windowed -- --shots "$PWD/shots" 2>&1 | tail -40 || true
+            timeout 240 xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-method gl_compatibility --resolution 1600x900 --windowed -- --shots "$S" 2>&1 | tail -40 || true
           fi
-          ls -la shots
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: capturas
-          path: |
-            shots/
-            import.log
-            test.log
-          retention-days: 7
+          ls -la $S
+          cp import.log test.log $S/ 2>/dev/null || true
+          cd $S && git init -q -b capturas && git add -A && git -c user.name=ci -c user.email=ci@x commit -qm "capturas ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" capturas
 
       - name: Exportar .exe
         run: |
