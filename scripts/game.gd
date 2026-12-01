@@ -45,11 +45,16 @@ var sel_wp := "espada"
 var sel_mode := "oleadas"
 var sel_map := "santuario"
 var autotest := false
+var shots_dir := ""
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	autotest = "--autotest" in OS.get_cmdline_user_args()
+	var args := OS.get_cmdline_user_args()
+	autotest = "--autotest" in args
+	var i := args.find("--shots")
+	if i >= 0 and i + 1 < args.size():
+		shots_dir = args[i + 1]
 	load_cfg()
 	apply_inputs()
 

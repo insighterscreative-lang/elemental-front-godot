@@ -115,6 +115,8 @@ func _process(dt: float) -> void:
 		_menu_camera()
 	if Game.autotest:
 		_autotest(dt)
+	elif Game.shots_dir != "":
+		_shots(dt)
 
 
 ## Camara del menu: encuadra al personaje a la derecha de la pantalla.
@@ -138,6 +140,8 @@ func _autotest(dt: float) -> void:
 			if _test_t > 1.0:
 				for e in Game.EL_ORDER:
 					player.set_element(e)
+					var n := player.model.player.get_animation_list().size() if player.model.player else 0
+					print("AUTOTEST modelo ", e, " animaciones ", n, " altura ", player.model.height)
 				print("AUTOTEST modelos cargados")
 				_test_step = 1
 		1:
@@ -162,3 +166,52 @@ func _autotest(dt: float) -> void:
 			print("AUTOTEST OK")
 			get_tree().quit()
 			_test_step = 5
+
+
+## Modo capturas: GitHub saca fotos del juego para revisar como se ve.
+func _shot(name: String) -> void:
+	var img := get_viewport().get_texture().get_image()
+	img.save_png(Game.shots_dir.path_join(name + ".png"))
+	print("CAPTURA ", name)
+
+
+func _shots(dt: float) -> void:
+	_test_t += dt
+	match _test_step:
+		0:
+			if _test_t > 4.0:
+				_shot("01_menu")
+				start_game()
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				_test_t = 0.0
+				_test_step = 1
+		1:
+			if _test_t > 1.5:
+				_shot("02_juego")
+				player.sim_move = Vector2(0, 1)
+				_test_t = 0.0
+				_test_step = 2
+		2:
+			if _test_t > 0.6:
+				_shot("03_corriendo")
+				player.sim_move = Vector2.ZERO
+				cam.yaw += 2.4
+				_test_t = 0.0
+				_test_step = 3
+		3:
+			if _test_t > 0.8:
+				player._attack(cam.yaw)
+				_test_t = 0.0
+				_test_step = 4
+		4:
+			if _test_t > 0.25:
+				_shot("04_ataque")
+				cam.zoom_t = 1.0
+				cam.pitch = 0.5
+				_test_t = 0.0
+				_test_step = 5
+		5:
+			if _test_t > 1.2:
+				_shot("05_vista_lejana")
+				get_tree().quit()
+				_test_step = 6

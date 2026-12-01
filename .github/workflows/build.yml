@@ -53,11 +53,33 @@ jobs:
           fi
           grep -q "AUTOTEST OK" test.log || { echo "La prueba no termino"; exit 1; }
 
+      - name: Capturas del juego
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb mesa-vulkan-drivers libgl1-mesa-dri >/dev/null
+          mkdir -p shots
+          timeout 240 xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-driver vulkan --resolution 1600x900 --windowed -- --shots "$PWD/shots" 2>&1 | grep -vE "^\s*$" | tail -40 || true
+          if [ -z "$(ls shots)" ]; then
+            echo "Vulkan no funciono, probando modo compatible"
+            timeout 240 xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-method gl_compatibility --resolution 1600x900 --windowed -- --shots "$PWD/shots" 2>&1 | tail -40 || true
+          fi
+          ls -la shots
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: capturas
+          path: |
+            shots/
+            import.log
+            test.log
+          retention-days: 7
+
       - name: Exportar .exe
         run: |
           mkdir -p build
           godot --headless --path . --export-release "Windows" build/ElementalFront.exe 2>&1 | tail -30
           ls -la build
+          du -sh .godot/imported; ls -S -l .godot/imported | head -15
           test -f build/ElementalFront.exe
 
       - uses: actions/upload-artifact@v4
