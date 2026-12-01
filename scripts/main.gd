@@ -283,3 +283,148 @@ func _shots(dt: float) -> void:
 				_shot("06_lateral")
 				get_tree().quit()
 				_test_step = 7
+
+
+# ------------------------------------------------------------------
+# Combate y oleadas (updateWaves, nextWave, planWave de la web)
+# ------------------------------------------------------------------
+
+func _clear_enemies() -> void:
+	for e in enemies:
+		if is_instance_valid(e):
+			e.queue_free()
+	enemies.clear()
+	for p in projs:
+		if is_instance_valid(p):
+			p.queue_free()
+	projs.clear()
+	if hud:
+		hud.set_wave("", "")
+
+
+func plan_wave(n: int) -> Dictionary:
+	var i := (n - 1) % 10
+	var cnt := mini(20, 2 + n + n / 2)
+	var q: Array = []
+	if Game.sel_mode == "jefes" or i == 9:
+		q.append("boss")
+		for k in mini(8, 2 + n / 5):
+			q.append("grunt" if k % 3 != 2 else "caster")
+		return {"t": "JEFE", "s": "COLOSO", "q": q, "cap": 7}
+	for k in cnt:
+		var r := randf()
+		if n >= 3 and r < 0.12 + n * 0.01:
+			q.append("brute")
+		elif n >= 2 and r < 0.38:
+			q.append("caster")
+		else:
+			q.append("grunt")
+	if i == 4 or i == 8:
+		for k in 3:
+			q.append("grunt")
+		return {"t": "OLEADA %d" % n, "s": "ASALTO", "q": q, "cap": 8}
+	return {"t": "OLEADA %d" % n, "s": "LA HORDA", "q": q, "cap": 6}
+
+
+func next_wave() -> void:
+	wave += 1
+	var P := plan_wave(wave)
+	spawn_q = P["q"]
+	spawn_cap = P["cap"]
+	wave_state = "inter"
+	wave_timer = 3.4
+	if hud:
+		hud.banner(P["t"], P["s"])
+
+
+func spawn_enemy(kind: String, at = null) -> Enemy:
+	var p: Vector3
+	if at == null:
+		var ps := PORTALS.duplicate()
+		var pp := player.global_position
+		ps.sort_custom(func(a, b): return Vector2(b.x - pp.x, b.z - pp.z).length() < Vector2(a.x - pp.x, a.z - pp.z).length())
+		p = ps[randi() % 2]
+		p.x += randf_range(-1.5, 1.5)
+		p.z += randf_range(-1.5, 1.5)
+	else:
+		p = at
+	var e := Enemy.new()
+	add_child(e)
+	e.setup(kind, maxi(1, wave), self, p)
+	enemies.append(e)
+	return e
+
+
+func enemy_shoot(from: Vector3, dir: Vector3, speed: float, dmg: float, c: Color, r: float) -> void:
+	var pr := Projectile.new()
+	add_child(pr)
+	pr.setup(self, from, dir, speed, dmg, c, r, true)
+	projs.append(pr)
+
+
+func player_shoot(from: Vector3, dir: Vector3, speed: float, dmg: float, c: Color) -> void:
+	var pr := Projectile.new()
+	add_child(pr)
+	pr.setup(self, from, dir, speed, dmg, c, 0.22, false)
+	projs.append(pr)
+
+
+func shake(v: float) -> void:
+	cam.shake = maxf(cam.shake, v)
+
+
+func on_enemy_killed(e) -> void:
+	kills += 1
+	score += int(e.def["score"])
+	Fx.burst(self, e.center(), e.def["glow"], 24, 6.0, 0.6)
+
+
+func on_player_dead() -> void:
+	dead_t = 0.0
+	if hud:
+		hud.banner("HAS CAIDO", "OLEADA %d   PUNTOS %d" % [wave, score])
+
+
+func _tick_play(dt: float) -> void:
+	var alive_n := 0
+	for i in range(enemies.size() - 1, -1, -1):
+		var e = enemies[i]
+		if not is_instance_valid(e):
+			enemies.remove_at(i)
+			continue
+		e.tick(dt, player, enemies)
+		if is_instance_valid(e) and e.alive:
+			alive_n += 1
+	for i in range(projs.size() - 1, -1, -1):
+		var p := projs[i]
+		if not is_instance_valid(p) or not p.tick(dt):
+			if is_instance_valid(p):
+				p.queue_free()
+			projs.remove_at(i)
+	if wave_state == "inter":
+		wave_timer -= dt
+		if wave_timer <= 0.0:
+			wave_state = "active"
+			spawn_t = 0.0
+	elif wave_state == "active":
+		spawn_t -= dt
+		if spawn_q.size() > 0 and spawn_t <= 0.0 and alive_n < spawn_cap:
+			var k: String = spawn_q.pop_front()
+			spawn_enemy(k)
+			spawn_t = 1.5 if k == "boss" else 0.55
+		if spawn_q.is_empty() and alive_n == 0:
+			wave_state = "clear"
+			wave_timer = 2.5
+			if hud:
+				hud.banner("OLEADA SUPERADA", "")
+			player.hp = minf(player.max_hp, player.hp + player.max_hp * 0.25)
+	elif wave_state == "clear":
+		wave_timer -= dt
+		if wave_timer <= 0.0:
+			next_wave()
+	if hud:
+		hud.set_wave("OLEADA %d" % wave if wave > 0 else "", "%d PTS" % score)
+	if player.dead:
+		dead_t += dt
+		if dead_t > 3.5:
+			show_menu()
