@@ -1,0 +1,122 @@
+class_name MainMenu
+extends Control
+## Menu principal con estetica de juego: logo, elemento, arma, modo y JUGAR.
+
+signal play_pressed
+signal element_changed(el: String)
+
+const TILE := Vector2(112, 52)
+const GAP := 10
+
+var _el_btns := {}
+var _wp_btns := {}
+var _md_btns := {}
+
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	# Degradado oscuro a la izquierda para que se lea el menu sobre la escena
+	var shade := TextureRect.new()
+	var gt := GradientTexture2D.new()
+	var g := Gradient.new()
+	g.set_color(0, Color(0.02, 0.02, 0.03, 0.92))
+	g.set_color(1, Color(0.02, 0.02, 0.03, 0.0))
+	gt.gradient = g
+	gt.fill_from = Vector2(0, 0)
+	gt.fill_to = Vector2(1, 0)
+	gt.width = 256
+	gt.height = 4
+	shade.texture = gt
+	shade.stretch_mode = TextureRect.STRETCH_SCALE
+	shade.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	shade.custom_minimum_size = Vector2(900, 0)
+	shade.size = Vector2(900, 0)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(shade)
+
+	var root := VBoxContainer.new()
+	root.position = Vector2(80, 60)
+	root.add_theme_constant_override("separation", 22)
+	add_child(root)
+
+	var logo := TextureRect.new()
+	logo.texture = load("res://assets/ui/logo.webp")
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.custom_minimum_size = Vector2(_row_w(6), 150)
+	root.add_child(logo)
+
+	root.add_child(_section("ELEMENTO", _row(Game.EL_ORDER, _el_btns, func(k): return Game.EL[k]["n"], func(k): return Game.el_color(k), _on_el)))
+	root.add_child(_section("ARMA", _row(Game.WP_ORDER, _wp_btns, func(k): return Game.WP_NAMES[k], func(_k): return UIStyle.GOLD, _on_wp)))
+	root.add_child(_section("MODO", _row(Game.MODES.keys(), _md_btns, func(k): return Game.MODES[k], func(_k): return UIStyle.GOLD, _on_md)))
+
+	var btns := VBoxContainer.new()
+	btns.add_theme_constant_override("separation", GAP)
+	var play := UIStyle.main_button("JUGAR", Vector2(_row_w(6), 66))
+	play.pressed.connect(func(): play_pressed.emit())
+	btns.add_child(play)
+	var quit := UIStyle.ghost_button("SALIR", Vector2(_row_w(6), 46))
+	quit.pressed.connect(func(): get_tree().quit())
+	btns.add_child(quit)
+	root.add_child(btns)
+
+	var credit := UIStyle.label("Powered by Insighters", 13, Color(1, 1, 1, 0.35))
+	add_child(credit)
+	credit.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 24)
+
+	_refresh()
+
+
+func _row_w(n: int) -> float:
+	return TILE.x * n + GAP * (n - 1)
+
+
+func _section(title: String, content: Control) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	v.add_child(UIStyle.label(title, 13, UIStyle.GOLD, UIStyle.head_font()))
+	v.add_child(content)
+	return v
+
+
+func _row(keys: Array, store: Dictionary, name_of: Callable, col_of: Callable, cb: Callable) -> GridContainer:
+	var grid := GridContainer.new()
+	grid.columns = 6
+	grid.add_theme_constant_override("h_separation", GAP)
+	grid.add_theme_constant_override("v_separation", GAP)
+	for k in keys:
+		var b := UIStyle.tile(str(name_of.call(k)).to_upper(), col_of.call(k), TILE, 13)
+		b.pressed.connect(cb.bind(k))
+		store[k] = b
+		grid.add_child(b)
+	return grid
+
+
+func _on_el(k: String) -> void:
+	Game.sel_el = k
+	Game.save_cfg()
+	_refresh()
+	element_changed.emit(k)
+
+
+func _on_wp(k: String) -> void:
+	Game.sel_wp = k
+	Game.save_cfg()
+	_refresh()
+
+
+func _on_md(k: String) -> void:
+	Game.sel_mode = k
+	Game.save_cfg()
+	_refresh()
+
+
+func _refresh() -> void:
+	for k in _el_btns:
+		(_el_btns[k] as Button).set_pressed_no_signal(k == Game.sel_el)
+	for k in _wp_btns:
+		(_wp_btns[k] as Button).set_pressed_no_signal(k == Game.sel_wp)
+	for k in _md_btns:
+		(_md_btns[k] as Button).set_pressed_no_signal(k == Game.sel_mode)

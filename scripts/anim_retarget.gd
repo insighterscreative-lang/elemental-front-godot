@@ -1,0 +1,167 @@
+class_name AnimRetarget
+extends RefCounted
+## Pasa animaciones de Mixamo de un esqueleto a otro.
+## Misma idea que knClips() en la web: por cada hueso se toma cuanto giro
+## respecto a su pose de reposo en el esqueleto origen y se aplica ese mismo
+## giro (en espacio global) sobre la pose de reposo del esqueleto destino.
+
+const FPS := 30.0
+
+static var _src_cache := {}
+
+
+static func norm(bone: String) -> String:
+	var n := bone
+	var i := n.find("mixamorig")
+	if i >= 0:
+		n = n.substr(i + 9)
+		while n.length() > 0 and (n[0] == ":" or n[0] == "_" or n[0].is_valid_int()):
+			n = n.substr(1)
+	return n
+
+
+static func find_skeleton(n: Node) -> Skeleton3D:
+	if n is Skeleton3D:
+		return n
+	for c in n.get_children():
+		var s := find_skeleton(c)
+		if s:
+			return s
+	return null
+
+
+static func find_player(n: Node) -> AnimationPlayer:
+	if n is AnimationPlayer:
+		return n
+	for c in n.get_children():
+		var p := find_player(c)
+		if p:
+			return p
+	return null
+
+
+## Carga (una sola vez) un archivo de animaciones fuente.
+static func source(path: String) -> Dictionary:
+	if _src_cache.has(path):
+		return _src_cache[path]
+	var out := {}
+	var ps: PackedScene = load(path)
+	if ps == null:
+		push_warning("No se pudo cargar " + path)
+		_src_cache[path] = out
+		return out
+	var inst := ps.instantiate()
+	var sk := find_skeleton(inst)
+	var ap := find_player(inst)
+	if sk and ap:
+		out = {"node": inst, "skel": sk, "player": ap}
+	_src_cache[path] = out
+	return out
+
+
+## Devuelve una Animation lista para el esqueleto destino.
+## dst_path: ruta del Skeleton3D relativa al root_node del AnimationPlayer destino.
+static func retarget(src_path: String, clip: String, dst: Skeleton3D, dst_path: String, loop := true) -> Animation:
+	var S := source(src_path)
+	if S.is_empty():
+		return null
+	var ssk: Skeleton3D = S["skel"]
+	var sap: AnimationPlayer = S["player"]
+	if not sap.has_animation(clip):
+		return null
+	var a: Animation = sap.get_animation(clip)
+
+	# Mapa nombre normalizado -> indice
+	var smap := {}
+	for i in ssk.get_bone_count():
+		smap[norm(ssk.get_bone_name(i))] = i
+	var tmap := {}
+	for i in dst.get_bone_count():
+		tmap[i] = smap.get(norm(dst.get_bone_name(i)), -1)
+
+	# Pistas de rotacion/posicion del origen por hueso
+	var rot_tr := {}
+	var pos_tr := {}
+	for t in a.get_track_count():
+		var p := a.track_get_path(t)
+		if p.get_subname_count() == 0:
+			continue
+		var bi := ssk.find_bone(p.get_concatenated_subnames())
+		if bi < 0:
+			continue
+		match a.track_get_type(t):
+			Animation.TYPE_ROTATION_3D:
+				rot_tr[bi] = t
+			Animation.TYPE_POSITION_3D:
+				pos_tr[bi] = t
+
+	# Rotaciones globales de reposo
+	var sgr := []
+	for i in ssk.get_bone_count():
+		sgr.append(ssk.get_bone_global_rest(i).basis.get_rotation_quaternion())
+	var tgr := []
+	for i in dst.get_bone_count():
+		tgr.append(dst.get_bone_global_rest(i).basis.get_rotation_quaternion())
+
+	var s_hips: int = smap.get("Hips", -1)
+	var t_hips := -1
+	for i in dst.get_bone_count():
+		if norm(dst.get_bone_name(i)) == "Hips":
+			t_hips = i
+			break
+	var hk := 1.0
+	if s_hips >= 0 and t_hips >= 0:
+		var sy := ssk.get_bone_rest(s_hips).origin.y
+		var ty := dst.get_bone_rest(t_hips).origin.y
+		if absf(sy) > 0.0001:
+			hk = ty / sy
+
+	var out := Animation.new()
+	out.length = a.length
+	out.loop_mode = Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
+	var otr := {}
+	for i in dst.get_bone_count():
+		var ti := out.add_track(Animation.TYPE_ROTATION_3D)
+		out.track_set_path(ti, NodePath(dst_path + ":" + dst.get_bone_name(i)))
+		otr[i] = ti
+	var hip_tr := -1
+	if t_hips >= 0:
+		hip_tr = out.add_track(Animation.TYPE_POSITION_3D)
+		out.track_set_path(hip_tr, NodePath(dst_path + ":" + dst.get_bone_name(t_hips)))
+
+	var nf := maxi(2, int(round(a.length * FPS)) + 1)
+	var sg := []
+	sg.resize(ssk.get_bone_count())
+	var tg := []
+	tg.resize(dst.get_bone_count())
+	for f in nf:
+		var tm := minf(a.length, float(f) / FPS)
+		# Pose global del origen
+		for i in ssk.get_bone_count():
+			var lq: Quaternion
+			if rot_tr.has(i):
+				lq = a.rotation_track_interpolate(rot_tr[i], tm)
+			else:
+				lq = ssk.get_bone_rest(i).basis.get_rotation_quaternion()
+			var par := ssk.get_bone_parent(i)
+			sg[i] = (sg[par] * lq) if (par >= 0 and sg[par] != null) else lq
+		# Pose destino
+		for i in dst.get_bone_count():
+			var par := dst.get_bone_parent(i)
+			var pg: Quaternion = tg[par] if (par >= 0 and tg[par] != null) else Quaternion.IDENTITY
+			var si: int = tmap[i]
+			var want: Quaternion
+			if si >= 0:
+				var d: Quaternion = sg[si] * (sgr[si] as Quaternion).inverse()
+				want = d * tgr[i]
+			else:
+				want = pg * dst.get_bone_rest(i).basis.get_rotation_quaternion()
+			tg[i] = want.normalized()
+			var local: Quaternion = (pg.inverse() * want).normalized()
+			out.rotation_track_insert_key(otr[i], tm, local)
+		if hip_tr >= 0:
+			var hp := ssk.get_bone_rest(s_hips).origin
+			if pos_tr.has(s_hips):
+				hp = a.position_track_interpolate(pos_tr[s_hips], tm)
+			out.position_track_insert_key(hip_tr, tm, hp * hk)
+	return out

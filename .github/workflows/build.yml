@@ -1,0 +1,77 @@
+name: Crear juego para Windows
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: { group: build, cancel-in-progress: true }
+env:
+  GODOT: "4.5.1"
+jobs:
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache de Godot
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT }}
+
+      - name: Descargar Godot
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot && cd ~/godot
+          B=https://github.com/godotengine/godot/releases/download/${GODOT}-stable
+          wget -q $B/Godot_v${GODOT}-stable_linux.x86_64.zip
+          wget -q $B/Godot_v${GODOT}-stable_export_templates.tpz
+          unzip -q Godot_v${GODOT}-stable_linux.x86_64.zip
+          rm Godot_v${GODOT}-stable_linux.x86_64.zip
+
+      - name: Preparar Godot
+        run: |
+          cd ~/godot
+          ln -sf ~/godot/Godot_v${GODOT}-stable_linux.x86_64 /usr/local/bin/godot || sudo ln -sf ~/godot/Godot_v${GODOT}-stable_linux.x86_64 /usr/local/bin/godot
+          T=~/.local/share/godot/export_templates/${GODOT}.stable
+          mkdir -p $T
+          unzip -q -o Godot_v${GODOT}-stable_export_templates.tpz -d /tmp/tpl
+          mv /tmp/tpl/templates/* $T/
+
+      - name: Importar recursos
+        run: |
+          godot --headless --path . --import 2>&1 | tee import.log | grep -iE "error|warning" | head -80 || true
+
+      - name: Prueba automatica
+        run: |
+          timeout 300 godot --headless --path . -- --autotest 2>&1 | tee test.log || true
+          echo "-----"
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|AUTOTEST FALLO" test.log; then
+            echo "La prueba encontro errores"; exit 1
+          fi
+          grep -q "AUTOTEST OK" test.log || { echo "La prueba no termino"; exit 1; }
+
+      - name: Exportar .exe
+        run: |
+          mkdir -p build
+          godot --headless --path . --export-release "Windows" build/ElementalFront.exe 2>&1 | tail -30
+          ls -la build
+          test -f build/ElementalFront.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ElementalFront-windows
+          path: build/ElementalFront.exe
+          retention-days: 14
+
+      - name: Publicar en Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete ultima --yes --cleanup-tag 2>/dev/null || true
+          gh release create ultima build/ElementalFront.exe \
+            --title "Elemental Front (version Godot) ultima" \
+            --notes "Descarga ElementalFront.exe y abrelo. No necesita instalacion. Compilado desde el commit ${GITHUB_SHA::7}." \
+            --target ${GITHUB_SHA}
