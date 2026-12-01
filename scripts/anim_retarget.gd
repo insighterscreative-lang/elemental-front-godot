@@ -101,7 +101,10 @@ static func retarget(src_path: String, clip: String, dst: Skeleton3D, dst_path: 
 		for i in tmap:
 			if int(tmap[i]) >= 0:
 				mapped += 1
-		debug = "pistas=%d rot=%d pos=%d huesos_dst=%d mapeados=%d ej_pista=%s ej_dst=%s" % [a.get_track_count(), rot_tr.size(), pos_tr.size(), dst.get_bone_count(), mapped, str(a.track_get_path(0)) if a.get_track_count() > 0 else "-", dst.get_bone_name(0)]
+		var tys := []
+		for t in mini(8, a.get_track_count()):
+			tys.append("%d:%s" % [a.track_get_type(t), str(a.track_get_path(t)).get_slice(":", 1)])
+		debug = "tipos=" + ",".join(tys) + " largo=%.2f " % a.length + "pistas=%d rot=%d pos=%d huesos_dst=%d mapeados=%d ej_pista=%s ej_dst=%s" % [a.get_track_count(), rot_tr.size(), pos_tr.size(), dst.get_bone_count(), mapped, str(a.track_get_path(0)) if a.get_track_count() > 0 else "-", dst.get_bone_name(0)]
 
 	# Rotaciones globales de reposo
 	var sgr := []
