@@ -18,6 +18,27 @@ const DASH := {
 	"tierra": [5.0, 0.2, 1.6],
 }
 
+## Combos de cada arma (WP de la web): t=duracion, hit=momento del golpe.
+const WP := {
+	"espada": {"mode": "falloff", "combo": [
+		{"t": 0.36, "hit": 0.14, "dmg": 24.0, "range": 2.75, "arc": 2.4, "clip": "slash"},
+		{"t": 0.36, "hit": 0.14, "dmg": 24.0, "range": 2.75, "arc": 2.4, "clip": "slash3"},
+		{"t": 0.6, "hit": 0.28, "dmg": 44.0, "range": 3.0, "arc": 1.7, "clip": "slash5", "heavy": true}]},
+	"lanza": {"mode": "single", "combo": [
+		{"t": 0.26, "hit": 0.09, "dmg": 24.0, "range": 5.0, "arc": 0.55, "clip": "slash"},
+		{"t": 0.26, "hit": 0.09, "dmg": 24.0, "range": 5.0, "arc": 0.55, "clip": "slash3"},
+		{"t": 0.42, "hit": 0.17, "dmg": 48.0, "range": 5.6, "arc": 0.6, "clip": "slash5", "heavy": true}]},
+	"martillo": {"mode": "aoe", "combo": [
+		{"t": 0.7, "hit": 0.36, "dmg": 34.0, "range": 3.0, "arc": 1.7, "clip": "slash5"},
+		{"t": 0.66, "hit": 0.32, "dmg": 30.0, "range": 2.9, "arc": 2.2, "clip": "slash3"}]},
+	"dagas": {"mode": "single", "combo": [
+		{"t": 0.16, "hit": 0.06, "dmg": 9.0, "range": 1.85, "arc": 1.2, "clip": "slash"},
+		{"t": 0.16, "hit": 0.06, "dmg": 9.0, "range": 1.85, "arc": 1.2, "clip": "slash3"},
+		{"t": 0.16, "hit": 0.06, "dmg": 9.0, "range": 1.85, "arc": 1.2, "clip": "slash"},
+		{"t": 0.28, "hit": 0.12, "dmg": 18.0, "range": 1.95, "arc": 1.4, "clip": "slash5", "heavy": true}]},
+	"arco": {"mode": "ranged", "cd": 0.9, "dmg": 24.7, "speed": 55.0},
+}
+
 var el := "luz"
 var weapon := "espada"
 var yaw := PI
@@ -37,7 +58,11 @@ var dash := {}  # {dir, v, t}
 var blocking := false
 var sprint := false
 var dead := false
-var atk := {}  # ataque en curso {clip, t, len}
+var atk := {}  # ataque en curso {step, t, done, queued}
+var ranged_cd := 0.0
+var inv := 0.0
+var hurt_t := 0.0
+var game
 var combo := 0
 var combo_t := 0.0
 
@@ -70,6 +95,7 @@ func set_element(e: String) -> void:
 	add_child(model)
 	model.setup(e)
 	model.rotation.y = yaw
+	model.set_weapon(weapon, e)
 
 
 func fwd_of(a: float) -> Vector3:
@@ -79,6 +105,8 @@ func fwd_of(a: float) -> Vector3:
 func _physics_process(dt: float) -> void:
 	dash_cd -= dt
 	combo_t -= dt
+	inv -= dt
+	hurt_t -= dt
 	stam_delay -= dt
 	mana = minf(max_mana, mana + 9.0 * dt)
 	if stam_delay <= 0.0:
@@ -181,36 +209,136 @@ func _start_dash(d: Vector3) -> void:
 
 
 func _attack(cam_yaw: float) -> void:
-	if not atk.is_empty() or not dash.is_empty() or model == null:
-		if not atk.is_empty():
-			atk["queued"] = true
+	if dead or model == null:
+		return
+	var W: Dictionary = WP.get(weapon, WP["espada"])
+	if W["mode"] == "ranged":
+		_shoot(cam_yaw)
+		return
+	if not atk.is_empty():
+		atk["queued"] = true
+		return
+	if not dash.is_empty():
 		return
 	if combo_t <= 0.0:
 		combo = 0
-	var clips := ["slash", "slash3", "slash5"]
-	var c: String = clips[combo % clips.size()]
-	combo = (combo + 1) % clips.size()
-	combo_t = 1.2
+	var steps: Array = W["combo"]
+	var st: Dictionary = steps[combo % steps.size()]
+	combo = (combo + 1) % steps.size()
+	combo_t = float(st["t"]) + 0.6
 	yaw = cam_yaw
-	var ln := 0.9
-	if model.player and model.player.has_animation(c):
-		ln = model.player.get_animation(c).length * 0.7
-	atk = {"clip": c, "t": 0.0, "len": ln, "queued": false}
-	model.play(c, 0.08, 1.4)
+	atk = {"step": st, "t": 0.0, "done": false, "queued": false}
+	var clip: String = st["clip"]
+	var spd := 1.4
+	if model.player and model.player.has_animation(clip):
+		spd = clampf(model.player.get_animation(clip).length * 0.55 / (float(st["t"]) + 0.25), 1.0, 3.0)
+	model.play(clip, 0.06, spd)
+
+
+func _shoot(cam_yaw: float) -> void:
+	if ranged_cd > 0.0 or game == null:
+		return
+	var W: Dictionary = WP["arco"]
+	ranged_cd = float(W["cd"])
+	yaw = cam_yaw
+	var from := global_position + Vector3(0, 1.45, 0) + fwd_of(yaw) * 0.6
+	var dir := Vector3(sin(cam.yaw) * cos(cam.pitch), -sin(cam.pitch) + 0.08, cos(cam.yaw) * cos(cam.pitch)) if cam else fwd_of(yaw)
+	game.player_shoot(from, dir, float(W["speed"]), float(W["dmg"]), Game.el_color(el))
+	if model:
+		model.play("slash", 0.06, 2.0)
 
 
 func _tick_attack(dt: float) -> void:
+	ranged_cd -= dt
 	if atk.is_empty():
 		return
+	var st: Dictionary = atk["step"]
 	atk["t"] = float(atk["t"]) + dt
-	if float(atk["t"]) >= float(atk["len"]) / 1.4:
+	if not atk["done"] and float(atk["t"]) >= float(st["hit"]):
+		atk["done"] = true
+		_melee_hit(st)
+	if float(atk["t"]) >= float(st["t"]) + 0.08:
 		var q: bool = atk.get("queued", false)
 		atk = {}
 		if q:
 			_attack(cam.yaw if cam else yaw)
 
 
-func _animate(move: Vector3, hv: Vector3) -> void:
+## Golpe cuerpo a cuerpo: misma logica que meleeHit() (rango, angulo y modo).
+func _melee_hit(st: Dictionary) -> void:
+	if game == null:
+		return
+	var f := fwd_of(yaw)
+	var c := Game.el_color(el)
+	var rng: float = st["range"]
+	var arc: float = st["arc"]
+	Fx.arc(game, global_position + Vector3(0, 1.15, 0) + f * 0.2, yaw, rng, arc, c, 0.22)
+	var cands := []
+	for e in game.enemies:
+		if not e.alive:
+			continue
+		var v := Vector3(e.global_position.x - global_position.x, 0, e.global_position.z - global_position.z)
+		var d: float = v.length() - float(e.def["radius"])
+		if d > rng:
+			continue
+		if absf(e.global_position.y - global_position.y) > 2.6:
+			continue
+		if d > 0.5 and acos(clampf(v.normalized().dot(f), -1.0, 1.0)) > arc / 2.0:
+			continue
+		cands.append({"e": e, "d": d, "v": v.normalized()})
+	if cands.is_empty():
+		return
+	cands.sort_custom(func(a, b): return a["d"] < b["d"])
+	var mode: String = WP[weapon]["mode"]
+	var tg := []
+	if mode == "single":
+		tg = [cands[0]]
+		tg[0]["m"] = 1.0
+	elif mode == "falloff":
+		var n: float = cands[0]["d"]
+		for x in cands:
+			x["m"] = 1.0 if absf(float(x["d"]) - n) < 0.08 else 0.55
+			tg.append(x)
+	else:
+		for x in cands:
+			x["m"] = 1.0
+			tg.append(x)
+	var heavy: bool = st.get("heavy", false)
+	for t in tg:
+		var e = t["e"]
+		if weapon == "martillo":
+			e.slow = maxf(e.slow, 0.8)
+		e.damage(float(st["dmg"]) * float(t["m"]), (t["v"] as Vector3) * (7.0 if heavy else 3.0), c)
+		Fx.burst(game, e.center(), c, 10, 5.0, 0.3)
+	if heavy:
+		game.shake(0.08)
+
+
+## Recibir dano (TG.hit en la web).
+func hurt(amount: float, from: Vector3) -> void:
+	if dead or inv > 0.0:
+		return
+	var d := amount
+	if blocking:
+		var v := Vector3(from.x - global_position.x, 0, from.z - global_position.z).normalized()
+		if v.dot(fwd_of(yaw)) > 0.3:
+			d *= 0.25
+			stam = maxf(0.0, stam - amount * 1.2)
+			Fx.burst(game, global_position + Vector3(0, 1.3, 0) + fwd_of(yaw) * 0.5, Color(1, 0.9, 0.6), 10, 4.0, 0.25)
+	hp -= d
+	hurt_t = 0.3
+	if game:
+		game.shake(0.1)
+		Fx.number(game, global_position + Vector3(0, 2.2, 0), str(int(round(d))), Color8(0xff, 0x5a, 0x4a))
+	if hp <= 0.0:
+		hp = 0.0
+		dead = true
+		atk = {}
+		if game and game.has_method("on_player_dead"):
+			game.on_player_dead()
+
+
+func _animate(_move: Vector3, hv: Vector3) -> void:
 	if model == null or not atk.is_empty():
 		return
 	if not on_ground:

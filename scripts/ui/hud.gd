@@ -8,11 +8,17 @@ var player: Player
 var _hp: ColorRect
 var _mana: ColorRect
 var _stam: ColorRect
-var _dash: ColorRect
+var _dash_p: PanelContainer
 var _hp_txt: Label
 var _ab: Array[Label] = []
 var _cross: Control
 var _box: VBoxContainer
+var _wave: Label
+var _score: Label
+var _ban: VBoxContainer
+var _ban_t: Label
+var _ban_s: Label
+var _ban_time := 0.0
 var _row: HBoxContainer
 
 
@@ -51,12 +57,27 @@ func _ready() -> void:
 		row.add_child(p)
 		_ab.append(n)
 		if key == "SHIFT":
-			_dash = ColorRect.new()
-			_dash.color = Color(0, 0, 0, 0.55)
-			_dash.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			_dash.set_anchors_preset(Control.PRESET_FULL_RECT)
-			p.add_child(_dash)
+			_dash_p = p
 
+
+	_wave = UIStyle.label("", 22, UIStyle.TEXT, UIStyle.title_font())
+	_wave.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(_wave)
+	_score = UIStyle.label("", 15, UIStyle.GOLD, UIStyle.head_font())
+	_score.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(_score)
+	_ban = VBoxContainer.new()
+	_ban.alignment = BoxContainer.ALIGNMENT_CENTER
+	_ban_t = UIStyle.label("", 54, UIStyle.TEXT, UIStyle.title_font())
+	_ban_t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_ban_t.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+	_ban_t.add_theme_constant_override("outline_size", 10)
+	_ban_s = UIStyle.label("", 18, UIStyle.GOLD, UIStyle.head_font())
+	_ban_s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_ban.add_child(_ban_t)
+	_ban.add_child(_ban_s)
+	_ban.modulate.a = 0.0
+	add_child(_ban)
 
 	_cross = Control.new()
 	_cross.draw.connect(_draw_cross)
@@ -98,18 +119,36 @@ func _layout() -> void:
 	_box.position = Vector2(28, vs.y - _box.size.y - 28)
 	_row.position = Vector2((vs.x - _row.size.x) * 0.5, vs.y - _row.size.y - 28)
 	_cross.position = vs * 0.5
+	_wave.size = Vector2(400, 30)
+	_wave.position = Vector2((vs.x - 400) * 0.5, 22)
+	_score.size = Vector2(400, 22)
+	_score.position = Vector2((vs.x - 400) * 0.5, 56)
+	_ban.size = Vector2(vs.x, 120)
+	_ban.position = Vector2(0, vs.y * 0.26)
 	_cross.queue_redraw()
+
+
+func set_wave(w: String, sc: String) -> void:
+	_wave.text = w
+	_score.text = sc
+
+
+func banner(t: String, sub: String) -> void:
+	_ban_t.text = t
+	_ban_s.text = sub
+	_ban_time = 2.6
 
 
 func _process(_dt: float) -> void:
 	_layout()
+	_ban_time -= _dt
+	_ban.modulate.a = clampf(minf(_ban_time / 0.5, (2.6 - _ban_time) / 0.25), 0.0, 1.0)
 	if player == null:
 		return
 	_hp.size.x = (BAR_W - 2) * clampf(player.hp / player.max_hp, 0, 1)
 	_mana.size.x = (BAR_W - 2) * clampf(player.mana / player.max_mana, 0, 1)
 	_stam.size.x = (BAR_W - 2) * clampf(player.stam / 100.0, 0, 1)
 	_hp_txt.text = "%s   %d / %d" % [str(Game.EL[player.el]["n"]).to_upper(), int(player.hp), int(player.max_hp)]
-	if _dash:
+	if _dash_p:
 		var k := clampf(player.dash_cd / maxf(0.01, player.dash_max), 0, 1)
-		_dash.anchor_top = 1.0 - k
-		_dash.offset_top = 0
+		_dash_p.modulate.a = 1.0 - k * 0.65

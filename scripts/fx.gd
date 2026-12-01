@@ -1,0 +1,160 @@
+class_name Fx
+extends RefCounted
+## Efectos visuales (equivalen a fxRing, emitV, fxArc, fxTelegraph, dmgNum de la web).
+
+
+static func _mat(c: Color, additive := true) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	if additive:
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.no_depth_test = false
+	return m
+
+
+static func _annulus(r0: float, r1: float, a0 := 0.0, a1 := TAU, seg := 48) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in seg:
+		var t0 := a0 + (a1 - a0) * i / seg
+		var t1 := a0 + (a1 - a0) * (i + 1) / seg
+		var p0 := Vector3(sin(t0) * r0, 0, cos(t0) * r0)
+		var p1 := Vector3(sin(t0) * r1, 0, cos(t0) * r1)
+		var p2 := Vector3(sin(t1) * r1, 0, cos(t1) * r1)
+		var p3 := Vector3(sin(t1) * r0, 0, cos(t1) * r0)
+		for p in [p0, p1, p2, p0, p2, p3]:
+			st.add_vertex(p)
+	return st.commit()
+
+
+## Anillo que se expande y se desvanece.
+static func ring(parent: Node, pos: Vector3, c: Color, r0: float, r1: float, life: float) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	var mi := MeshInstance3D.new()
+	mi.mesh = _annulus(0.85, 1.0)
+	var m := _mat(c)
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	mi.global_position = pos + Vector3(0, 0.06, 0)
+	mi.scale = Vector3.ONE * maxf(0.01, r0)
+	var tw := mi.create_tween().set_parallel(true)
+	tw.tween_property(mi, "scale", Vector3.ONE * r1, life).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(m, "albedo_color:a", 0.0, life)
+	tw.chain().tween_callback(mi.queue_free)
+
+
+## Chispas que salen de un punto.
+static func burst(parent: Node, pos: Vector3, c: Color, n := 12, speed := 4.0, life := 0.5, size := 0.12) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.explosiveness = 1.0
+	p.amount = maxi(1, n)
+	p.lifetime = life
+	p.direction = Vector3.UP
+	p.spread = 180.0
+	p.initial_velocity_min = speed * 0.4
+	p.initial_velocity_max = speed
+	p.gravity = Vector3(0, -6, 0)
+	p.scale_amount_min = 0.5
+	p.scale_amount_max = 1.0
+	var q := QuadMesh.new()
+	q.size = Vector2(size, size)
+	var m := _mat(c)
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.vertex_color_use_as_albedo = true
+	q.material = m
+	p.mesh = q
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 1))
+	g.set_color(1, Color(1, 1, 1, 0))
+	p.color_ramp = g
+	parent.add_child(p)
+	p.global_position = pos
+	p.emitting = true
+	var tw := p.create_tween()
+	tw.tween_interval(life + 0.2)
+	tw.tween_callback(p.queue_free)
+
+
+## Arco de corte del arma.
+static func arc(parent: Node, pos: Vector3, yaw: float, rng: float, width: float, c: Color, life := 0.25, tilt := 0.0) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	var mi := MeshInstance3D.new()
+	var w := minf(width, PI * 1.6)
+	mi.mesh = _annulus(rng * 0.55, rng, -w * 0.5, w * 0.5, 24)
+	var m := _mat(Color(c.r, c.g, c.b, 0.75))
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	mi.global_position = pos
+	mi.rotation = Vector3(0, yaw, tilt)
+	var tw := mi.create_tween().set_parallel(true)
+	tw.tween_property(m, "albedo_color:a", 0.0, life)
+	tw.tween_property(mi, "scale", Vector3.ONE * 1.12, life)
+	tw.chain().tween_callback(mi.queue_free)
+
+
+## Zona de aviso en el piso antes de un golpe fuerte.
+static func telegraph(parent: Node, pos: Vector3, r: float, c: Color, life: float) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	var mi := MeshInstance3D.new()
+	mi.mesh = _annulus(0.0, r, 0.0, TAU, 40)
+	var m := _mat(Color(c.r, c.g, c.b, 0.18), false)
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	mi.global_position = Vector3(pos.x, 0.03, pos.z)
+	var edge := MeshInstance3D.new()
+	edge.mesh = _annulus(r * 0.94, r, 0.0, TAU, 40)
+	var me := _mat(Color(c.r, c.g, c.b, 0.8))
+	edge.material_override = me
+	mi.add_child(edge)
+	var tw := mi.create_tween()
+	tw.tween_property(m, "albedo_color:a", 0.45, life)
+	tw.tween_callback(mi.queue_free)
+
+
+## Numero de dano flotante.
+static func number(parent: Node, pos: Vector3, text: String, c: Color) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	var l := Label3D.new()
+	l.text = text
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.font = UIStyle.head_font()
+	l.font_size = 64
+	l.pixel_size = 0.006
+	l.outline_size = 12
+	l.modulate = c
+	l.outline_modulate = Color(0, 0, 0, 0.8)
+	parent.add_child(l)
+	l.global_position = pos + Vector3(randf_range(-0.3, 0.3), 0, randf_range(-0.3, 0.3))
+	var tw := l.create_tween().set_parallel(true)
+	tw.tween_property(l, "global_position:y", pos.y + 1.0, 0.8).set_ease(Tween.EASE_OUT)
+	tw.tween_property(l, "modulate:a", 0.0, 0.8).set_delay(0.3)
+	tw.chain().tween_callback(l.queue_free)
+
+
+## Destello de luz breve.
+static func flash(parent: Node, pos: Vector3, c: Color, energy := 3.0, rng := 8.0, life := 0.2) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	var l := OmniLight3D.new()
+	l.light_color = c
+	l.light_energy = energy
+	l.omni_range = rng
+	parent.add_child(l)
+	l.global_position = pos
+	var tw := l.create_tween()
+	tw.tween_property(l, "light_energy", 0.0, life)
+	tw.tween_callback(l.queue_free)

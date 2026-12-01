@@ -22,6 +22,35 @@ const CLIPS := [
 
 static var _anim_cache := {}
 
+## Curvatura de dedos para agarrar el arma (GRIP_D de la web, x,y,z,w).
+const GRIP := {
+	"RightHandIndex1": [0.2699, -0.1403, 0.0564, 0.9509], "RightHandIndex2": [0.8329, 0.0074, 0.0037, 0.5533], "RightHandIndex3": [0.2867, -0.0078, 0.0161, 0.9579],
+	"RightHandMiddle1": [0.7746, -0.0007, 0.1005, 0.6244], "RightHandMiddle2": [0.5076, -0.0023, 0.0063, 0.8615], "RightHandMiddle3": [0.2707, -0.0201, 0.005, 0.9624],
+	"RightHandRing1": [0.7988, 0.0405, 0.0923, 0.5931], "RightHandRing2": [0.3523, -0.0049, 0.0063, 0.9359], "RightHandRing3": [0.4314, -0.0124, 0.0012, 0.9021],
+	"RightHandPinky1": [0.7988, 0.0405, 0.0923, 0.5931], "RightHandPinky2": [0.3523, -0.0049, 0.0063, 0.9359], "RightHandPinky3": [0.4314, -0.0124, 0.0012, 0.9021],
+	"RightHandThumb1": [-0.0559, -0.1125, 0.0282, 0.9917], "RightHandThumb2": [0.0857, 0.1627, 0.3496, 0.9187], "RightHandThumb3": [0.0241, -0.0091, 0.4492, 0.8931],
+	"LeftHandIndex1": [0.6144, -0.0939, -0.0377, 0.7825], "LeftHandIndex2": [0.398, -0.0188, -0.0153, 0.9171], "LeftHandIndex3": [0.6332, -0.031, 0.0351, 0.7726],
+	"LeftHandMiddle1": [0.6664, -0.0982, -0.0976, 0.7327], "LeftHandMiddle2": [0.5939, 0.0, 0.01, 0.8045], "LeftHandMiddle3": [0.1731, -0.0098, 0.0068, 0.9848],
+	"LeftHandRing1": [0.6998, -0.1877, -0.0734, 0.6853], "LeftHandRing2": [0.4305, -0.0061, 0.0025, 0.9025], "LeftHandRing3": [0.3395, 0.0225, -0.0834, 0.9366],
+	"LeftHandPinky1": [0.6998, -0.1877, -0.0734, 0.6853], "LeftHandPinky2": [0.4305, -0.0061, 0.0025, 0.9025], "LeftHandPinky3": [0.3395, 0.0225, -0.0834, 0.9366],
+	"LeftHandThumb1": [0.0303, -0.0805, 0.0337, 0.9957], "LeftHandThumb2": [0.0927, 0.0721, -0.3256, 0.9382], "LeftHandThumb3": [0.3348, 0.379, -0.4312, 0.7472],
+}
+## Arma de cada tipo: [archivo, nodo dentro del archivo ("" = todo), escala, mano izquierda tambien]
+const WEAPONS := {
+	"lanza": ["armas", "lanza_luz", 1.0, false],
+	"martillo": ["armas", "martillo_hum", 1.0, false],
+	"dagas": ["armas", "daga_luz", 1.0, true],
+	"hacha": ["armas", "hacha_hum", 1.0, false],
+	"hacha_ena": ["armas", "hacha_ena", 1.0, false],
+	"martillo_ena": ["armas", "martillo_ena", 1.0, false],
+	"lanza_orco": ["armas", "lanza_orco", 1.0, false],
+}
+
+var weapon_r: Node3D
+var weapon_l: Node3D
+var _grip_bones := {}  # indice -> Quaternion de agarre
+var _grip_on := true
+
 var kind := ""
 var model: Node3D
 var skel: Skeleton3D
@@ -32,6 +61,7 @@ var height := 1.8
 
 func setup(model_name: String) -> void:
 	kind = model_name
+	process_priority = 10
 	var path := "res://assets/models/%s.glb" % model_name
 	var ps: PackedScene = load(path)
 	if ps == null:
@@ -108,6 +138,118 @@ func _build_anims() -> void:
 		_anim_cache[kind] = lib
 	player.add_animation_library("", lib)
 	play("idle")
+
+
+## Arma en la mano derecha (y en la izquierda para las dagas).
+func set_weapon(kind: String, el: String) -> void:
+	for w in [weapon_r, weapon_l]:
+		if w and is_instance_valid(w):
+			w.get_parent().queue_free()
+	weapon_r = null
+	weapon_l = null
+	if skel == null or kind == "arco":
+		return
+	var file := "sw_" + el
+	var node := ""
+	var both := false
+	if WEAPONS.has(kind):
+		file = WEAPONS[kind][0]
+		node = WEAPONS[kind][1]
+		both = WEAPONS[kind][3]
+	weapon_r = _attach(file, node, "Right")
+	if both:
+		weapon_l = _attach(file, node, "Left")
+	_setup_grip()
+
+
+func _bone(n: String) -> int:
+	for i in skel.get_bone_count():
+		if AnimRetarget.norm(skel.get_bone_name(i)) == n:
+			return i
+	return -1
+
+
+func _attach(file: String, node: String, side: String) -> Node3D:
+	var hb := _bone(side + "Hand")
+	if hb < 0:
+		return null
+	var ps: PackedScene = load("res://assets/models/%s.glb" % file)
+	if ps == null:
+		return null
+	var inst: Node3D = ps.instantiate()
+	var w: Node3D = inst
+	if node != "":
+		var found := _find_named(inst, node)
+		if found == null:
+			inst.queue_free()
+			return null
+		found.get_parent().remove_child(found)
+		inst.queue_free()
+		w = found
+		w.transform = Transform3D(Basis.IDENTITY.scaled(found.scale), Vector3.ZERO)
+	var ba := BoneAttachment3D.new()
+	ba.bone_name = skel.get_bone_name(hb)
+	skel.add_child(ba)
+	var holder := Node3D.new()
+	ba.add_child(holder)
+	holder.add_child(w)
+	holder.transform = _grip_frame(hb, side)
+	return w
+
+
+## Calcula como queda el arma en la mano a partir de los huesos de los dedos.
+func _grip_frame(hb: int, side: String) -> Transform3D:
+	var hand := skel.get_bone_global_rest(hb)
+	var idx := _bone(side + "HandIndex1")
+	var pin := _bone(side + "HandPinky1")
+	if pin < 0:
+		pin = _bone(side + "HandRing1")
+	var mid := _bone(side + "HandMiddle1")
+	if idx < 0 or pin < 0 or mid < 0:
+		return Transform3D.IDENTITY
+	var inv := hand.affine_inverse()
+	var pi := inv * skel.get_bone_global_rest(idx).origin
+	var pp := inv * skel.get_bone_global_rest(pin).origin
+	var pm := inv * skel.get_bone_global_rest(mid).origin
+	var fing := pm.normalized()
+	var z := (pi - pp).normalized()
+	if side == "Left":
+		z = -z
+	var x := fing.cross(z).normalized()
+	var y := z.cross(x).normalized()
+	var b := Basis(x, y, z).orthonormalized()
+	# Una mano real cierra el puno: el mango queda dentro de la palma
+	var pos := pm * 0.55 + x * pm.length() * 0.25
+	return Transform3D(b.scaled(Vector3.ONE / maxf(0.0001, hand.basis.get_scale().x)), pos)
+
+
+func _find_named(n: Node, key: String) -> Node3D:
+	if n is Node3D and key in str(n.name) and not str(n.name).ends_with("_lo") and not "_lo_" in str(n.name):
+		return n
+	for c in n.get_children():
+		var f := _find_named(c, key)
+		if f:
+			return f
+	return null
+
+
+func _setup_grip() -> void:
+	_grip_bones.clear()
+	for k in GRIP:
+		var side := "Right" if k.begins_with("Right") else "Left"
+		if side == "Left" and weapon_l == null:
+			continue
+		var bi := _bone(k)
+		if bi >= 0:
+			var q: Array = GRIP[k]
+			_grip_bones[bi] = Quaternion(q[0], q[1], q[2], q[3]).normalized()
+
+
+func _process(_dt: float) -> void:
+	if skel == null or _grip_bones.is_empty() or not _grip_on:
+		return
+	for bi in _grip_bones:
+		skel.set_bone_pose_rotation(bi, skel.get_bone_rest(bi).basis.get_rotation_quaternion() * (_grip_bones[bi] as Quaternion))
 
 
 func has_anim(n: String) -> bool:

@@ -13,6 +13,18 @@ var menu: MainMenu
 var hud: HUD
 var music: AudioStreamPlayer
 var _t := 0.0
+var enemies: Array = []
+var projs: Array[Projectile] = []
+var wave := 0
+var wave_state := "idle"
+var wave_timer := 0.0
+var spawn_q: Array = []
+var spawn_t := 0.0
+var spawn_cap := 6
+var score := 0
+var kills := 0
+var dead_t := 0.0
+const PORTALS := [Vector3(0, 0, 26.5), Vector3(26.5, 0, 0), Vector3(0, 0, -26.5), Vector3(-26.5, 0, 0)]
 var _test_t := 0.0
 var _test_step := 0
 
@@ -39,6 +51,7 @@ func _ready() -> void:
 	cam.colliders = map.get("colliders")
 	cam.make_current()
 	player.cam = cam
+	player.game = self
 
 	ui = CanvasLayer.new()
 	add_child(ui)
@@ -70,6 +83,7 @@ func _on_element(el: String) -> void:
 
 
 func show_menu() -> void:
+	_clear_enemies()
 	state = "menu"
 	menu.visible = true
 	hud.visible = false
@@ -85,7 +99,20 @@ func start_game() -> void:
 	if player.el != Game.sel_el:
 		player.set_element(Game.sel_el)
 	player.weapon = Game.sel_wp
+	if player.model:
+		player.model.set_weapon(player.weapon, player.el)
 	player.hp = player.max_hp
+	player.dead = false
+	player.mana = player.max_mana
+	player.stam = 100.0
+	_clear_enemies()
+	score = 0
+	kills = 0
+	wave = 0
+	dead_t = 0.0
+	wave_state = "idle"
+	if Game.sel_mode in ["oleadas", "horda", "jefes", "asedio", "duelo"]:
+		next_wave()
 	player.global_position = Vector3(0, 0.1, 6)
 	player.yaw = PI
 	cam.yaw = PI
@@ -113,6 +140,8 @@ func _process(dt: float) -> void:
 		map.call("tick", dt)
 	if state == "menu":
 		_menu_camera()
+	else:
+		_tick_play(dt)
 	if Game.autotest:
 		_autotest(dt)
 	elif Game.shots_dir != "":
@@ -160,7 +189,11 @@ func _autotest(dt: float) -> void:
 				player._attack(cam.yaw)
 				_test_step = 3
 		3:
-			if _test_t > 3.0:
+			_face_nearest()
+			if int(_test_t * 4.0) % 2 == 0:
+				player._attack(cam.yaw)
+			if _test_t > 12.0:
+				print("AUTOTEST enemigos=", enemies.size(), " muertes=", kills, " vida=", player.hp, " oleada=", wave, " proyectiles=", projs.size())
 				player.sim_move = Vector2.ZERO
 				print("AUTOTEST jugador en ", player.global_position)
 				var sk := player.model.skel
@@ -186,6 +219,21 @@ func _shot(name: String) -> void:
 	print("CAPTURA ", name)
 
 
+func _face_nearest() -> void:
+	var best = null
+	var bd := 1e9
+	for e in enemies:
+		if is_instance_valid(e) and e.alive:
+			var d: float = e.global_position.distance_to(player.global_position)
+			if d < bd:
+				bd = d
+				best = e
+	if best:
+		var v: Vector3 = best.global_position - player.global_position
+		cam.yaw = atan2(v.x, v.z)
+		player.yaw = cam.yaw
+
+
 func _shots(dt: float) -> void:
 	_test_t += dt
 	match _test_step:
@@ -197,32 +245,41 @@ func _shots(dt: float) -> void:
 				_test_t = 0.0
 				_test_step = 1
 		1:
-			if _test_t > 1.5:
+			if _test_t > 1.2:
 				_shot("02_juego")
-				player.sim_move = Vector2(0, 1)
 				_test_t = 0.0
 				_test_step = 2
 		2:
-			if _test_t > 0.6:
-				_shot("03_corriendo")
-				player.sim_move = Vector2.ZERO
-				cam.yaw += 2.4
+			_face_nearest()
+			if _test_t > 7.5:
+				_shot("03_enemigos")
 				_test_t = 0.0
 				_test_step = 3
 		3:
-			if _test_t > 0.8:
+			_face_nearest()
+			player.sim_move = Vector2(0, 1)
+			if _test_t > 1.0:
+				player.sim_move = Vector2.ZERO
 				player._attack(cam.yaw)
 				_test_t = 0.0
 				_test_step = 4
 		4:
-			if _test_t > 0.25:
+			if _test_t > 0.18:
 				_shot("04_ataque")
 				cam.zoom_t = 1.0
-				cam.pitch = 0.5
+				cam.pitch = 0.45
 				_test_t = 0.0
 				_test_step = 5
 		5:
 			if _test_t > 1.2:
 				_shot("05_vista_lejana")
-				get_tree().quit()
+				cam.yaw += PI * 0.5
+				cam.zoom_t = 0.36
+				cam.pitch = 0.1
+				_test_t = 0.0
 				_test_step = 6
+		6:
+			if _test_t > 0.8:
+				_shot("06_lateral")
+				get_tree().quit()
+				_test_step = 7
