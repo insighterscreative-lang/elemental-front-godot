@@ -21,21 +21,18 @@ func _ready() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	add_child(box)
-	box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 28)
-	box.grow_vertical = Control.GROW_DIRECTION_BEGIN
 
 	_hp_txt = UIStyle.label("", 14, UIStyle.TEXT, UIStyle.head_font())
 	box.add_child(_hp_txt)
 	_hp = _bar(box, Color("d94a3d"), 14)
 	_mana = _bar(box, Color("4aa3ff"), 8)
 	_stam = _bar(box, Color("e8c77a"), 6)
+	box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 28)
 
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	add_child(row)
-	row.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 28)
-	row.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	row.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	for key in ["E", "F", "R", "SHIFT"]:
 		var p := PanelContainer.new()
 		p.custom_minimum_size = Vector2(86, 56)
@@ -57,6 +54,10 @@ func _ready() -> void:
 			_dash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			_dash.set_anchors_preset(Control.PRESET_FULL_RECT)
 			p.add_child(_dash)
+
+	row.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	row.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	row.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 28)
 
 	_cross = Control.new()
 	_cross.set_anchors_preset(Control.PRESET_CENTER)

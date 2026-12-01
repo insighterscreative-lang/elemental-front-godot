@@ -143,6 +143,11 @@ func _autotest(dt: float) -> void:
 					var n := player.model.player.get_animation_list().size() if player.model.player else 0
 					print("AUTOTEST modelo ", e, " animaciones ", n, " altura ", player.model.height)
 				print("AUTOTEST modelos cargados")
+				print("AUTOTEST retarget ", AnimRetarget.debug)
+				var m := player.model
+				if m.player:
+					print("AUTOTEST anim actual=", m.player.current_animation, " reproduciendo=", m.player.is_playing(), " root=", m.player.root_node, " pista0=", m.player.get_animation("idle").track_get_path(0))
+					print("AUTOTEST nodo pista ok=", m.player.get_node_or_null(m.player.root_node) != null)
 				_test_step = 1
 		1:
 			start_game()
@@ -158,6 +163,12 @@ func _autotest(dt: float) -> void:
 			if _test_t > 3.0:
 				player.sim_move = Vector2.ZERO
 				print("AUTOTEST jugador en ", player.global_position)
+				var sk := player.model.skel
+				if sk:
+					var b := sk.find_bone("mixamorig_LeftArm")
+					if b < 0:
+						b = 5
+					print("AUTOTEST hueso ", sk.get_bone_name(b), " pose=", sk.get_bone_pose_rotation(b), " reposo=", sk.get_bone_rest(b).basis.get_rotation_quaternion())
 				if not is_finite(player.global_position.y) or player.global_position.y < -5.0:
 					print("AUTOTEST FALLO: el jugador cayo del mapa")
 				show_menu()

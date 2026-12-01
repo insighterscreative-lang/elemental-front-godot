@@ -8,6 +8,7 @@ extends RefCounted
 const FPS := 30.0
 
 static var _src_cache := {}
+static var debug := ""
 
 
 static func norm(bone: String) -> String:
@@ -94,6 +95,13 @@ static func retarget(src_path: String, clip: String, dst: Skeleton3D, dst_path: 
 				rot_tr[bi] = t
 			Animation.TYPE_POSITION_3D:
 				pos_tr[bi] = t
+
+	if debug == "":
+		var mapped := 0
+		for i in tmap:
+			if int(tmap[i]) >= 0:
+				mapped += 1
+		debug = "pistas=%d rot=%d pos=%d huesos_dst=%d mapeados=%d ej_pista=%s ej_dst=%s" % [a.get_track_count(), rot_tr.size(), pos_tr.size(), dst.get_bone_count(), mapped, str(a.track_get_path(0)) if a.get_track_count() > 0 else "-", dst.get_bone_name(0)]
 
 	# Rotaciones globales de reposo
 	var sgr := []
