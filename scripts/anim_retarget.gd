@@ -96,7 +96,7 @@ static func retarget(src_path: String, clip: String, dst: Skeleton3D, dst_path: 
 			Animation.TYPE_POSITION_3D:
 				pos_tr[bi] = t
 
-	if debug == "":
+	if debug == "" or rot_tr.size() < 3:
 		var mapped := 0
 		for i in tmap:
 			if int(tmap[i]) >= 0:

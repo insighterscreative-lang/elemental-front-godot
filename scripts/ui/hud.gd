@@ -12,6 +12,8 @@ var _dash: ColorRect
 var _hp_txt: Label
 var _ab: Array[Label] = []
 var _cross: Control
+var _box: VBoxContainer
+var _row: HBoxContainer
 
 
 func _ready() -> void:
@@ -19,6 +21,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	var box := VBoxContainer.new()
+	_box = box
 	box.add_theme_constant_override("separation", 6)
 	add_child(box)
 
@@ -27,10 +30,9 @@ func _ready() -> void:
 	_hp = _bar(box, Color("d94a3d"), 14)
 	_mana = _bar(box, Color("4aa3ff"), 8)
 	_stam = _bar(box, Color("e8c77a"), 6)
-	box.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 28)
 
 	var row := HBoxContainer.new()
+	_row = row
 	row.add_theme_constant_override("separation", 10)
 	add_child(row)
 	for key in ["E", "F", "R", "SHIFT"]:
@@ -55,12 +57,8 @@ func _ready() -> void:
 			_dash.set_anchors_preset(Control.PRESET_FULL_RECT)
 			p.add_child(_dash)
 
-	row.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	row.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	row.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 28)
 
 	_cross = Control.new()
-	_cross.set_anchors_preset(Control.PRESET_CENTER)
 	_cross.draw.connect(_draw_cross)
 	_cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_cross)
@@ -93,7 +91,18 @@ func set_player(p: Player) -> void:
 	_ab[3].text = "Dash"
 
 
+func _layout() -> void:
+	var vs := get_viewport_rect().size
+	_box.reset_size()
+	_row.reset_size()
+	_box.position = Vector2(28, vs.y - _box.size.y - 28)
+	_row.position = Vector2((vs.x - _row.size.x) * 0.5, vs.y - _row.size.y - 28)
+	_cross.position = vs * 0.5
+	_cross.queue_redraw()
+
+
 func _process(_dt: float) -> void:
+	_layout()
 	if player == null:
 		return
 	_hp.size.x = (BAR_W - 2) * clampf(player.hp / player.max_hp, 0, 1)

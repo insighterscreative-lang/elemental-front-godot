@@ -3,7 +3,7 @@ extends Node3D
 ## Modelo 3D de un personaje (soldado de cada elemento o raza) con sus
 ## animaciones de Mixamo pasadas a su esqueleto.
 
-const SRC_BASE := "res://assets/models/xb_mx.glb"
+const SRC_BASE := "res://assets/models/xbot.glb"
 const SRC_FH := "res://assets/models/xb_fh.glb"
 ## Clips que se preparan al cargar: [archivo, clip origen, nombre final, bucle]
 const CLIPS := [
