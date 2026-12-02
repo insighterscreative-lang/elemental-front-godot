@@ -222,6 +222,8 @@ func explode_at(p: Vector3, r: float, dmg: float, c: Color, o := {}) -> void:
 	Fx.burst(game, p, c, int(o.get("n", 40)), r * 2.2, 0.6, 0.25)
 	Fx.flash(game, p + Vector3(0, 1, 0), c, 4.0, r * 4.0, 0.3)
 	game.shake(float(o.get("shake", 0.1)))
+	if game.siege:
+		game.siege.area(p, r, dmg)
 	for e in in_radius(p, r):
 		var opt := {"knock": out_dir(p, e.global_position) * float(o.get("knock", 6.0)), "color": c}
 		var extra: Dictionary = o.get("extra", {})

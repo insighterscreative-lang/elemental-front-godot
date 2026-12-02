@@ -337,6 +337,10 @@ func _melee_hit(st: Dictionary) -> void:
 		if d > 0.5 and acos(clampf(v.normalized().dot(f), -1.0, 1.0)) > arc / 2.0:
 			continue
 		cands.append({"e": e, "d": d, "v": v.normalized()})
+	if game.siege:
+		var nh: int = game.siege.player_melee(global_position, f, rng, arc, float(st["dmg"]), st.get("heavy", false))
+		if nh > 0:
+			Sfx.hit(st.get("heavy", false), weapon)
 	if cands.is_empty():
 		return
 	cands.sort_custom(func(a, b): return a["d"] < b["d"])

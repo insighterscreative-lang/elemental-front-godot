@@ -17,9 +17,10 @@ var pause: PauseMenu
 var shop: Shop
 var powers: Powers
 var joust: Joust
+var siege: Siege
 var _t := 0.0
 var menu_map_hook := false
-const MAP_SCRIPTS := {"liza": "res://scripts/maps/map_liza.gd", "santuario": "res://scripts/maps/map_santuario.gd", "elfo": "res://scripts/maps/map_elfo.gd", "camelot": "res://scripts/maps/map_camelot.gd"}
+const MAP_SCRIPTS := {"asedio": "res://scripts/maps/map_asedio.gd", "liza": "res://scripts/maps/map_liza.gd", "santuario": "res://scripts/maps/map_santuario.gd", "elfo": "res://scripts/maps/map_elfo.gd", "camelot": "res://scripts/maps/map_camelot.gd"}
 var enemies: Array = []
 var projs: Array[Projectile] = []
 var wave := 0
@@ -140,6 +141,7 @@ func show_menu() -> void:
 	if joust:
 		joust.cleanup()
 		joust = null
+	_end_siege()
 	player.visible = true
 	if map.get_script().resource_path != MAP_SCRIPTS.get(Game.sel_map, ""):
 		_load_map(Game.sel_map)
@@ -182,7 +184,26 @@ func start_game() -> void:
 	if joust:
 		joust.cleanup()
 		joust = null
+	_end_siege()
 	player.visible = true
+	if Game.sel_mode == "asedio":
+		_load_map("asedio")
+		cam.arena_r = 900.0
+		cam.far = 1700.0
+		siege = Siege.new()
+		add_child(siege)
+		siege.start(self)
+		wave_state = "asedio"
+		cam.yaw = PI
+		cam.pitch = 0.28
+		cam.pivot = player.global_position + Vector3(0, 1.48, 0)
+		cam.active = true
+		player.input_enabled = false
+		hud.set_player(player)
+		hud.set_wave("ASEDIO", "PRIMERA GRAN GUERRA")
+		if not Game.autotest:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		return
 	if Game.sel_mode == "justa":
 		_load_map("liza")
 		player.visible = false
@@ -368,6 +389,22 @@ func _autotest(dt: float) -> void:
 				if not is_finite(player.global_position.y) or player.global_position.y < -5.0:
 					print("AUTOTEST FALLO: el jugador cayo del mapa")
 				show_menu()
+				Game.sel_mode = "asedio"
+				start_game()
+				_test_t = 0.0
+				_test_step = 60
+		60:
+			if siege and siege.ready:
+				var t0 := Time.get_ticks_msec()
+				for i in 600:
+					_tick_play(1.0 / 30.0)
+				var ms := (Time.get_ticks_msec() - t0) / 600.0
+				print("AUTOTEST asedio agentes=", siege.A.size(), " luz=", siege.alive_n[0], " lucifer=", siege.alive_n[1], " fase=", siege.phase, " visuales=", siege.visuals.size(), " ms_por_cuadro=%.1f carga=%.1f" % [ms, _test_t])
+				show_menu()
+				Game.sel_mode = "oleadas"
+				_test_step = 4
+			elif _test_t > 200.0:
+				print("AUTOTEST FALLO: el asedio no cargo")
 				_test_step = 4
 		4:
 			print("AUTOTEST OK")
@@ -541,7 +578,33 @@ func _shots(dt: float) -> void:
 					_atk_el = "imp"
 					_shot("j_4_impacto")
 			if _test_t > 16.0:
-				Game.sel_mode = "oleadas"
+				Game.sel_mode = "asedio"
+				start_game()
+				_test_t = 0.0
+				_test_step = 43
+		43:
+			if siege and siege.ready:
+				if _atk_el != "sg":
+					_atk_el = "sg"
+					_test_t = 0.0
+					_shot("a_1_inicio")
+				if _test_t > 0.2 and _test_t - get_process_delta_time() <= 0.2:
+					cam.yaw = PI * 0.75
+					cam.pitch = 0.35
+				if _test_t > 1.0 and _test_t - get_process_delta_time() <= 1.0:
+					_shot("a_2_ejercito")
+				if _test_t > 1.2 and _test_t - get_process_delta_time() <= 1.2:
+					for i in 900:
+						siege.tick(1.0 / 30.0)
+					cam.yaw = PI
+					cam.pitch = 0.2
+				if _test_t > 2.5 and _test_t - get_process_delta_time() <= 2.5:
+					_shot("a_3_choque")
+				if _test_t > 3.5:
+					Game.sel_mode = "oleadas"
+					get_tree().quit()
+					_test_step = 99
+			elif _test_t > 300.0:
 				get_tree().quit()
 				_test_step = 99
 		22:
@@ -744,6 +807,15 @@ func on_player_dead() -> void:
 			hud.banner("HAS CAIDO", "OLEADA %d   PUNTOS %d" % [wave, score])
 
 
+func _end_siege() -> void:
+	if siege:
+		siege.cleanup()
+		siege = null
+	if cam:
+		cam.arena_r = 29.5
+		cam.far = 600.0
+
+
 func end_joust() -> void:
 	if joust:
 		joust.cleanup()
@@ -756,6 +828,8 @@ func _tick_play(dt: float) -> void:
 	if joust:
 		joust.tick(dt)
 		return
+	if siege:
+		siege.tick(dt)
 	var alive_n := 0
 	for i in range(enemies.size() - 1, -1, -1):
 		var e = enemies[i]
