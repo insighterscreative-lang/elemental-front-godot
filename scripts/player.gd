@@ -89,6 +89,9 @@ var poison := 0.0
 var poison_tick := 0.5
 var imbue_t := 0.0
 var imb_cd := 0.0
+var guard := 100.0
+var guard_delay := 0.0
+var guard_broken_t := 0.0
 var d_mode := false
 var knives := 6
 var knife_t := 0.0
@@ -146,6 +149,8 @@ func _physics_process(dt: float) -> void:
 	stun_t -= dt
 	root_t -= dt
 	imb_cd -= dt
+	if game and game.abk:
+		game.abk.guard_regen(self, dt, blocking)
 	if knives < 6:
 		knife_t -= dt
 		if knife_t <= 0.0:
@@ -183,7 +188,7 @@ func _physics_process(dt: float) -> void:
 		want_dash = Input.is_action_just_pressed("k_dash") and dash_ok
 		held_dash = Input.is_action_pressed("k_dash") and dash_ok
 		var was := blocking
-		blocking = Input.is_action_pressed("m_blk") and atk.is_empty() and not stunned and float(sx.get("noBlk", 0.0)) <= 0.0
+		blocking = Input.is_action_pressed("m_blk") and atk.is_empty() and not stunned and float(sx.get("noBlk", 0.0)) <= 0.0 and guard_broken_t <= 0.0
 		if blocking and not was:
 			block_at = Time.get_ticks_msec() / 1000.0
 		if Input.is_action_just_pressed("m_atk") and not no_atk:
@@ -461,7 +466,7 @@ func _melee_hit(st: Dictionary) -> void:
 		var e = t["e"]
 		if weapon == "martillo":
 			e.slow = maxf(e.slow, 0.8)
-		var dd: float = e.hit(float(st["dmg"]) * float(t["m"]) * imbue_mul(), {"knock": (t["v"] as Vector3) * (7.0 if heavy else 3.0), "color": c, "src": "melee"})
+		var dd: float = e.hit(float(st["dmg"]) * float(t["m"]) * imbue_mul(), {"knock": (t["v"] as Vector3) * (7.0 if heavy else 3.0), "color": c, "src": "melee", "heavy": heavy})
 		if game.powers and Game.sel_mode == "oleadas":
 			game.powers.on_hit(e, dd)
 		Sfx.hit(heavy, weapon)
@@ -616,8 +621,8 @@ func hurt(amount: float, from: Vector3, src = null, o := {}) -> void:
 				game.net.ev({"k": "pr"})
 			return
 		if v.dot(fwd_of(yaw)) > 0.3:
-			d *= 0.25
-			stam = maxf(0.0, stam - amount * 1.2)
+			var aw: String = str(src.get("weapon")) if src != null and is_instance_valid(src) and src.get("weapon") != null else "espada"
+			d = game.abk.guard_hit(self, d, aw, o.get("heavy", false), src) if game and game.abk else d * 0.25
 			Sfx.play("block")
 			Fx.burst(game, global_position + Vector3(0, 1.3, 0) + fwd_of(yaw) * 0.5, Color(1, 0.9, 0.6), 10, 4.0, 0.25)
 			if float(sx.get("spasm", 0.0)) > 0.0 and src != null and game.abk:

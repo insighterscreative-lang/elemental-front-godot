@@ -49,6 +49,9 @@ var poison_tick := 0.5
 var stam := 100.0
 var ab := [0, 0, 0]
 var net_ghost := false
+var guard := 100.0
+var guard_delay := 0.0
+var guard_broken_t := 0.0
 var cd_q := 3.0
 var cd_e := 6.0
 var ult_t := 22.0
@@ -213,7 +216,7 @@ func hit(amount: float, o: Dictionary) -> float:
 		var v: Vector3 = game.player.global_position - global_position
 		v.y = 0
 		if v.normalized().dot(fwd()) > 0.3:
-			d *= 0.25
+			d = game.abk.guard_hit(self, d, game.player.weapon, o.get("heavy", false), game.player) if game.abk else d * 0.25
 			Sfx.play("block")
 			Fx.burst(game, center() + fwd() * 0.5, Color(1, 0.9, 0.6), 10, 4.0, 0.25)
 			col = Color(0.8, 0.85, 0.9)
@@ -352,7 +355,9 @@ func tick(dt: float, target: Player, _others: Array) -> void:
 		atk = {}
 		_sync(dt)
 		return
-	if float(sx.get("noBlk", 0.0)) > 0.0:
+	if game.abk:
+		game.abk.guard_regen(self, dt, guard_t > 0.0)
+	if float(sx.get("noBlk", 0.0)) > 0.0 or guard_broken_t > 0.0:
 		guard_t = 0.0
 	if float(sx.get("noAtk", 0.0)) > 0.0:
 		atk = {}
@@ -551,7 +556,7 @@ func _tick_attack(dt: float, target: Player) -> void:
 		if dd <= rng and absf(target.global_position.y - position.y) < 2.6:
 			if dd <= 0.5 or acos(clampf(v.normalized().dot(fwd()), -1.0, 1.0)) <= float(st["arc"]) / 2.0:
 				var heavy: bool = st.get("heavy", false)
-				target.hurt(float(st["dmg"]) * dmg_k, global_position, self)
+				target.hurt(float(st["dmg"]) * dmg_k, global_position, self, {"heavy": heavy})
 				target.velocity += v.normalized() * (7.0 if heavy else 3.0)
 	if float(atk["t"]) >= float(st["t"]) + 0.08:
 		atk = {}

@@ -8,6 +8,7 @@ var player: Player
 var _hp: ColorRect
 var _mana: ColorRect
 var _stam: ColorRect
+var _guard: ColorRect
 var _dash_p: PanelContainer
 var _hp_txt: Label
 var _ab: Array[Label] = []
@@ -40,6 +41,7 @@ func _ready() -> void:
 	_hp = _bar(box, Color("d94a3d"), 14)
 	_mana = _bar(box, Color("4aa3ff"), 8)
 	_stam = _bar(box, Color("e8c77a"), 6)
+	_guard = _bar(box, Color("bfe6ff"), 6)
 
 	var row := HBoxContainer.new()
 	_row = row
@@ -192,6 +194,8 @@ func _process(_dt: float) -> void:
 	_hp.size.x = (BAR_W - 2) * clampf(player.hp / player.max_hp, 0, 1)
 	_mana.size.x = (BAR_W - 2) * clampf(player.mana / player.max_mana, 0, 1)
 	_stam.size.x = (BAR_W - 2) * clampf(player.stam / 100.0, 0, 1)
+	_guard.size.x = (BAR_W - 2) * clampf(player.guard / 100.0, 0, 1)
+	_guard.color = Color("ff9a5a") if player.guard_broken_t > 0.0 else Color("bfe6ff")
 	_hp_txt.text = "%s   %d / %d" % [str(Game.EL[player.el]["n"]).to_upper(), int(player.hp), int(player.max_hp)]
 	var keys := ["q", "e"]
 	for i in 2:

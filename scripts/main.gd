@@ -210,6 +210,8 @@ func start_game() -> void:
 	player.cds = {"q": 0.0, "e": 0.0}
 	player.imbue_t = 0.0
 	player.imb_cd = 0.0
+	player.guard = 100.0
+	player.guard_broken_t = 0.0
 	player.sx = {}
 	player.stun_t = 0.0
 	player.root_t = 0.0

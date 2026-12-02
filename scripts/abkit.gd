@@ -456,6 +456,45 @@ func _devour(C, d: float) -> void:
 	C.sx["_dv"] = false
 
 
+const GUARD_DRAIN := {"espada": 0.7, "martillo": 0.85, "lanza": 1.0, "dagas": 1.15, "arco": 1.5}
+
+
+## Golpe contra la guardia (guardHit): la desgasta y puede romperla.
+## Devuelve el dano que pasa a traves del bloqueo (solo el martillo).
+func guard_hit(x, d: float, att_w: String, heavy: bool, A) -> float:
+	var g: float = x.guard
+	var dr := d * 1.1 * (2.0 if heavy else 1.0) * float(GUARD_DRAIN.get(x.weapon, 1.0)) * (2.0 if att_w == "martillo" else 1.0)
+	if A != null and is_instance_valid(A):
+		dr *= 1.0 + 0.07 * Game.card_lv(A, "romp")
+		if sx_on(A, "stoneW"):
+			dr = 999.0
+	if sx_on(x, "coraza"):
+		dr *= 0.6
+	if sx_on(x, "firm"):
+		dr = minf(dr, maxf(0.0, g - 1.0))
+	g -= dr
+	x.guard_delay = 1.2
+	var pass_d := d * 0.3 if att_w == "martillo" else 0.0
+	if g <= 0.0:
+		g = 0.0
+		x.guard_broken_t = 3.0 * (1.0 - 0.1 * Game.card_lv(x, "aplo"))
+		stun(x, 1.0)
+		if is_pl(x):
+			x.blocking = false
+		else:
+			x.guard_t = 0.0
+		Fx.number(game, pos(x) + Vector3(0, 2.3, 0), "GUARDIA ROTA", Color8(0xff, 0x9a, 0x5a))
+	x.guard = g
+	return pass_d
+
+
+func guard_regen(x, dt: float, guarding: bool) -> void:
+	x.guard_delay -= dt
+	x.guard_broken_t -= dt
+	if not guarding and x.guard_delay <= 0.0:
+		x.guard = minf(100.0, x.guard + 25.0 * (1.0 + 0.08 * Game.card_lv(x, "tza")) * dt)
+
+
 ## Velocidad segun lentitud y prisa (sxSlow).
 func slow_k(x) -> float:
 	var k := 1.0
