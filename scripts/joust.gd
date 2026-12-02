@@ -70,23 +70,27 @@ func _rider(side: int, el: String, col: Color, rival: bool) -> Dictionary:
 	if ap and ap.has_animation("c_Canter"):
 		ap.play("c_Canter")
 	X["hap"] = ap
-	var hb := _aabb(horse)
-	var hl := maxf(hb.size.x, hb.size.z)
-	var hk := 2.7 / maxf(0.01, hl)
-	horse.scale = Vector3.ONE * hk
-	# El caballo mira hacia +Z
-	if hb.size.x > hb.size.z:
-		horse.rotation.y = PI * 0.5
-	horse.position.y = -hb.position.y * hk
+	# Igual que la web: escala 1.12, altura de reposo 1.012 y mirando de lado
+	horse.scale = Vector3.ONE * 1.12
+	horse.rotation.y = PI * 0.5
+	horse.position.y = 1.012 * 1.12
 	X["horse"] = horse
-	X["saddle_y"] = hb.size.y * hk * 0.78
+	var hsk: Skeleton3D = horse.find_child("Skeleton3D", true, false)
+	X["hsk"] = hsk
+	X["hsp"] = hsk.find_bone("spine_03") if hsk else -1
+	if hsk and int(X["hsp"]) < 0:
+		for bi in hsk.get_bone_count():
+			if hsk.get_bone_name(bi).to_lower().replace("_", "").begins_with("spine03"):
+				X["hsp"] = bi
+	X["saddle_y"] = (1.012 + 0.415) * 1.12
 	_tint(horse, col)
 	# Jinete
 	var m := CharacterModel.new()
 	root.add_child(m)
 	m.setup("race_soldado" if rival else ("rayog" if el == "rayo" else el))
-	m.position = Vector3(0, float(X["saddle_y"]) - 0.95, -0.15)
+	m.position = Vector3(0, float(X["saddle_y"]) - 0.98, 0.0)
 	m.play("idle", 0.0)
+	_sit(m)
 	X["model"] = m
 	# Lanza y escudo
 	var lance := Node3D.new()
@@ -130,6 +134,53 @@ func _rider(side: int, el: String, col: Color, rival: bool) -> Dictionary:
 	root.add_child(sh)
 	X["shield"] = sh
 	return X
+
+
+## Postura de jinete (jsSeat): muslos hacia adelante y piernas colgando.
+func _sit(m: CharacterModel) -> void:
+	if m.player == null or m.skel == null:
+		return
+	m.player.play("idle", 0.0)
+	m.player.seek(0.0, true)
+	m.player.pause()
+	var sk := m.skel
+	var to_sk := SiegeCrowd._rel(sk, m).basis.inverse()
+	var F := to_sk * Vector3(0, 0, 1)
+	var U := to_sk * Vector3(0, 1, 0)
+	var Rt := to_sk * Vector3(-1, 0, 0)
+	for s in [-1.0, 1.0]:
+		var side := "Left" if s < 0 else "Right"
+		var a := m._bone(side + "UpLeg")
+		var b := m._bone(side + "Leg")
+		var c := m._bone(side + "Foot")
+		if a < 0 or b < 0 or c < 0:
+			continue
+		_aim(sk, a, b, F * 0.36 + Rt * s * 0.2 - U * 0.1)
+		_aim(sk, b, c, -U * 0.62 + F * 0.05 + Rt * s * 0.08)
+	for s in [-1.0, 1.0]:
+		var side := "Left" if s < 0 else "Right"
+		var a := m._bone(side + "Arm")
+		var b := m._bone(side + "ForeArm")
+		var c := m._bone(side + "Hand")
+		if a < 0 or b < 0 or c < 0:
+			continue
+		_aim(sk, a, b, -U * 0.8 + F * 0.35 + Rt * s * 0.25)
+		_aim(sk, b, c, F * 0.8 - U * 0.2)
+
+
+func _aim(sk: Skeleton3D, b: int, child: int, dir: Vector3) -> void:
+	var gp := sk.get_bone_global_pose(b)
+	var cp := sk.get_bone_global_pose(child).origin
+	var cur := (cp - gp.origin).normalized()
+	var want := dir.normalized()
+	if cur.length_squared() < 0.5 or cur.dot(want) > 0.9999:
+		return
+	var q := Quaternion(cur, want)
+	var ng := Transform3D(Basis(q) * gp.basis, gp.origin)
+	var par := sk.get_bone_parent(b)
+	var pg := sk.get_bone_global_pose(par) if par >= 0 else Transform3D.IDENTITY
+	var loc := pg.affine_inverse() * ng
+	sk.set_bone_pose_rotation(b, loc.basis.get_rotation_quaternion())
 
 
 func _aabb(n: Node) -> AABB:

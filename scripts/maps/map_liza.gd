@@ -17,7 +17,7 @@ func build(we: WorldEnvironment, sun: DirectionalLight3D) -> void:
 	disc(400.0, tex_mat("h_pasto", Vector3(0.6, 0.6, 1), Color(0.9, 1.0, 0.85), 1.0), -0.02, 48)
 	ground_body(120.0)
 	# Pista de tierra
-	var dirt := tex_mat("h_tierra", Vector3(0.8, 0.8, 1), Color.WHITE, 1.0)
+	var dirt := tex_mat("h_tierra", Vector3(27, 3.5, 1), Color.WHITE, 1.0)
 	var bm := BoxMesh.new()
 	bm.size = Vector3(110, 0.04, 14)
 	add_mesh(bm, dirt, Vector3(0, 0.0, 0), 0.0, false)

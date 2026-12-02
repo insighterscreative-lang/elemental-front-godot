@@ -122,12 +122,14 @@ var sel_map := "santuario"
 var sel_fac := "horda"
 var autotest := false
 var shots_dir := ""
+var shots_part2 := false
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var args := OS.get_cmdline_user_args()
 	autotest = "--autotest" in args
+	shots_part2 = "--part2" in args
 	var i := args.find("--shots")
 	if i >= 0 and i + 1 < args.size():
 		shots_dir = args[i + 1]

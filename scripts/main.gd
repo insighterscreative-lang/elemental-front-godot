@@ -478,6 +478,11 @@ func _shots(dt: float) -> void:
 	_test_t += dt
 	match _test_step:
 		0:
+			if _test_t > 4.0 and Game.shots_part2:
+				cust.open("fuego")
+				_test_t = 0.0
+				_test_step = 44
+				return
 			if _test_t > 4.0:
 				_shot("01_menu")
 				start_game()
@@ -598,11 +603,8 @@ func _shots(dt: float) -> void:
 		41:
 			if _test_t > 0.5:
 				_shot("s_pausa")
-				pause.visible = false
-				get_tree().paused = false
-				cust.open("fuego")
-				_test_t = 0.0
-				_test_step = 44
+				get_tree().quit()
+				_test_step = 99
 		44:
 			if _test_t > 0.8:
 				_shot("s_personalizar")
@@ -613,6 +615,8 @@ func _shots(dt: float) -> void:
 				_test_t = 0.0
 				_test_step = 42
 		42:
+			if joust and joust.ph == "charge":
+				joust.P["imp"] = maxf(float(joust.P["imp"]), 85.0)
 			if joust:
 				if _test_t > 4.5 and _test_t - get_process_delta_time() <= 4.5:
 					_shot("j_1_listos")
@@ -625,7 +629,7 @@ func _shots(dt: float) -> void:
 				if joust.ph == "imp" and _atk_el != "imp":
 					_atk_el = "imp"
 					_shot("j_4_impacto")
-			if _test_t > 16.0:
+			if _test_t > 24.0:
 				Game.sel_mode = "asedio"
 				start_game()
 				_test_t = 0.0
