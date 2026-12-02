@@ -445,8 +445,11 @@ func _shots(dt: float) -> void:
 				_test_step = 22
 		30:
 			if _map_list.is_empty():
-				get_tree().quit()
-				_test_step = 99
+				_test_step = 40
+				_test_t = 0.0
+				shop.orbs = 60
+				wave = 3
+				shop.open()
 				return
 			var mk: String = _map_list.pop_front()
 			_load_map(mk)
@@ -466,6 +469,18 @@ func _shots(dt: float) -> void:
 			if _test_t > 1.0:
 				_shot("m_%s_2" % _atk_el)
 				_test_step = 30
+		40:
+			if _test_t > 0.6:
+				_shot("s_tienda")
+				shop.visible = false
+				pause.visible = true
+				_test_t = 0.0
+				_test_step = 41
+		41:
+			if _test_t > 0.5:
+				_shot("s_pausa")
+				get_tree().quit()
+				_test_step = 99
 		22:
 			for k in [0.08, 0.16, 0.3]:
 				if _test_t >= k and _test_t - get_process_delta_time() < k:
