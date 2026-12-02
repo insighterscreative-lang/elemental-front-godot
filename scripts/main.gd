@@ -15,6 +15,7 @@ var music: AudioStreamPlayer
 var abil: Abilities
 var abk: AbKit
 var cust: Customize
+var sett: Settings
 var pause: PauseMenu
 var shop: Shop
 var powers: Powers
@@ -84,6 +85,13 @@ func _ready() -> void:
 	menu.customize_pressed.connect(func():
 		menu.visible = false
 		cust.open(Game.sel_el))
+	sett = Settings.new()
+	sett.visible = false
+	ui.add_child(sett)
+	menu.settings_pressed.connect(func():
+		menu.visible = false
+		sett.open())
+	sett.closed.connect(func(): menu.visible = true)
 	cust.closed.connect(func():
 		menu.visible = true
 		if hud:
@@ -478,6 +486,12 @@ func _shots(dt: float) -> void:
 	_test_t += dt
 	match _test_step:
 		0:
+			if _test_t > 4.0 and Game.shots_siege:
+				Game.sel_mode = "asedio"
+				start_game()
+				_test_t = 0.0
+				_test_step = 43
+				return
 			if _test_t > 4.0 and Game.shots_part2:
 				cust.open("fuego")
 				_test_t = 0.0
@@ -629,7 +643,11 @@ func _shots(dt: float) -> void:
 				if joust.ph == "imp" and _atk_el != "imp":
 					_atk_el = "imp"
 					_shot("j_4_impacto")
-			if _test_t > 24.0:
+			if _test_t > 24.0 and Game.shots_part2:
+				Game.sel_mode = "oleadas"
+				get_tree().quit()
+				_test_step = 99
+			elif _test_t > 24.0:
 				Game.sel_mode = "asedio"
 				start_game()
 				_test_t = 0.0

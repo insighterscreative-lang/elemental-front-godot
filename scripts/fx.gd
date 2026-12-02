@@ -76,7 +76,7 @@ static func burst(parent: Node, pos: Vector3, c: Color, n := 12, speed := 4.0, l
 	var p := CPUParticles3D.new()
 	p.one_shot = true
 	p.explosiveness = 1.0
-	p.amount = maxi(1, n)
+	p.amount = maxi(1, int(round(n * Game.pt_k())))
 	p.lifetime = life
 	p.direction = Vector3.UP
 	p.spread = 180.0

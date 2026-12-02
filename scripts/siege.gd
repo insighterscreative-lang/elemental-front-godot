@@ -237,7 +237,7 @@ func _agent(type: String, x: float, z: float, role: String) -> Agent:
 
 func _army() -> Array[Agent]:
 	var out: Array[Agent] = []
-	var K: float = TIER["k"]
+	var K: float = Game.tr_k()
 	_x_off = 0.0
 	_z_end = 0.0
 	var add := func(types: Array, n: int, z0: float, spread: float, role: String, dir := 1) -> void:

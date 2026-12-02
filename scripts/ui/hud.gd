@@ -168,8 +168,20 @@ func banner(t: String, sub: String) -> void:
 	_ban_time = 2.6
 
 
+var _fps: Label
+
+
 func _process(_dt: float) -> void:
 	_layout()
+	if int(Game.cfg.get("fp", 0)) == 1:
+		if _fps == null:
+			_fps = UIStyle.label("", 13, UIStyle.GOLD, UIStyle.head_font())
+			_fps.position = Vector2(16, 12)
+			add_child(_fps)
+		_fps.visible = true
+		_fps.text = "%d FPS" % Engine.get_frames_per_second()
+	elif _fps:
+		_fps.visible = false
 	_ban_time -= _dt
 	_ban.modulate.a = clampf(minf(_ban_time / 0.5, (2.6 - _ban_time) / 0.25), 0.0, 1.0)
 	if player == null:

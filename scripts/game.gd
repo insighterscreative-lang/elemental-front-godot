@@ -123,6 +123,7 @@ var sel_fac := "horda"
 var autotest := false
 var shots_dir := ""
 var shots_part2 := false
+var shots_siege := false
 
 
 func _ready() -> void:
@@ -130,6 +131,7 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	autotest = "--autotest" in args
 	shots_part2 = "--part2" in args
+	shots_siege = "--siege" in args
 	var i := args.find("--shots")
 	if i >= 0 and i + 1 < args.size():
 		shots_dir = args[i + 1]
@@ -142,6 +144,21 @@ func apply_graphics() -> void:
 	var on := int(cfg.get("sh", 1)) == 1
 	for n in get_tree().get_nodes_in_group("sun"):
 		(n as DirectionalLight3D).shadow_enabled = on
+	var gq := int(cfg.get("gq", 2))
+	var vp := get_tree().root
+	vp.scaling_3d_scale = [0.6, 0.8, 1.0, 1.0][gq]
+	vp.msaa_3d = Viewport.MSAA_4X if gq == 3 else Viewport.MSAA_DISABLED
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if gq >= 1 else Viewport.SCREEN_SPACE_AA_DISABLED
+
+
+## Multiplicador de particulas (POCAS, MEDIAS, TODAS).
+func pt_k() -> float:
+	return [0.25, 0.5, 1.0][int(cfg.get("pt", 2))]
+
+
+## Cantidad de tropas en el asedio (BAJA, MEDIA, ALTA, EPICA).
+func tr_k() -> float:
+	return [0.35, 0.5, 0.75, 1.0][int(cfg.get("tr", 1))]
 
 
 func el_color(el: String) -> Color:
