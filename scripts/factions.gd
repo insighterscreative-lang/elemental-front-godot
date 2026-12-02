@@ -45,10 +45,10 @@ const FAC := {
 		"goblin": {"mk": "goblin", "el": "rayo", "els": [], "wp": ["dagas", "lanza", "espada"], "hp": 170.0, "r": "tropa", "sc": 0.68, "n": ""},
 		"arquero": {"mk": "goblin", "el": "rayo", "els": [], "wp": ["arco"], "hp": 150.0, "r": "arquero", "sc": 0.68, "n": "GOBLIN ARQUERO"},
 		"orco": {"mk": "orco", "el": "fuego", "els": [], "wp": ["espada", "hacha", "hacha", "martillo"], "hp": 500.0, "r": "tropa", "sc": 1.12, "n": ""},
-		"chaman": {"mk": "chaman", "el": "magia", "els": [], "wp": ["baculo"], "hp": 330.0, "r": "apoyo", "sc": 0.95, "n": ""},
+		"chaman": {"mk": "chaman_horda", "el": "magia", "els": [], "wp": ["baculo"], "hp": 330.0, "r": "apoyo", "sc": 0.95, "n": ""},
 		"ogro": {"mk": "ogro", "el": "tierra", "els": [], "wp": ["martillo"], "hp": 1300.0, "r": "elite", "sc": 1.6, "n": ""},
-		"jefe": {"mk": "orco", "el": "fuego", "els": [], "wp": ["martillo"], "hp": 8000.0, "r": "jefe", "sc": 1.45, "n": "CAUDILLO ORCO"},
-		"jefe2": {"mk": "orco", "el": "tierra", "els": [], "wp": ["espada"], "hp": 5000.0, "r": "jefe", "sc": 1.35, "n": "EL DOMADOR"},
+		"jefe": {"mk": "orco_caudillo", "el": "fuego", "els": [], "wp": ["martillo"], "hp": 8000.0, "r": "jefe", "sc": 1.45, "n": "CAUDILLO ORCO"},
+		"jefe2": {"mk": "orco_domador", "el": "tierra", "els": [], "wp": ["espada"], "hp": 5000.0, "r": "jefe", "sc": 1.35, "n": "EL DOMADOR"},
 	}},
 	"demonios": {"n": "LEGION INFERNAL", "u": {
 		"diablillo": {"mk": "diablillo", "el": "rayo", "els": [], "wp": ["dagas"], "hp": 200.0, "r": "tropa", "sc": 0.75, "n": ""},
@@ -58,6 +58,60 @@ const FAC := {
 		"jefe2": {"mk": "demonio", "el": "oscuridad", "els": [], "wp": ["espada"], "hp": 2800.0, "r": "jefe", "sc": 1.3, "n": "EL ACECHADOR"},
 	}},
 }
+
+## Legiones con modelo propio (RACE_OWN de la web). La horda saca sus
+## goblins, orcos, ogros y arqueros de aqui (alias).
+const LEG := {
+	"l_orc": {
+		"guerrero": {"mk": "orco_guerrero", "el": "fuego", "els": [], "wp": ["espada"], "hp": 500.0, "r": "tropa", "sc": 1.12, "n": ""},
+		"hachero": {"mk": "orco_hachero", "el": "fuego", "els": [], "wp": ["hacha"], "hp": 500.0, "r": "tropa", "sc": 1.16, "n": ""},
+		"lancero": {"mk": "orco_lancero", "el": "fuego", "els": [], "wp": ["lanza"], "hp": 460.0, "r": "tropa", "sc": 1.1, "n": ""},
+		"arquero": {"mk": "orco_arquero", "el": "fuego", "els": [], "wp": ["arco"], "hp": 380.0, "r": "arquero", "sc": 1.06, "n": ""},
+		"rompe": {"mk": "orco_rompe", "el": "fuego", "els": [], "wp": ["martillo"], "hp": 720.0, "r": "elite", "sc": 1.22, "n": ""},
+		"pesado": {"mk": "orco_pesado", "el": "fuego", "els": [], "wp": ["hacha"], "hp": 820.0, "r": "elite", "sc": 1.26, "n": ""},
+	},
+	"l_due": {
+		"infanteria": {"mk": "duende_infanteria", "el": "rayo", "els": [], "wp": ["espada"], "hp": 190.0, "r": "tropa", "sc": 0.68, "n": ""},
+		"lancero": {"mk": "duende_lancero", "el": "rayo", "els": [], "wp": ["lanza"], "hp": 180.0, "r": "tropa", "sc": 0.68, "n": ""},
+		"arquero": {"mk": "duende_arquero", "el": "rayo", "els": [], "wp": ["arco"], "hp": 150.0, "r": "arquero", "sc": 0.68, "n": ""},
+		"hostigador": {"mk": "duende_hostigador", "el": "rayo", "els": [], "wp": ["dagas"], "hp": 160.0, "r": "tropa", "sc": 0.64, "n": ""},
+	},
+	"l_ogr": {
+		"guerrero": {"mk": "ogro_guerrero", "el": "tierra", "els": [], "wp": ["martillo"], "hp": 1300.0, "r": "elite", "sc": 1.6, "n": ""},
+		"lanzador": {"mk": "ogro_lanzador", "el": "tierra", "els": [], "wp": ["martillo"], "hp": 1200.0, "r": "elite", "sc": 1.6, "n": ""},
+		"rompescudos": {"mk": "ogro_rompescudos", "el": "tierra", "els": [], "wp": ["martillo"], "hp": 1400.0, "r": "elite", "sc": 1.65, "n": ""},
+	},
+}
+## alias de la web: [lista de unidades, {indice: oleada minima}]
+const ALIAS := {
+	"horda.goblin": [["l_due.infanteria", "l_due.lancero", "l_due.hostigador"], {}],
+	"horda.orco": [["l_orc.guerrero", "l_orc.hachero", "l_orc.lancero", "l_orc.rompe"], {3: 6}],
+	"horda.ogro": [["l_ogr.guerrero", "l_ogr.rompescudos", "l_ogr.lanzador"], {2: 6}],
+	"horda.arquero": [["l_due.arquero", "l_due.arquero", "l_orc.arquero"], {}],
+}
+
+
+## Unidad real que sale al campo (spawnTroop de la web con alias)
+static func troop(key: String, wave: int) -> Dictionary:
+	var U: Dictionary = unit(key).duplicate()
+	if not ALIAS.has(key):
+		return U
+	var L: Array = ALIAS[key][0]
+	var AW: Dictionary = ALIAS[key][1]
+	var ok := []
+	for j in L.size():
+		if not AW.has(j) or (Game.sel_mode == "oleadas" and wave >= int(AW[j])):
+			ok.append(j)
+	var vi: int = ok[randi() % ok.size()]
+	var p := str(L[vi]).split(".")
+	var A: Dictionary = (LEG[p[0]][p[1]] as Dictionary).duplicate()
+	if not AW.has(vi):
+		A["hp"] = U["hp"]
+		A["r"] = U["r"]
+	if str(U["n"]) != "":
+		A["n"] = U["n"]
+	return A
+
 
 const FAC_MAP := {"horda": "bastion", "camelot": "camelot", "enanos": "santuario", "elfos_sol": "elfo", "elfos_osc": "elfo", "bandidos": "camelot", "demonios": "camelot"}
 const SHORT := {"horda": "Horda", "camelot": "Camelot", "enanos": "Enanos", "elfos_sol": "Elfos sol", "elfos_osc": "Elfos osc", "bandidos": "Bandidos", "demonios": "Demonios"}

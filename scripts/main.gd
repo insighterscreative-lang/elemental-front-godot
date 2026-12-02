@@ -156,7 +156,12 @@ func _ready() -> void:
 	music.volume_db = -10.0
 	add_child(music)
 	if not Game.autotest and Game.shots_dir == "":
-		music.play()
+		# Primero el video de INSIGHTERS; la musica entra cuando termina
+		var intro := IntroVideo.new()
+		add_child(intro)
+		intro.finished.connect(func(): music.play())
+	elif "--intro" in OS.get_cmdline_user_args():
+		add_child(IntroVideo.new())
 
 	show_menu()
 	if Game.autotest:
@@ -595,6 +600,29 @@ func _shots(dt: float) -> void:
 				if _atk_n >= 3:
 					get_tree().quit()
 		return
+	if _test_step >= 110 and _test_step < 120:
+		_test_t += dt
+		if _test_step == 110 and _test_t > 2.0:
+			for e in enemies:
+				if is_instance_valid(e):
+					e.queue_free()
+			enemies.clear()
+			var ks := ["horda.goblin", "horda.orco", "horda.ogro", "horda.arquero", "horda.chaman", "horda.jefe", "enanos.guerrero", "camelot.soldado", "bandidos.maton", "demonios.demonio"]
+			var pp := player.global_position
+			for i in ks.size():
+				var f := Fighter.new()
+				add_child(f)
+				f.setup_troop(self, ks[i], 7, pp + Vector3(-11.0 + i * 2.4, 0, -9.0))
+				f.passive = true
+				f.yaw = 0.0
+				enemies.append(f)
+			cam.yaw = PI
+			_test_t = 0.0
+			_test_step = 111
+		elif _test_step == 111 and _test_t > 2.5:
+			_shot("razas")
+			get_tree().quit()
+		return
 	if _test_step >= 100 and _test_step < 110:
 		_test_t += dt
 		var tw: Dictionary = map.towers[1]
@@ -661,6 +689,14 @@ func _shots(dt: float) -> void:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 				_test_t = 0.0
 				_test_step = 70
+				return
+			if _test_t > 2.0 and "--razas" in OS.get_cmdline_user_args():
+				Game.sel_mode = "entreno"
+				Game.sel_map = "santuario"
+				start_game()
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				_test_t = 0.0
+				_test_step = 110
 				return
 			if _test_t > 2.0 and "--justa" in OS.get_cmdline_user_args():
 				Game.sel_mode = "justa"

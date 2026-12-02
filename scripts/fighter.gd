@@ -80,7 +80,7 @@ func setup(g, element: String, wp: String, at: Vector3) -> void:
 ## Tropa de una faccion (spawnTroop de la web).
 func setup_troop(g, key: String, wave: int, at: Vector3) -> void:
 	game = g
-	var u := Factions.unit(key)
+	var u := Factions.troop(key, wave)
 	var els: Array = u["els"]
 	el = str(els[randi() % els.size()]) if els.size() > 0 else str(u["el"])
 	if el == "magia":
