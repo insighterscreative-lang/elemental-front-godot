@@ -60,6 +60,7 @@ const FAC := {
 }
 
 const FAC_MAP := {"horda": "santuario", "camelot": "camelot", "enanos": "santuario", "elfos_sol": "elfo", "elfos_osc": "elfo", "bandidos": "camelot", "demonios": "camelot"}
+const SHORT := {"horda": "Horda", "camelot": "Camelot", "enanos": "Enanos", "elfos_sol": "Elfos sol", "elfos_osc": "Elfos osc", "bandidos": "Bandidos", "demonios": "Demonios"}
 const ORDER := ["horda", "camelot", "enanos", "elfos_sol", "elfos_osc", "bandidos", "demonios"]
 
 

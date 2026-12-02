@@ -54,7 +54,7 @@ func _ready() -> void:
 	root.add_child(_section("ELEMENTO", _row(Game.EL_ORDER, _el_btns, func(k): return Game.EL[k]["n"], func(k): return Game.el_color(k), _on_el)))
 	root.add_child(_section("ARMA", _row(Game.WP_ORDER, _wp_btns, func(k): return Game.WP_NAMES[k], func(_k): return UIStyle.GOLD, _on_wp)))
 	root.add_child(_section("MAPA", _row(Game.MAPS.keys(), _mp_btns, func(k): return Game.MAPS[k], func(_k): return UIStyle.GOLD, _on_mp)))
-	root.add_child(_section("FACCION EN OLEADAS", _row(Factions.ORDER, _fc_btns, func(k): return str(Factions.FAC[k]["n"]).replace("EJERCITO ", "").replace("DE ", ""), func(_k): return UIStyle.GOLD, _on_fc)))
+	root.add_child(_section("FACCION EN OLEADAS", _row(Factions.ORDER, _fc_btns, func(k): return Factions.SHORT[k], func(_k): return UIStyle.GOLD, _on_fc)))
 	root.add_child(_section("MODO", _row(Game.MODES.keys(), _md_btns, func(k): return Game.MODES[k], func(_k): return UIStyle.GOLD, _on_md)))
 
 	var btns := VBoxContainer.new()

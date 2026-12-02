@@ -23,7 +23,9 @@ func build(we: WorldEnvironment, sun: DirectionalLight3D) -> void:
 	var fm := tex_mat("plaza", Vector3(0.6, 0.6, 1), Color8(0xd8, 0xd4, 0xcc))
 	var top := disc(AP + 1.4, fm, 0.0, 96)
 	top.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var edge := cyl(AP + 1.4, AP + 1.8, 1.2, tex_mat("bloque", Vector3(30, 1, 1), Color8(0xe8, 0xe4, 0xda)), Vector3(0, -0.6, 0), 96)
+	var edge := cyl(AP + 1.4, AP + 1.8, 1.2, tex_mat("bloque", Vector3(30, 1, 1), Color8(0xe8, 0xe4, 0xda)), Vector3(0, -0.61, 0), 96)
+	(edge.mesh as CylinderMesh).cap_top = false
+	(edge.mesh as CylinderMesh).cap_bottom = false
 	edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ground_body(AP + 2.0)
 	arena_wall(AP + 1.0)
