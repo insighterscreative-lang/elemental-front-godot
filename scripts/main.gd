@@ -304,8 +304,14 @@ func _shots(dt: float) -> void:
 		6:
 			if _test_t > 0.8:
 				_shot("06_lateral")
-				get_tree().quit()
+				cam.yaw += PI * 0.5
+				_test_t = 0.0
 				_test_step = 7
+		7:
+			if _test_t > 0.6:
+				_shot("07_frente")
+				get_tree().quit()
+				_test_step = 8
 
 
 # ------------------------------------------------------------------
