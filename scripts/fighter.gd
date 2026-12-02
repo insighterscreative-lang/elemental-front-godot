@@ -40,6 +40,17 @@ var strafe_t := 1.5
 var dash := {}
 var dash_cd := 2.0
 var abil_cd := 4.0
+var sx := {}
+var root_t := 0.0
+var launch_v := Vector3.ZERO
+var launch_t := 0.0
+var poison := 0.0
+var poison_tick := 0.5
+var stam := 100.0
+var ab := [0, 0, 0]
+var cd_q := 3.0
+var cd_e := 6.0
+var ult_t := 22.0
 var death_t := 0.0
 var flash := 0.0
 var model: CharacterModel
@@ -133,6 +144,10 @@ func _phase_check() -> void:
 
 
 func _finish_setup() -> void:
+	ab = [randi() % 4, randi() % 4, randi() % 4]
+	cd_q = randf_range(2.0, 5.0)
+	cd_e = randf_range(4.0, 8.0)
+	ult_t = randf_range(18.0, 28.0)
 	strafe = 1.0 if randf() < 0.5 else -1.0
 	abil_cd = randf_range(2.5, 5.0) * (1.0 if game.player.max_hp > 1000.0 or is_boss else 2.5)
 	dash_cd = randf_range(1.0, 3.0)
@@ -178,10 +193,18 @@ func damage(amount: float, knock := Vector3.ZERO, col := Color.WHITE) -> float:
 func hit(amount: float, o: Dictionary) -> float:
 	if not alive:
 		return 0.0
+	var src = o.get("src_node", game.player if game else null)
+	if game and game.abk:
+		var pd: float = game.abk.pre_hit(src, self, amount, o)
+		if pd < 0.0:
+			return 0.0
+		amount = pd
 	var d := amount * (1.3 if mark > 0.0 else 1.0)
 	if game and game.has_method("dmg_k"):
 		d *= game.dmg_k(o) * game.power_k(self, o)
 	var col: Color = o.get("color", Color.WHITE)
+	if float(sx.get("noBlk", 0.0)) > 0.0:
+		guard_t = 0.0
 	# Bloqueo de frente: reduce el dano como en la web
 	if guard_t > 0.0 and not o.get("dot", false) and game and game.player:
 		var v: Vector3 = game.player.global_position - global_position
@@ -191,6 +214,8 @@ func hit(amount: float, o: Dictionary) -> float:
 			Sfx.play("block")
 			Fx.burst(game, center() + fwd() * 0.5, Color(1, 0.9, 0.6), 10, 4.0, 0.25)
 			col = Color(0.8, 0.85, 0.9)
+			if float(sx.get("spasm", 0.0)) > 0.0 and game.abk:
+				game.abk.spasm_pop(self, game.player)
 	hp -= d
 	_phase_check()
 	if o.has("knock"):
@@ -237,8 +262,30 @@ func tick(dt: float, target: Player, _others: Array) -> void:
 			done = true
 		return
 	_bar.scale.x = maxf(0.001, hp / max_hp)
-	for k in ["guard_t", "combo_t", "think", "strafe_t", "dash_cd", "abil_cd", "stun", "slow", "mark"]:
+	for k in ["guard_t", "combo_t", "think", "strafe_t", "dash_cd", "abil_cd", "stun", "slow", "mark", "root_t", "launch_t", "cd_q", "cd_e", "ult_t"]:
 		set(k, float(get(k)) - dt)
+	if game.abk:
+		game.abk.tick_status(self, dt)
+	stam = minf(100.0, stam + (0.0 if float(sx.get("noRegen", 0.0)) > 0.0 else 14.0) * dt)
+	if poison > 0.0:
+		poison -= dt
+		poison_tick -= dt
+		if poison_tick <= 0.0:
+			poison_tick = 0.5
+			hit(2.55, {"dot": true, "color": Color8(0x7a, 0x2f, 0xd9)})
+			if not alive:
+				return
+	if launch_t > 0.0:
+		position += launch_v * dt
+	if float(sx.get("hold", 0.0)) > 0.0:
+		vel = Vector3.ZERO
+		atk = {}
+		_sync(dt)
+		return
+	if float(sx.get("noBlk", 0.0)) > 0.0:
+		guard_t = 0.0
+	if float(sx.get("noAtk", 0.0)) > 0.0:
+		atk = {}
 	if burn > 0.0:
 		burn -= dt
 		burn_tick -= dt
@@ -260,11 +307,30 @@ func tick(dt: float, target: Player, _others: Array) -> void:
 	var to_t := Vector3(tp.x - position.x, 0, tp.z - position.z)
 	var d := to_t.length()
 	var dir := to_t / d if d > 0.0 else Vector3(0, 0, 1)
-	if stun > 0.0 or air or target.dead:
+	if stun > 0.0 or air or target.dead or launch_t > 0.0:
 		vel *= 0.85
 		atk = {}
 		_sync(dt)
 		return
+	# Miedo: huye sin atacar; cadena: no se aleja mas de 6 m
+	if float(sx.get("fear", 0.0)) > 0.0 and sx.has("_ff"):
+		var q: Vector3 = sx["_ff"]
+		var fv := Vector3(position.x - q.x, 0, position.z - q.z).normalized() * float(def["speed"])
+		position += fv * dt
+		yaw = atan2(fv.x, fv.z)
+		vel = fv
+		atk = {}
+		guard_t = 0.0
+		_keep_in_arena()
+		_sync(dt)
+		return
+	if float(sx.get("tether", 0.0)) > 0.0 and sx.has("_tt") and is_instance_valid(sx["_tt"]):
+		var q2: Vector3 = (sx["_tt"] as Node3D).global_position
+		var tv := Vector3(position.x - q2.x, 0, position.z - q2.z)
+		if tv.length() > 6.0:
+			position -= tv.normalized() * (tv.length() - 6.0)
+	if root_t > 0.0:
+		vel = Vector3.ZERO
 
 	# Dash en curso
 	if not dash.is_empty():
@@ -282,12 +348,12 @@ func tick(dt: float, target: Player, _others: Array) -> void:
 
 	# Reaccion al ataque del rival: bloquear o esquivar
 	var t_atk := not target.atk.is_empty()
-	if t_atk and d < 4.5 and not passive and atk.is_empty() and think <= 0.0:
+	if t_atk and d < 4.5 and not passive and atk.is_empty() and think <= 0.0 and float(sx.get("noBlk", 0.0)) <= 0.0:
 		think = 0.35
 		var r := randf()
 		if r < 0.45:
 			guard_t = 0.55
-		elif r < 0.6 and dash_cd <= 0.0:
+		elif r < 0.6 and dash_cd <= 0.0 and float(sx.get("noDash", 0.0)) <= 0.0 and root_t <= 0.0:
 			var side := Vector3(-dir.z, 0, dir.x) * strafe
 			_start_dash(side * 0.7 - dir * 0.3)
 
@@ -300,7 +366,7 @@ func tick(dt: float, target: Player, _others: Array) -> void:
 		vel = vel.lerp(-dir * 1.2, minf(1.0, dt * 6.0))
 	else:
 		var want := Vector3.ZERO
-		var spd := float(def["speed"]) * (0.5 if slow > 0.0 else 1.0)
+		var spd: float = float(def["speed"]) * (0.5 if slow > 0.0 else 1.0) * (game.abk.slow_k(self) if game.abk else 1.0)
 		if strafe_t <= 0.0:
 			strafe_t = randf_range(1.0, 3.0)
 			strafe *= -1.0
@@ -320,21 +386,52 @@ func tick(dt: float, target: Player, _others: Array) -> void:
 					spd *= 1.35
 			else:
 				want = Vector3(-dir.z, 0, dir.x) * strafe * 0.45
-				if combo_t <= 0.0 or combo > 0:
+				if (combo_t <= 0.0 or combo > 0) and float(sx.get("noAtk", 0.0)) <= 0.0:
 					_attack()
-		# Habilidad del elemento
-		if abil_cd <= 0.0 and d < 14.0:
-			abil_cd = randf_range(4.0, 7.0)
-			_ability(target, d, dir)
+		# Habilidades del elemento (E, F y definitiva)
+		if abil_cd <= 0.0 and game.abk and float(sx.get("noAtk", 0.0)) <= 0.0:
+			_try_abilities(target, d)
 		# Acercarse rapido con dash
-		if d > 8.0 and dash_cd <= 0.0 and randf() < 0.02:
+		if d > 8.0 and dash_cd <= 0.0 and randf() < 0.02 and float(sx.get("noDash", 0.0)) <= 0.0:
 			_start_dash(dir)
+			game.abk.sparks_hit(self)
 		vel = vel.lerp(want * spd, minf(1.0, dt * 6.0))
+	if root_t > 0.0:
+		vel = Vector3.ZERO
 	position += vel * dt
 	if atk.is_empty() or float(atk["t"]) < float(atk["step"]["hit"]):
 		yaw = lerp_angle(yaw, atan2(dir.x, dir.z), minf(1.0, dt * 10.0))
 	_keep_in_arena()
 	_sync(dt)
+
+
+func _try_abilities(target: Player, d: float) -> void:
+	var slots := []
+	if ult_t <= 0.0:
+		slots.append(2)
+	if cd_q <= 0.0:
+		slots.append(0)
+	if cd_e <= 0.0:
+		slots.append(1)
+	for i in slots:
+		var j: int = ab[i]
+		var rng: float = AbKit.RNG[el][i][j]
+		if d > rng:
+			continue
+		abil_cd = randf_range(1.2, 2.5)
+		if game.abk.cast(self, el, i, j, target):
+			if i == 0:
+				cd_q = randf_range(7.0, 10.0) * (1.0 if is_boss or game.player.max_hp > 1000.0 else 1.8)
+			elif i == 1:
+				cd_e = randf_range(12.0, 16.0) * (1.0 if is_boss or game.player.max_hp > 1000.0 else 1.8)
+			else:
+				ult_t = randf_range(26.0, 36.0)
+		else:
+			if i == 0:
+				cd_q = 2.0
+			elif i == 1:
+				cd_e = 2.0
+		return
 
 
 func _start_dash(d: Vector3) -> void:
@@ -384,7 +481,7 @@ func _tick_attack(dt: float, target: Player) -> void:
 		if dd <= rng and absf(target.global_position.y - position.y) < 2.6:
 			if dd <= 0.5 or acos(clampf(v.normalized().dot(fwd()), -1.0, 1.0)) <= float(st["arc"]) / 2.0:
 				var heavy: bool = st.get("heavy", false)
-				target.hurt(float(st["dmg"]) * dmg_k, global_position)
+				target.hurt(float(st["dmg"]) * dmg_k, global_position, self)
 				target.velocity += v.normalized() * (7.0 if heavy else 3.0)
 	if float(atk["t"]) >= float(st["t"]) + 0.08:
 		atk = {}

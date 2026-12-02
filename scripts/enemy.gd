@@ -41,6 +41,13 @@ var hit_once := false
 var death_t := 0.0
 var done := false
 var flash := 0.0
+var sx := {}
+var root_t := 0.0
+var launch_v := Vector3.ZERO
+var launch_t := 0.0
+var poison := 0.0
+var poison_tick := 0.5
+var stam := 100.0
 
 var model: CharacterModel
 var _bar: MeshInstance3D
@@ -117,6 +124,11 @@ func damage(amount: float, knock := Vector3.ZERO, col := Color.WHITE) -> float:
 func hit(amount: float, o: Dictionary) -> float:
 	if not alive:
 		return 0.0
+	if game and game.abk:
+		var pd: float = game.abk.pre_hit(o.get("src_node", game.player), self, amount, o)
+		if pd < 0.0:
+			return 0.0
+		amount = pd
 	var d := amount * (1.3 if mark > 0.0 else 1.0)
 	if game and game.has_method("dmg_k"):
 		d *= game.dmg_k(o) * game.power_k(self, o)
@@ -197,6 +209,20 @@ func tick(dt: float, target: Player, others: Array) -> void:
 	stun -= dt
 	slow -= dt
 	mark -= dt
+	root_t -= dt
+	launch_t -= dt
+	if game.abk:
+		game.abk.tick_status(self, dt)
+	if poison > 0.0:
+		poison -= dt
+		poison_tick -= dt
+		if poison_tick <= 0.0:
+			poison_tick = 0.5
+			damage(2.55, Vector3.ZERO, Color8(0x7a, 0x2f, 0xd9))
+			if not alive:
+				return
+	if launch_t > 0.0:
+		position += launch_v * dt
 	position += kb * dt
 	kb *= exp(-5.0 * dt)
 	if air or position.y > 0.0:
@@ -215,13 +241,17 @@ func tick(dt: float, target: Player, others: Array) -> void:
 	var dist := to_p.length()
 	var dir_p := to_p / dist if dist > 0.0 else Vector3(0, 0, 1)
 	var kind: String = def["kind"]
-	if stun > 0.0 or air:
+	if stun > 0.0 or air or launch_t > 0.0 or float(sx.get("hold", 0.0)) > 0.0:
 		vel *= 0.85
+	elif float(sx.get("fear", 0.0)) > 0.0 and sx.has("_ff"):
+		var q: Vector3 = sx["_ff"]
+		vel = Vector3(position.x - q.x, 0, position.z - q.z).normalized() * float(def["speed"])
+		position += vel * dt
 	elif not target.dead:
 		cd -= dt
 		if state == "chase":
 			var want := dir_p
-			var spd := float(def["speed"]) * (0.5 if slow > 0.0 else 1.0)
+			var spd: float = float(def["speed"]) * (0.5 if slow > 0.0 else 1.0) * (game.abk.slow_k(self) if game.abk else 1.0)
 			if kind == "ranged":
 				if dist < 8.0:
 					want = -dir_p
@@ -241,9 +271,10 @@ func tick(dt: float, target: Player, others: Array) -> void:
 					want.x += dx / dd * (mm - dd) * 1.5
 					want.z += dz / dd * (mm - dd) * 1.5
 			vel = vel.lerp(want * spd, minf(1.0, dt * 6.0))
-			position += vel * dt
+			if root_t <= 0.0:
+				position += vel * dt
 			yaw = lerp_angle(yaw, atan2(dir_p.x, dir_p.z), minf(1.0, dt * 8.0))
-			if cd <= 0.0 and dist < float(def["range"]) + (8.0 if kind == "boss" else 0.0):
+			if cd <= 0.0 and dist < float(def["range"]) + (8.0 if kind == "boss" else 0.0) and float(sx.get("noAtk", 0.0)) <= 0.0:
 				_start_attack(target)
 		elif state == "windup":
 			vel *= 0.8
@@ -262,7 +293,7 @@ func tick(dt: float, target: Player, others: Array) -> void:
 			position += charge_dir * 16.0 * dt
 			if not hit_once and Vector2(target.global_position.x - position.x, target.global_position.z - position.z).length() < float(def["radius"]) + 0.8:
 				hit_once = true
-				target.hurt(dmg * 1.1, position)
+				target.hurt_from(self, dmg * 1.1, position)
 			if t <= 0.0:
 				state = "recover"
 				t = 0.6
@@ -320,7 +351,7 @@ func _strike(target: Player) -> void:
 	if kind == "melee":
 		var v := Vector3(tp.x - position.x, 0, tp.z - position.z)
 		if v.length() < float(def["range"]) + 0.7 and tp.y < 2.0 and v.normalized().dot(fwd()) > 0.2:
-			target.hurt(dmg, position)
+			target.hurt_from(self, dmg, position)
 		Fx.arc(game, position + Vector3(0, 1, 0) + fwd() * 0.4, yaw, 1.8, 1.8, def["glow"], 0.3)
 		state = "recover"
 		t = 0.4
@@ -337,7 +368,7 @@ func _strike(target: Player) -> void:
 		Fx.burst(game, atk_pt + Vector3(0, 0.3, 0), def["glow"], 25, 6.0)
 		game.shake(0.15)
 		if Vector2(tp.x - atk_pt.x, tp.z - atk_pt.z).length() < 2.9 and tp.y < 1.5:
-			target.hurt(dmg, atk_pt)
+			target.hurt_from(self, dmg, atk_pt)
 		state = "recover"
 		t = 0.6
 		cd = float(def["cd"])
@@ -347,7 +378,7 @@ func _strike(target: Player) -> void:
 			Fx.burst(game, position + Vector3(0, 0.4, 0), def["glow"], 60, 12.0)
 			game.shake(0.45)
 			if Vector2(tp.x - position.x, tp.z - position.z).length() < 7.6 and tp.y < 1.6:
-				target.hurt(dmg * 1.2, position)
+				target.hurt_from(self, dmg * 1.2, position)
 			state = "recover"
 			t = 0.8
 		elif pattern == "volley":

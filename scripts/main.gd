@@ -13,6 +13,8 @@ var menu: MainMenu
 var hud: HUD
 var music: AudioStreamPlayer
 var abil: Abilities
+var abk: AbKit
+var cust: Customize
 var pause: PauseMenu
 var shop: Shop
 var powers: Powers
@@ -68,11 +70,24 @@ func _ready() -> void:
 	abil = Abilities.new()
 	abil.game = self
 	add_child(abil)
+	abk = AbKit.new()
+	abk.game = self
+	add_child(abk)
 
 	ui = CanvasLayer.new()
 	add_child(ui)
 	menu = MainMenu.new()
 	ui.add_child(menu)
+	cust = Customize.new()
+	cust.visible = false
+	ui.add_child(cust)
+	menu.customize_pressed.connect(func():
+		menu.visible = false
+		cust.open(Game.sel_el))
+	cust.closed.connect(func():
+		menu.visible = true
+		if hud:
+			hud.set_player(player))
 	menu.play_pressed.connect(start_game)
 	menu.element_changed.connect(_on_element)
 	menu.map_changed.connect(_on_map)
@@ -401,6 +416,31 @@ func _autotest(dt: float) -> void:
 				var ms := (Time.get_ticks_msec() - t0) / 600.0
 				print("AUTOTEST asedio agentes=", siege.A.size(), " luz=", siege.alive_n[0], " lucifer=", siege.alive_n[1], " fase=", siege.phase, " visuales=", siege.visuals.size(), " ms_por_cuadro=%.1f carga=%.1f" % [ms, _test_t])
 				show_menu()
+				Game.sel_mode = "duelo"
+				start_game()
+				var n_ok := 0
+				for e in Game.EL_ORDER:
+					player.set_element(e)
+					player.el = e
+					for i in 3:
+						for j in 4:
+							var foe = enemies[0] if enemies.size() > 0 else null
+							if foe == null:
+								continue
+							foe.global_position = player.global_position + Vector3(0, 0, 3)
+							foe.hp = foe.max_hp
+							foe.alive = true
+							player.hp = player.max_hp
+							player.dead = false
+							abk.cast(player, e, i, j, foe)
+							foe.el = e
+							abk.cast(foe, e, i, j, player)
+							for f in 20:
+								abil._process(1.0 / 20.0)
+								_tick_play(1.0 / 20.0)
+							n_ok += 1
+				print("AUTOTEST habilidades probadas=", n_ok)
+				show_menu()
 				Game.sel_mode = "oleadas"
 				_test_step = 4
 			elif _test_t > 200.0:
@@ -559,6 +599,14 @@ func _shots(dt: float) -> void:
 			if _test_t > 0.5:
 				_shot("s_pausa")
 				pause.visible = false
+				get_tree().paused = false
+				cust.open("fuego")
+				_test_t = 0.0
+				_test_step = 44
+		44:
+			if _test_t > 0.8:
+				_shot("s_personalizar")
+				cust.visible = false
 				Game.sel_mode = "justa"
 				start_game()
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -759,6 +807,12 @@ func dmg_k(o: Dictionary) -> float:
 		return 1.0
 	var k := 1.0
 	var mm: Dictionary = shop.m
+	if o.get("src", "") == "melee":
+		k *= 1.0 + 0.02 * Game.card_lv(player, "filo")
+	else:
+		k *= 1.0 + 0.03 * Game.card_lv(player, "imp")
+	if Game.sel_mode != "oleadas":
+		return k
 	if o.get("src", "") == "melee":
 		k *= 1.0 + float(mm["dmg"])
 	else:

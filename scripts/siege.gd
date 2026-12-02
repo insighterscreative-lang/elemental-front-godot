@@ -905,7 +905,7 @@ func _separate(pp: Vector3) -> void:
 		var dx: float = o.x - pp.x
 		var dz: float = o.z - pp.z
 		var d := maxf(0.01, sqrt(dx * dx + dz * dz))
-		var rr := 0.75 + 0.45 * o.sc
+		var rr: float = 0.75 + 0.45 * o.sc
 		if d < rr:
 			o.x += dx / d * (rr - d)
 			o.z += dz / d * (rr - d)

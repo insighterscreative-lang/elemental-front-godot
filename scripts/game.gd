@@ -42,6 +42,80 @@ var cfg := {
 }
 
 var sel_el := "luz"
+
+## Barajas: pilares de cartas (CARDS de la web). Formato: [id, nombre, texto, valor por nivel].
+const PIL := ["mov", "atk", "def", "ctl", "el"]
+const PIL_N := ["MOVIMIENTO", "ATAQUE", "DEFENSA", "CONTROL", "ELEMENTO"]
+const CARDS := {
+	"mov": [["prop", "Propulsión", "−%s%% recarga de dash", 8], ["zan", "Zancada", "+%s%% velocidad", 2], ["alie", "Aliento", "+%s%% regeneración de estamina", 8], ["impu", "Impulso", "−%s%% estamina en dash, sprint y vuelo", 6]],
+	"atk": [["filo", "Filo", "+%s%% daño del arma", 2], ["imp", "Ímpetu", "+%s%% daño de habilidades", 3], ["rem", "Remate", "+%s%% daño a rivales bajo 40%% de vida", 5], ["romp", "Rompeguardias", "+%s%% desgaste de guardia", 7]],
+	"def": [["tem", "Temple", "−%s%% daño recibido", 2], ["tza", "Templanza", "+%s%% recuperación de guardia", 8], ["refl", "Reflejo", "+%s%% ventana de bloqueo perfecto", 10], ["aplo", "Aplomo", "−%s%% tiempo con guardia rota", 10]],
+	"ctl": [["rec", "Recarga", "−%s%% recarga de habilidad 1", 5], ["conc", "Concentración", "−%s%% recarga de habilidad 2", 5], ["vol", "Voluntad", "+%s%% carga de definitiva", 6], ["ten", "Tenacidad", "−%s%% duración de control recibido", 6]],
+}
+const CARDS_EL := {
+	"rayo": [["clarga", "Carga larga", "+%s s de carga", 0.5], ["elec", "Electrocución", "+%s s de aturdimiento por golpe cargado", 0.06], ["spr", "Sprint eléctrico", "invulnerable al esprintar con carga (%s s)", 0.5], ["chisp", "Chispazo", "descarga de %s al activar la carga", 8]],
+	"fuego": [["brasa", "Brasa profunda", "+%s s de quemadura", 0.5], ["tercer", "Tercer estallido", "el 3er golpe cargado explota (%s)", 6], ["metal", "Metal ardiente", "+%s%% desgaste de guardia con carga", 8], ["escal", "Escudo de calor", "quema proyectiles %s s al activar", 0.6]],
+	"tierra": [["cost", "Costra", "−%s%% daño recibido tras golpe cargado", 3], ["pies", "Pies de piedra", "inamovible con carga, +%s s", 0.2], ["dens", "Densidad", "+%s%% daño con carga", 3], ["esq", "Esquirlas", "golpe cargado daña cerca (%s)", 4]],
+	"aire": [["filoE", "Filo extendido", "+%s m de alcance con carga", 0.15], ["ritmo", "Ritmo", "+%s%% velocidad de ataque con carga", 3], ["doble", "Corte doble", "segundo corte de %s%%", 10], ["pulm", "Pulmones", "+%s%% regeneración de estamina con carga", 20]],
+	"luz": [["desl", "Deslumbrar", "golpe cargado ciega %s s", 0.2], ["lint", "Luz intensa", "+%s%% daño con carga", 3], ["aura", "Aura", "−%s%% daño recibido con carga", 3], ["fogo", "Fogonazo", "bloquear con carga ciega %s s", 0.25]],
+	"oscuridad": [["vlento", "Veneno lento", "+%s s de veneno", 0.5], ["lastre", "Lastre", "golpe cargado ralentiza %s s", 0.4], ["vprof", "Veneno profundo", "+%s%% daño extra de veneno", 4], ["entu", "Entumecer", "−%s%% velocidad de ataque del rival", 5]],
+}
+const DK_EL := {"rayo": ["chisp", "spr", "elec"], "fuego": ["tercer", "escal", "metal"], "tierra": ["esq", "cost", "pies"], "aire": ["doble", "pulm", "filoE"], "luz": ["lint", "aura", "desl"], "oscuridad": ["vprof", "entu", "lastre"]}
+
+
+static func card_text(c: Array, lv: int) -> String:
+	var v: float = float(c[3]) * lv
+	var vs := str(int(v)) if absf(v - round(v)) < 0.001 else ("%.2f" % v).rstrip("0").replace(".", ",")
+	return str(c[2]) % vs
+
+
+func cards_of(pi: String, el: String) -> Array:
+	return CARDS_EL.get(el, []) if pi == "el" else CARDS[pi]
+
+
+## Personalizacion de un elemento: 6 barajas (3 predefinidas) y la activa.
+func cust_of(el: String) -> Dictionary:
+	if not cfg.has("cu") or not (cfg["cu"] is Dictionary):
+		cfg["cu"] = {}
+	var cu: Dictionary = cfg["cu"]
+	if not cu.has(el) or not (cu[el] is Dictionary) or not cu[el].has("decks"):
+		var D := []
+		var dk := 0
+		for i in AbKit.PRESETS.size():
+			var P: Array = AbKit.PRESETS[i]
+			var cards: Dictionary = (P[2] as Dictionary).duplicate(true)
+			cards["el"] = [DK_EL[el][i], 5]
+			D.append({"n": P[0], "ab": [AbKit.pick_ab(el, 0, P[1][0]), AbKit.pick_ab(el, 1, P[1][1]), AbKit.pick_ab(el, 2, P[1][2])], "cards": cards, "pre": true})
+		for i in [4, 5, 6]:
+			D.append({"n": "BARAJA %d" % i, "ab": [0, 0, 0], "cards": {}, "e": true})
+		cu[el] = {"decks": D, "dk": dk}
+	var C: Dictionary = cu[el]
+	C["dk"] = clampi(int(C["dk"]), 0, 5)
+	return C
+
+
+func deck_of(el: String) -> Dictionary:
+	var C := cust_of(el)
+	return C["decks"][int(C["dk"])]
+
+
+## Nivel de una carta en la baraja activa (solo el jugador lleva cartas).
+func card_lv(x, id: String) -> int:
+	if not (x is Player):
+		return 0
+	var cards: Dictionary = deck_of(x.el).get("cards", {})
+	for k in cards:
+		var c: Array = cards[k]
+		if c.size() >= 2 and str(c[0]) == id:
+			return int(c[1])
+	return 0
+
+
+func deck_pts(D: Dictionary) -> int:
+	var n := 0
+	for k in D.get("cards", {}):
+		n += int(D["cards"][k][1])
+	return n
 var sel_wp := "espada"
 var sel_mode := "oleadas"
 var sel_map := "santuario"

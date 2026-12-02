@@ -25,18 +25,22 @@ func cd_of(el: String, k: String) -> float:
 
 func try_ability(k: String) -> void:
 	var p := pl()
-	if p.dead:
+	if p.dead or p.stun_t > 0.0:
 		return
+	var idx: int = {"q": 0, "e": 1, "r": 2}[k]
+	var ab := AbKit.deck_ab(p.el)
 	if k == "r":
 		if p.ult < 100.0:
 			return
-		p.ult = 0.0
-		_run(p.el, "r")
+		if game.abk.cast(p, p.el, 2, int(ab[2])):
+			p.ult = 0.0
 		return
 	if float(p.cds[k]) > 0.0:
 		return
-	p.cds[k] = cd_of(p.el, k) * (1.0 - minf(0.5, float(game.shop.m["cd"])) if Game.sel_mode == "oleadas" else 1.0)
-	_run(p.el, k)
+	if not game.abk.cast(p, p.el, idx, int(ab[idx])):
+		return
+	var card := 1.0 - 0.05 * Game.card_lv(p, "rec" if k == "q" else "conc")
+	p.cds[k] = cd_of(p.el, k) * card * (1.0 - minf(0.5, float(game.shop.m["cd"])) if Game.sel_mode == "oleadas" else 1.0)
 
 
 const SND := {

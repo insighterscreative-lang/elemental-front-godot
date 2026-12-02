@@ -77,6 +77,16 @@ var atk := {}  # ataque en curso {step, t, done, queued}
 var ranged_cd := 0.0
 var inv := 0.0
 var hurt_t := 0.0
+var sx := {}
+var stun_t := 0.0
+var root_t := 0.0
+var launch_v := Vector3.ZERO
+var launch_t := 0.0
+var burn := 0.0
+var burn_dps := 0.0
+var burn_tick := 0.5
+var poison := 0.0
+var poison_tick := 0.5
 var game
 var combo := 0
 var combo_t := 0.0
@@ -128,8 +138,15 @@ func _physics_process(dt: float) -> void:
 	cds["q"] = float(cds["q"]) - dt
 	cds["e"] = float(cds["e"]) - dt
 	stam_delay -= dt
+	stun_t -= dt
+	root_t -= dt
+	launch_t -= dt
+	if game and game.abk:
+		game.abk.tick_status(self, dt)
+	_dots(dt)
 	mana = minf(max_mana, mana + 9.0 * dt)
-	if stam_delay <= 0.0:
+	var regen_ok: bool = float(sx.get("noRegen", 0.0)) <= 0.0
+	if stam_delay <= 0.0 and regen_ok:
 		stam = minf(100.0, stam + (16.0 if on_ground else 5.0) * dt)
 
 	var cam_yaw := cam.yaw if cam else yaw
@@ -140,19 +157,22 @@ func _physics_process(dt: float) -> void:
 	var want_jump := false
 	var want_dash := false
 	var held_dash := false
+	var stunned := stun_t > 0.0
+	var no_atk: bool = stunned or float(sx.get("noAtk", 0.0)) > 0.0 or float(sx.get("fear", 0.0)) > 0.0
 	if input_enabled and not dead:
 		mx = Input.get_action_strength("k_right") - Input.get_action_strength("k_left") + sim_move.x
 		mz = Input.get_action_strength("k_up") - Input.get_action_strength("k_down") + sim_move.y
-		want_jump = Input.is_action_just_pressed("k_jump") or sim_jump
-		want_dash = Input.is_action_just_pressed("k_dash")
-		held_dash = Input.is_action_pressed("k_dash")
+		want_jump = (Input.is_action_just_pressed("k_jump") or sim_jump) and not stunned and root_t <= 0.0 and float(sx.get("noJump", 0.0)) <= 0.0
+		var dash_ok: bool = not stunned and root_t <= 0.0 and float(sx.get("noDash", 0.0)) <= 0.0
+		want_dash = Input.is_action_just_pressed("k_dash") and dash_ok
+		held_dash = Input.is_action_pressed("k_dash") and dash_ok
 		var was := blocking
-		blocking = Input.is_action_pressed("m_blk") and atk.is_empty()
+		blocking = Input.is_action_pressed("m_blk") and atk.is_empty() and not stunned and float(sx.get("noBlk", 0.0)) <= 0.0
 		if blocking and not was:
 			block_at = Time.get_ticks_msec() / 1000.0
-		if Input.is_action_just_pressed("m_atk"):
+		if Input.is_action_just_pressed("m_atk") and not no_atk:
 			_attack(cam_yaw)
-		if game and game.abil:
+		if game and game.abil and not stunned:
 			if Input.is_action_just_pressed("k_e"):
 				game.abil.try_ability("q")
 			elif Input.is_action_just_pressed("k_f"):
@@ -163,6 +183,17 @@ func _physics_process(dt: float) -> void:
 	var move := f * mz + r * mx
 	if move.length_squared() > 1.0:
 		move = move.normalized()
+	if float(sx.get("fear", 0.0)) > 0.0 and sx.has("_ff"):
+		var q: Vector3 = sx["_ff"]
+		move = Vector3(global_position.x - q.x, 0, global_position.z - q.z).normalized()
+	if float(sx.get("tether", 0.0)) > 0.0 and sx.has("_tt") and is_instance_valid(sx["_tt"]):
+		var q2: Vector3 = (sx["_tt"] as Node3D).global_position
+		var tv := Vector3(global_position.x - q2.x, 0, global_position.z - q2.z)
+		if tv.length() > 6.0 and move.dot(tv) > 0.0:
+			var tn := tv.normalized()
+			move -= tn * move.dot(tn)
+	if stunned or root_t > 0.0:
+		move = Vector3.ZERO
 
 	# Sprint mientras se mantiene el dash (como en la web)
 	sprint = held_dash and move.length_squared() > 0.01 and stam > 5.0 and on_ground
@@ -181,21 +212,23 @@ func _physics_process(dt: float) -> void:
 		if model:
 			model.play("jump", 0.1)
 
-	var speed := SPRINT if sprint else SPEED
+	var speed: float = (SPRINT if sprint else SPEED) * (game.abk.slow_k(self) if game and game.abk else 1.0)
 	if blocking:
 		speed *= 0.45
 	if not atk.is_empty():
 		speed *= 0.28 if weapon == "martillo" else 0.65
 
 	var hv := Vector3(velocity.x, 0, velocity.z)
-	if not dash.is_empty():
+	if launch_t > 0.0:
+		hv = launch_v
+	elif not dash.is_empty():
 		var d: Vector3 = dash["dir"]
 		hv = d * float(dash["v"])
 		dash["t"] = float(dash["t"]) - dt
 		if float(dash["t"]) <= 0.0:
 			dash = {}
 	else:
-		var tv := move * speed
+		var tv: Vector3 = move * speed
 		var k := 1.0 - exp(-dt * (14.0 if on_ground else 4.0))
 		hv.x += (tv.x - hv.x) * k
 		hv.z += (tv.z - hv.z) * k
@@ -239,12 +272,18 @@ func _start_dash(d: Vector3) -> void:
 	dash_cd = p[2] * (game.powers.dash_k() if game and game.powers and Game.sel_mode == "oleadas" else 1.0)
 	dash_max = dash_cd
 	Sfx.play("dash")
+	if game and game.abk:
+		game.abk.sparks_hit(self)
 
 
 func _attack(cam_yaw: float) -> void:
 	if dead or model == null:
 		return
 	var W: Dictionary = WP.get(weapon, WP["espada"])
+	if float(sx.get("rock", 0.0)) > 0.0 and sx.has("_rk") and game and game.abk:
+		yaw = cam_yaw
+		game.abk.rock_throw(self)
+		return
 	if W["mode"] == "ranged":
 		_shoot(cam_yaw)
 		return
@@ -378,26 +417,91 @@ func heal(n: float) -> void:
 	hp = minf(max_hp, hp + n)
 
 
+func _dots(dt: float) -> void:
+	if dead:
+		return
+	if burn > 0.0:
+		burn -= dt
+		burn_tick -= dt
+		if randf() < 0.3 and game:
+			Fx.burst(game, global_position + Vector3(randf_range(-0.3, 0.3), randf_range(0.3, 1.7), randf_range(-0.3, 0.3)), Color8(0xff, 0x7a, 0x2a), 1, 0.6, 0.5, 0.25)
+		if burn_tick <= 0.0:
+			burn_tick = 0.5
+			hurt_ab(burn_dps * 0.5, null, {"dot": true, "cat": "dot"})
+	if poison > 0.0:
+		poison -= dt
+		poison_tick -= dt
+		if randf() < 0.3 and game:
+			Fx.burst(game, global_position + Vector3(randf_range(-0.3, 0.3), randf_range(0.3, 1.7), randf_range(-0.3, 0.3)), Color8(0x7a, 0x2f, 0xd9), 1, 0.6, 0.6, 0.3)
+		if poison_tick <= 0.0:
+			poison_tick = 0.5
+			hurt_ab(2.55, null, {"dot": true, "cat": "dot"})
+
+
+func hurt_from(src, amount: float, from: Vector3) -> void:
+	hurt(amount, from, src)
+
+
+## Dano de habilidad: aplica estados (aturdir, empujar, levantar, quemar).
+func hurt_ab(d: float, src, o: Dictionary) -> void:
+	var from := global_position
+	if src != null and is_instance_valid(src):
+		from = (src as Node3D).global_position
+	var h0 := hp
+	hurt(d, from, src, o)
+	if hp >= h0 or dead:
+		return
+	if o.has("stun"):
+		stun_t = maxf(stun_t, float(o["stun"]))
+		atk = {}
+	if o.has("knock") and float(sx.get("steady", 0.0)) <= 0.0:
+		launch_v = o["knock"]
+		launch_t = maxf(launch_t, 0.35)
+	if o.has("lift") and float(sx.get("steady", 0.0)) <= 0.0:
+		vy = maxf(vy, float(o["lift"]))
+		on_ground = false
+	if o.has("burn"):
+		burn = maxf(burn, float(o["burn"]))
+		burn_dps = maxf(burn_dps, float(o.get("burnDps", 8.0)))
+
+
 ## Recibir dano (TG.hit en la web).
-func hurt(amount: float, from: Vector3) -> void:
+func hurt(amount: float, from: Vector3, src = null, o := {}) -> void:
 	if dead or inv > 0.0:
 		return
+	o = o.duplicate()
 	var d := amount
-	if blocking:
+	if game and game.abk:
+		if not o.has("cat"):
+			o["cat"] = "melee"
+		d = game.abk.pre_hit(src, self, d, o)
+		if d < 0.0:
+			return
+	var dot: bool = o.get("dot", false)
+	if float(sx.get("noBlk", 0.0)) > 0.0:
+		blocking = false
+	var pwin := 0.2 * (1.0 + 0.1 * Game.card_lv(self, "refl"))
+	if float(sx.get("react", 0.0)) > 0.0:
+		pwin = maxf(0.32, pwin * 2.6)
+	if blocking and not dot:
 		var v := Vector3(from.x - global_position.x, 0, from.z - global_position.z).normalized()
-		if v.dot(fwd_of(yaw)) > 0.3 and Time.get_ticks_msec() / 1000.0 - block_at < 0.2:
+		if v.dot(fwd_of(yaw)) > 0.3 and Time.get_ticks_msec() / 1000.0 - block_at < pwin:
 			# Bloqueo perfecto: no recibes dano
 			Sfx.play("block")
 			Fx.flash(game, global_position + Vector3(0, 1.4, 0) + fwd_of(yaw) * 0.5, Color(1, 0.95, 0.7), 4.0, 6.0, 0.2)
 			Fx.number(game, global_position + Vector3(0, 2.3, 0), "PERFECTO", Color8(0xff, 0xd3, 0x4d))
 			if game and game.powers and Game.sel_mode == "oleadas":
 				game.powers.on_parry()
+			if float(sx.get("spasm", 0.0)) > 0.0 and src != null and game.abk:
+				game.abk.spasm_pop(self, src)
 			return
 		if v.dot(fwd_of(yaw)) > 0.3:
 			d *= 0.25
 			stam = maxf(0.0, stam - amount * 1.2)
 			Sfx.play("block")
 			Fx.burst(game, global_position + Vector3(0, 1.3, 0) + fwd_of(yaw) * 0.5, Color(1, 0.9, 0.6), 10, 4.0, 0.25)
+			if float(sx.get("spasm", 0.0)) > 0.0 and src != null and game.abk:
+				game.abk.spasm_pop(self, src)
 	if game and game.powers and Game.sel_mode == "oleadas":
 		d = game.powers.on_hurt(d, from)
 		if d <= 0.0:
