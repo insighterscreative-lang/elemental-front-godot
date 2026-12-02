@@ -206,7 +206,7 @@ func _buy(i: int) -> void:
 		for key in o["m"]:
 			m[key] = float(m[key]) + float(o["m"][key])
 	if o.has("hp"):
-		var add := round(Fighter.DUEL_HP * float(o["hp"]))
+		var add: float = round(Fighter.DUEL_HP * float(o["hp"]))
 		game.player.max_hp += add
 		game.player.hp = minf(game.player.max_hp, game.player.hp + add)
 	if o.has("rev"):
