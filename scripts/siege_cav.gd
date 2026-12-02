@@ -212,7 +212,7 @@ func _lance(col: Color) -> Node3D:
 
 func _setup() -> void:
 	var pl = game.player
-	sg.duel_e = null
+	sg.reals_clear()
 	sg.clash_e = null
 	sg.ring = {}
 	if sg.ring_m:

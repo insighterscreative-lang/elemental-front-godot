@@ -51,31 +51,39 @@ const SU := {
 }
 
 ## Que modelo y arma usa cada unidad en pantalla.
+## Que modelo y arma usa cada unidad en pantalla (crKey y FAC de la web: humanos con guardia,
+## corruptos con vanguardia, demonios con demonio_corona; "+esc_*" lleva escudo, "arco_*" arco y carcaj).
 const VIS := {
-	"h_rec": ["race_soldado", "espada", "luz"], "h_lig": ["race_soldado", "espada", "luz"],
-	"h_lin": ["race_guardia", "espada", "luz"], "h_pes": ["race_guardia", "espada", "luz"],
-	"h_lan": ["race_soldado", "lanza", "luz"], "h_arq": ["race_soldado", "", ""],
-	"h_vet": ["race_vanguardia", "hacha", "luz"],
+	"h_rec": ["race_guardia", "espada", "luz"], "h_lig": ["race_guardia", "espada", "luz"],
+	"h_lin": ["race_guardia", "espada+esc_luz", "luz"], "h_pes": ["race_guardia", "espada+esc_luz", "luz"],
+	"h_lan": ["race_guardia", "lanza", "luz"], "h_arq": ["race_guardia", "arco_humano", ""],
+	"h_vet": ["race_guardia", "hacha", "luz"],
 	"e_gue": ["race_elfo_asedio", "espada", "luz"], "e_lan": ["race_elfo_asedio", "lanza", "luz"],
-	"e_arq": ["race_elfo_asedio", "", ""],
+	"e_arq": ["race_elfo_asedio", "arco_elfo", ""],
 	"d_gue": ["race_enano_asedio", "hacha_ena", "tierra"], "d_hac": ["race_enano_asedio", "hacha_ena", "tierra"],
-	"d_gua": ["race_enano_asedio", "martillo_ena", "tierra"],
-	"o_gue": ["race_orco_guerrero", "hacha", "fuego"], "o_hac": ["race_orco_hachero", "hacha_ena", "fuego"],
-	"o_lan": ["race_orco_lancero", "lanza_orco", "fuego"], "o_arq": ["race_orco_arquero", "", ""],
-	"o_rom": ["race_orco_rompe", "martillo_ena", "fuego"], "o_pes": ["race_orco_pesado", "hacha_ena", "fuego"],
-	"g_inf": ["race_duende_infanteria", "hacha", "rayo"], "g_lan": ["race_duende_lancero", "lanza_orco", "rayo"],
-	"g_arq": ["race_duende_arquero", "", ""], "g_hos": ["race_duende_hostigador", "dagas", "rayo"],
-	"g_sab": ["race_duende_hostigador", "dagas", "rayo"],
-	"r_gue": ["race_ogro_guerrero", "martillo_ena", "tierra"], "r_pes": ["race_ogro_guerrero", "martillo_ena", "tierra"],
-	"r_rom": ["race_ogro_rompescudos", "martillo_ena", "tierra"], "r_lan": ["race_ogro_lanzador", "", ""],
-	"c_sol": ["race_bandido", "hacha", "oscuridad"], "c_pes": ["race_bandido", "hacha", "oscuridad"],
-	"c_lan": ["race_bandido", "hacha", "oscuridad"], "c_vet": ["race_bandido", "hacha", "oscuridad"],
-	"c_arq": ["race_bandido", "", ""],
-	"x_dem": ["race_demonio", "hacha", "oscuridad"], "x_dia": ["race_diablillo", "dagas", "oscuridad"],
+	"d_gua": ["race_enano_asedio", "hacha_ena+esc_luz", "tierra"],
+	"o_gue": ["race_orco_guerrero", "hacha_luc+esc_orco", "fuego"], "o_hac": ["race_orco_hachero", "hacha_luc", "fuego"],
+	"o_lan": ["race_orco_lancero", "lanza_orco", "fuego"], "o_arq": ["race_orco_arquero", "arco_horda", ""],
+	"o_rom": ["race_orco_rompe", "martillo_luc", "fuego"], "o_pes": ["race_orco_pesado", "hacha_luc+esc_orco", "fuego"],
+	"g_inf": ["race_duende_infanteria", "hacha_luc+esc_orco", "rayo"], "g_lan": ["race_duende_lancero", "lanza_orco", "rayo"],
+	"g_arq": ["race_duende_arquero", "arco_horda", ""], "g_hos": ["race_duende_hostigador", "dagas_luc", "rayo"],
+	"g_sab": ["race_duende_hostigador", "dagas_luc", "rayo"],
+	"r_gue": ["race_ogro_guerrero", "martillo_luc", "tierra"], "r_pes": ["race_ogro_guerrero", "martillo_luc", "tierra"],
+	"r_rom": ["race_ogro_rompescudos", "martillo_luc", "tierra"], "r_lan": ["race_ogro_lanzador", "", ""],
+	"c_sol": ["race_vanguardia", "espada", "oscuridad"], "c_pes": ["race_vanguardia", "espada+esc_orco", "oscuridad"],
+	"c_lan": ["race_vanguardia", "lanza_orco", "oscuridad"], "c_vet": ["race_vanguardia", "hacha_luc", "oscuridad"],
+	"c_arq": ["race_vanguardia", "arco_horda", ""],
+	"x_dem": ["race_demonio_corona", "hacha_luc", "oscuridad"], "x_dia": ["race_demonio_corona", "hacha_luc", "oscuridad"],
 }
+
+
+static func bow_race(type: String) -> String:
+	return "elfo" if type.begins_with("e_") else ("humano" if type.begins_with("h_") or type.begins_with("d_") else "horda")
+
+
 const VIS_SC := {"race_enano_asedio": 0.82}
-const NPOSE := 5
-const POSE_SRC := [0, 1, 2, 4, 5]  # idle, paso A, paso B, golpe, escudo
+const NPOSE := 7
+const POSE_SRC := [0, 1, 6, 2, 7, 4, 5]  # idle, cuatro cuadros de paso, golpe, escudo
 
 
 class Agent:
@@ -126,6 +134,8 @@ class Agent:
 	var wp: Array = []
 	var spk := 1.0
 	var idx := 0
+	var real: Node = null  # luchador completo que lo reemplaza de cerca (a.real de la web)
+	var hid := false
 	var nx := 0.0
 	var nz := 0.0
 	var has_n := false
@@ -160,6 +170,9 @@ var loaded := false
 var X := 110.0
 var visuals: Array = []  # {key, mms:[MultiMeshInstance3D x NPOSE*2], cap}
 var arrow_mm: MultiMeshInstance3D
+var arrow_mms: Array = []
+var rock_mm: MultiMeshInstance3D
+var stuck: Array = []
 var hud: Control
 var _ph: Label
 var _cnt: Label
@@ -329,7 +342,7 @@ func _army() -> Array[Agent]:
 		[["o_gue", "o_hac", "o_lan", "o_pes", "o_gue", "o_hac"], 0.3],
 		[["g_inf", "g_lan", "g_hos", "g_sab", "g_inf"], 0.2],
 		[["c_sol", "c_pes", "c_lan", "c_vet", "c_sol"], 0.24],
-		[["x_dem", "x_dia", "x_dem", "x_dem"], 0.13],
+		[["x_dem", "x_dem", "x_dem", "x_dem"], 0.13],
 		[["r_gue", "r_pes", "r_rom", "o_rom", "r_gue"], 0.13],
 	]
 	var NL := int(round(1700 * K))
@@ -421,21 +434,39 @@ func _prepare() -> void:
 				mms.append(mi)
 		visuals.append({"mms": mms, "cap": int(caps[i])})
 	_load.visible = false
-	# Flechas
-	var am := MultiMesh.new()
-	am.transform_format = MultiMesh.TRANSFORM_3D
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.04, 0.04, 0.9)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color8(0x3a, 0x2c, 0x20)
-	bm.material = mat
-	am.mesh = bm
-	am.instance_count = 1400
-	am.visible_instance_count = 0
-	arrow_mm = MultiMeshInstance3D.new()
-	arrow_mm.multimesh = am
-	arrow_mm.custom_aabb = AABB(Vector3(-400, -10, -500), Vector3(800, 120, 900))
-	add_child(arrow_mm)
+	# Flechas (arrowGeo de la web): claras para la Luz, oscuras para Lucifer, y rocas de los ogros
+	arrow_mms = []
+	for dark in [false, true]:
+		var am := MultiMesh.new()
+		am.transform_format = MultiMesh.TRANSFORM_3D
+		am.mesh = _arrow_mesh(dark)
+		am.instance_count = 6000
+		am.visible_instance_count = 0
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = am
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.custom_aabb = AABB(Vector3(-500, -10, -900), Vector3(1000, 150, 1400))
+		add_child(mi)
+		arrow_mms.append(mi)
+	arrow_mm = arrow_mms[0]
+	var rm := MultiMesh.new()
+	rm.transform_format = MultiMesh.TRANSFORM_3D
+	var sm := SphereMesh.new()
+	sm.radius = 0.55
+	sm.height = 1.0
+	sm.radial_segments = 6
+	sm.rings = 3
+	var rmat := StandardMaterial3D.new()
+	rmat.albedo_color = Color8(0x7d, 0x6a, 0x52)
+	rmat.roughness = 1.0
+	sm.material = rmat
+	rm.mesh = sm
+	rm.instance_count = 200
+	rm.visible_instance_count = 0
+	rock_mm = MultiMeshInstance3D.new()
+	rock_mm.multimesh = rm
+	rock_mm.custom_aabb = AABB(Vector3(-500, -10, -900), Vector3(1000, 150, 1400))
+	add_child(rock_mm)
 
 
 static var _lod_cache := {}
@@ -477,7 +508,7 @@ func _key(x: float, z: float) -> int:
 func _hash() -> void:
 	grid.clear()
 	for a in A:
-		if not a.alive:
+		if not a.alive or a.real != null or a.hid:
 			continue
 		var k := _key(a.x, a.z)
 		if grid.has(k):
@@ -622,7 +653,8 @@ func player_melee(p: Vector3, f: Vector3, rng: float, arc: float, dmg: float, he
 		if d > 0.6 and acos(clampf((dx * f.x + dz * f.z) / d, -1.0, 1.0)) > arc / 2.0:
 			continue
 		nh += 1
-		damage(o, dmg, true)
+		# En la caballeria los arqueros caen de un tajo (sgDamage de la web)
+		damage(o, o.hp + 999.0 if (cav and cav.on and o.role == "arch") else dmg, true)
 		if heavy:
 			_fling(o, dx, dz, 7.0 if game.player.weapon == "martillo" else 4.5)
 		else:
@@ -690,10 +722,62 @@ func _volley(team: int) -> bool:
 	return true
 
 
+static func _arrow_mesh(dark: bool) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cs := Color8(0x3a, 0x2a, 0x1e) if dark else Color8(0x8a, 0x6a, 0x44)
+	var ch := Color8(0x2a, 0x2a, 0x30) if dark else Color8(0x9a, 0xa0, 0xaa)
+	var add_tri := func(a: Vector3, b: Vector3, c: Vector3, col: Color) -> void:
+		st.set_color(col)
+		st.add_vertex(a)
+		st.add_vertex(b)
+		st.add_vertex(c)
+	# Asta: 5 lados, radio 0.011, largo 0.82
+	for i in 5:
+		var a0 := TAU * i / 5.0
+		var a1 := TAU * (i + 1) / 5.0
+		var p0 := Vector3(cos(a0), sin(a0), 0) * 0.011
+		var p1 := Vector3(cos(a1), sin(a1), 0) * 0.011
+		add_tri.call(p0 + Vector3(0, 0, -0.41), p1 + Vector3(0, 0, -0.41), p1 + Vector3(0, 0, 0.41), cs)
+		add_tri.call(p0 + Vector3(0, 0, -0.41), p1 + Vector3(0, 0, 0.41), p0 + Vector3(0, 0, 0.41), cs)
+	# Punta: cono de 4 lados
+	for i in 4:
+		var a0 := TAU * i / 4.0
+		var a1 := TAU * (i + 1) / 4.0
+		var p0 := Vector3(cos(a0), sin(a0), 0) * 0.026 + Vector3(0, 0, 0.405)
+		var p1 := Vector3(cos(a1), sin(a1), 0) * 0.026 + Vector3(0, 0, 0.405)
+		add_tri.call(p0, p1, Vector3(0, 0, 0.515), ch)
+	# Plumas
+	for i in 3:
+		var r := TAU * i / 3.0
+		var bx := Vector3(cos(r), sin(r), 0)
+		var c := (Color8(0x1a, 0x1a, 0x1a) if i > 0 else Color8(0x8a, 0x10, 0x10)) if dark else (Color8(0xf0, 0xec, 0xe0) if i > 0 else Color8(0xc8, 0x9e, 0x40))
+		var q0 := bx * 0.0075 + Vector3(0, 0, -0.40)
+		var q1 := bx * 0.0525 + Vector3(0, 0, -0.40)
+		var q2 := bx * 0.0525 + Vector3(0, 0, -0.26)
+		var q3 := bx * 0.0075 + Vector3(0, 0, -0.26)
+		add_tri.call(q0, q1, q2, c)
+		add_tri.call(q0, q2, q3, c)
+	st.generate_normals()
+	var m := st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.7
+	mat.metallic = 0.1
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.surface_set_material(0, mat)
+	return m
+
+
 func _arrows_tick(dt: float) -> void:
-	var buf := PackedFloat32Array()
-	buf.resize(1400 * 12)
-	var n := 0
+	var bufs := [PackedFloat32Array(), PackedFloat32Array()]
+	bufs[0].resize(6000 * 12)
+	bufs[1].resize(6000 * 12)
+	var nt := [0, 0]
+	var rbuf := PackedFloat32Array()
+	rbuf.resize(200 * 12)
+	var nr := 0
+	var cp: Vector3 = game.cam.global_position
 	var pl = game.player
 	var pp: Vector3 = pl.global_position
 	for i in range(arrows.size() - 1, -1, -1):
@@ -705,8 +789,10 @@ func _arrows_tick(dt: float) -> void:
 		var k := tt / float(r["T"])
 		if k >= 1.0:
 			var rad := 2.2 if r["rock"] else 1.0
+			var hit := false
 			for o in each(float(r["x1"]), float(r["z1"]), rad):
 				if o.team != int(r["team"]) and o.alive:
+					hit = true
 					damage(o, (26.0 if r["rock"] else 7.0) * (0.12 if o.team == 0 else 1.0) * (5.0 if o.team == 0 else 1.0))
 					if r["rock"]:
 						_fling(o, o.x - float(r["x1"]), o.z - float(r["z1"]), 5.0)
@@ -719,28 +805,64 @@ func _arrows_tick(dt: float) -> void:
 					hurt_pl(40.0 if r["rock"] else (30.0 if phase == 1 else 18.0), Vector3(float(r["x0"]), 1, float(r["z0"])))
 			if r["rock"]:
 				Fx.burst(game, Vector3(float(r["x1"]), 0.5, float(r["z1"])), Color8(0x8a, 0x7a, 0x60), 10, 5.0, 0.5)
+				Fx.ring(game, Vector3(float(r["x1"]), 0.05, float(r["z1"])), Color8(0x8a, 0x7a, 0x62), 0.3, 2.4, 0.4)
+			elif not hit:
+				# La flecha queda clavada en el suelo (SIEGE.stuck de la web)
+				stuck.append([float(r["x1"]), float(r["z1"]), atan2(float(r["x1"]) - float(r["x0"]), float(r["z1"]) - float(r["z0"])), 0.9 if float(r["h"]) > 6.0 else 0.35, int(r["team"])])
+				if stuck.size() > 3500:
+					stuck = stuck.slice(stuck.size() - 3500)
 			arrows.remove_at(i)
 			continue
-		if n >= 1400:
+		var f := func(q: float) -> Vector3:
+			return Vector3(lerpf(float(r["x0"]), float(r["x1"]), q), 1.6 + sin(q * PI) * float(r["h"]) - q * 1.2, lerpf(float(r["z0"]), float(r["z1"]), q))
+		var P: Vector3 = f.call(k)
+		var P2: Vector3 = f.call(minf(1.02, k + 0.02))
+		var dir := (P2 - P).normalized()
+		if dir.length_squared() < 0.5:
 			continue
-		var x := lerpf(float(r["x0"]), float(r["x1"]), k)
-		var z := lerpf(float(r["z0"]), float(r["z1"]), k)
-		var y := 1.6 + 4.0 * float(r["h"]) * k * (1.0 - k)
-		var dx := float(r["x1"]) - float(r["x0"])
-		var dz := float(r["z1"]) - float(r["z0"])
-		var dy := 4.0 * float(r["h"]) * (1.0 - 2.0 * k) + (-1.6)
-		var dir := Vector3(dx, dy, dz).normalized()
-		var bs := Basis.looking_at(dir, Vector3.UP) if absf(dir.y) < 0.99 else Basis.IDENTITY
+		var bs := Basis.looking_at(-dir, Vector3.UP) if absf(dir.y) < 0.99 else Basis.IDENTITY
+		var buf: PackedFloat32Array
+		var o := 0
 		if r["rock"]:
-			bs = bs.scaled(Vector3(10, 10, 0.5))
-		var o := n * 12
-		buf[o] = bs.x.x; buf[o + 1] = bs.y.x; buf[o + 2] = bs.z.x; buf[o + 3] = x
-		buf[o + 4] = bs.x.y; buf[o + 5] = bs.y.y; buf[o + 6] = bs.z.y; buf[o + 7] = y
-		buf[o + 8] = bs.x.z; buf[o + 9] = bs.y.z; buf[o + 10] = bs.z.z; buf[o + 11] = z
-		n += 1
-	if arrow_mm:
-		RenderingServer.multimesh_set_buffer(arrow_mm.multimesh.get_rid(), buf)
-		arrow_mm.multimesh.visible_instance_count = n
+			if nr >= 200:
+				continue
+			bs = Basis(Vector3(1, 1, 0).normalized(), k * 8.0)
+			o = nr * 12
+			nr += 1
+			rbuf[o] = bs.x.x; rbuf[o + 1] = bs.y.x; rbuf[o + 2] = bs.z.x; rbuf[o + 3] = P.x
+			rbuf[o + 4] = bs.x.y; rbuf[o + 5] = bs.y.y; rbuf[o + 6] = bs.z.y; rbuf[o + 7] = P.y
+			rbuf[o + 8] = bs.x.z; rbuf[o + 9] = bs.y.z; rbuf[o + 10] = bs.z.z; rbuf[o + 11] = P.z
+			continue
+		var tm := 1 if int(r["team"]) == 1 else 0
+		if nt[tm] >= 6000:
+			continue
+		var kk := clampf(P.distance_to(cp) / 40.0, 1.0, 3.0)
+		bs = bs.scaled(Vector3(kk, kk, kk * 1.25))
+		buf = bufs[tm]
+		o = int(nt[tm]) * 12
+		nt[tm] = int(nt[tm]) + 1
+		buf[o] = bs.x.x; buf[o + 1] = bs.y.x; buf[o + 2] = bs.z.x; buf[o + 3] = P.x
+		buf[o + 4] = bs.x.y; buf[o + 5] = bs.y.y; buf[o + 6] = bs.z.y; buf[o + 7] = P.y
+		buf[o + 8] = bs.x.z; buf[o + 9] = bs.y.z; buf[o + 10] = bs.z.z; buf[o + 11] = P.z
+	for q in stuck:
+		var tm2: int = 1 if int(q[4]) == 1 else 0
+		if nt[tm2] >= 6000:
+			continue
+		var bs2 := Basis.from_euler(Vector3(float(q[3]) + 0.25, float(q[2]), 0), EULER_ORDER_YXZ)
+		var b2: PackedFloat32Array = bufs[tm2]
+		var o2 := int(nt[tm2]) * 12
+		nt[tm2] = int(nt[tm2]) + 1
+		b2[o2] = bs2.x.x; b2[o2 + 1] = bs2.y.x; b2[o2 + 2] = bs2.z.x; b2[o2 + 3] = float(q[0])
+		b2[o2 + 4] = bs2.x.y; b2[o2 + 5] = bs2.y.y; b2[o2 + 6] = bs2.z.y; b2[o2 + 7] = 0.22
+		b2[o2 + 8] = bs2.x.z; b2[o2 + 9] = bs2.y.z; b2[o2 + 10] = bs2.z.z; b2[o2 + 11] = float(q[1])
+	for j in 2:
+		if j < arrow_mms.size():
+			var mm: MultiMesh = (arrow_mms[j] as MultiMeshInstance3D).multimesh
+			RenderingServer.multimesh_set_buffer(mm.get_rid(), bufs[j])
+			mm.visible_instance_count = nt[j]
+	if rock_mm:
+		RenderingServer.multimesh_set_buffer(rock_mm.multimesh.get_rid(), rbuf)
+		rock_mm.multimesh.visible_instance_count = nr
 
 
 # ------------------------------------------------------------------
@@ -810,6 +932,8 @@ func tick(dt: float) -> void:
 				_fly(a, dt)
 			continue
 		alive_n[a.team] += 1
+		if a.real != null:
+			continue
 		if absf(a.z - FRONT) < 40.0:
 			secs[a.sec][a.team] += 1
 		if a.sw > 0.0:
@@ -1134,7 +1258,7 @@ func _render() -> void:
 	for v in nv:
 		by_vis[v] = []
 	for a in A:
-		if a.vis >= 0 and (a.alive or a.dead_t < 60.0):
+		if a.vis >= 0 and a.real == null and not a.hid and (a.alive or a.dead_t < 60.0):
 			(by_vis[a.vis] as Array).append(a)
 	for v in nv:
 		var b: PackedFloat32Array = bufs[v]
@@ -1147,13 +1271,13 @@ func _render() -> void:
 			if not a.alive:
 				lying = true
 			elif a.flying:
-				pose = 3
+				pose = 5
 			elif a.sw > 0.55:
-				pose = 3
+				pose = 5
 			elif a.blk > 0.0 or (a.shield and a.team == 0 and t > inbound and t < inbound + 4.2):
-				pose = 4
+				pose = 6
 			elif a.mv > 0.3:
-				pose = 1 if fmod(t * 1.7 * a.spd / 3.4 + a.bob, 1.0) < 0.5 else 2
+				pose = 1 + int(fmod(t * 1.7 * a.spd / 3.4 + a.bob, 1.0) * 4.0) % 4
 			var dx := a.x - cp.x
 			var dz := a.z - cp.z
 			var lod := 0 if dx * dx + dz * dz < 1600.0 else 1
@@ -1325,6 +1449,9 @@ func _sector_bars(secs: Array) -> void:
 
 
 func cleanup() -> void:
+	reals_clear()
+	if duel_help and is_instance_valid(duel_help):
+		duel_help.queue_free()
 	if cav and cav.on:
 		cav.end()
 	if sky and sky.on:
@@ -1758,47 +1885,69 @@ func _ogre_ev(dt: float) -> void:
 # Duelo en circulo cuando se rompe la formacion (sgRingTick)
 # ------------------------------------------------------------------
 
-func _ring_tick(_dt: float) -> void:
+func _ring_tick(dt: float) -> void:
 	var pl = game.player
 	var pp: Vector3 = pl.global_position
+	if not guest:
+		_promote_tick(dt)
+		_foes_tick(dt)
+		_help_tick(dt)
 	var on: bool = endgame and not pl.dead and hold <= 0.0 and not over
-	if duel_e and (not duel_e.alive or Vector2(duel_e.x - pp.x, duel_e.z - pp.z).length() > 40.0):
-		duel_e = null
-		ring = {}
-	if on and duel_e == null:
-		var bd := 12.0
-		for o in each(pp.x, pp.z, 12.0):
-			if o.team != 1 or not o.alive or o.flying or o.role == "arch":
-				continue
-			var d := Vector2(o.x - pp.x, o.z - pp.z).length()
-			if d < bd:
-				bd = d
-				duel_e = o
-	var D := duel_e
-	if not on or D == null:
+	var D := duel_real
+	if guest:
+		D = _guest_duel()
+	if not on or D == null or not is_instance_valid(D) or not D.alive:
 		if ring_m:
 			ring_m.visible = false
+		if D == null:
+			ring = {}
 		return
-	if ring.is_empty() or ring["e"] != D:
-		ring = {"x": (pp.x + D.x) / 2.0, "z": (pp.z + D.z) / 2.0, "r": 7.0 if D.big else 4.0, "e": D}
+	var big: bool = SU.get(D.sg_type, {}).has("big")
+	if guest and not ring.is_empty():
+		pass
+	elif ring.is_empty() or ring["e"] != D:
+		var c: Vector3 = (pp + D.position) * 0.5
+		if _share:
+			var n := 2.0
+			c = pp + D.position
+			for m in game.mates.values():
+				if is_instance_valid(m) and not m.dead:
+					c += m.global_position
+					n += 1.0
+			c /= n
+		ring = {"x": c.x, "z": c.z, "r": 7.0 if (big or _share) else 4.0, "e": D}
 	var rx: float = ring["x"]
 	var rz: float = ring["z"]
 	var r: float = ring["r"]
-	var dx := pp.x - rx
-	var dz := pp.z - rz
-	var d := sqrt(dx * dx + dz * dz)
-	if d > r - 0.25:
-		pl.global_position = Vector3(rx + dx / d * (r - 0.25), pp.y, rz + dz / d * (r - 0.25))
-	dx = D.x - rx
-	dz = D.z - rz
-	d = sqrt(dx * dx + dz * dz)
-	if d > r - 0.35:
-		D.x = rx + dx / d * (r - 0.35)
-		D.z = rz + dz / d * (r - 0.35)
-	D.tgt = null
-	D.tgt_pl = true
+	if Vector2(pp.x - rx, pp.z - rz).length() > r + 12.0:
+		if ring_m:
+			ring_m.visible = false
+		return
+	var keep_in := func(n: Node3D, lim: float) -> void:
+		var q: Vector3 = n.global_position
+		var dx := q.x - rx
+		var dz := q.z - rz
+		var d := sqrt(dx * dx + dz * dz)
+		if d > lim:
+			n.global_position = Vector3(rx + dx / d * lim, q.y, rz + dz / d * lim)
+	keep_in.call(pl, r - 0.25)
+	if not guest:
+		keep_in.call(D, r - 0.35)
+		if duel_help and is_instance_valid(duel_help) and duel_help.alive:
+			keep_in.call(duel_help, r - 0.35)
+		# Otros luchadores completos quedan afuera del circulo
+		for e in game.enemies:
+			if e == D or not is_instance_valid(e) or not e.alive:
+				continue
+			var q: Vector3 = e.global_position
+			var dx := q.x - rx
+			var dz := q.z - rz
+			var d := sqrt(dx * dx + dz * dz)
+			if d < r + 0.5:
+				var k := (r + 0.5) / maxf(0.001, d)
+				e.global_position = Vector3(rx + dx * k, q.y, rz + dz * k)
 	for o in each(rx, rz, r + 0.6):
-		if o == D or not o.alive:
+		if not o.alive:
 			continue
 		var ox: float = o.x - rx
 		var oz: float = o.z - rz
@@ -1822,12 +1971,28 @@ func _ring_tick(_dt: float) -> void:
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		mat.albedo_color = Color(1.0, 0.851, 0.627, 0.35)
-		mat.no_depth_test = false
 		ring_m.material_override = mat
 		game.add_child(ring_m)
 	ring_m.visible = true
 	ring_m.global_position = Vector3(rx, 0.04, rz)
 	ring_m.scale = Vector3(r, 0.02, r)
+
+
+## El invitado usa el circulo y el rival que manda el anfitrion
+func _guest_duel() -> Fighter:
+	var P: Dictionary = game.net.opp()
+	var S = P.get("sg")
+	if not (S is Dictionary) or not (S.get("rg") is Array):
+		ring = {}
+		return null
+	var rg: Array = S["rg"]
+	var uid := int(rg[3])
+	for e in game.enemies:
+		if is_instance_valid(e) and e is Fighter and int(e.uid) == uid:
+			ring = {"x": float(rg[0]), "z": float(rg[1]), "r": float(rg[2]), "e": e}
+			duel_real = e
+			return e
+	return null
 
 
 # ------------------------------------------------------------------
@@ -2011,6 +2176,8 @@ static func _enc(b: PackedByteArray, o: int, a: Agent) -> void:
 		fl |= 8
 	if a.mv > 0.4:
 		fl |= 128
+	if a.real != null or a.hid:
+		fl |= 32
 	b.encode_s16(o, clampi(int(round(a.x * 20.0)), -32767, 32767))
 	b.encode_s16(o + 2, clampi(int(round(a.z * 20.0)), -32767, 32767))
 	b[o + 4] = int(round(fposmod(a.yaw, TAU) / TAU * 255.0)) & 255
@@ -2032,6 +2199,7 @@ func _dec(b: PackedByteArray, o: int, a: Agent) -> void:
 	a.nz = z
 	a.yaw = b[o + 4] / 255.0 * TAU
 	a.eng = (fl & 2) != 0
+	a.hid = (fl & 32) != 0
 	if fl & 8:
 		a.blk = 0.25
 	if a.role != "arch":
@@ -2086,6 +2254,8 @@ func net_host(o: Dictionary) -> void:
 	_sn["last"] = {"hd": 1 if hold > 0.0 else 0, "k": _sn["k"], "o": off, "d": Marshalls.raw_to_base64(buf),
 		"n": Marshalls.raw_to_base64(nb), "t": snappedf(t, 0.01), "ph": phase, "a0": alive_n[0], "a1": alive_n[1],
 		"ov": (1 if won else 2) if over else 0, "eg": 1 if endgame else 0, "lf": int(round(luc_f))}
+	if _share and not ring.is_empty() and duel_real and is_instance_valid(duel_real) and duel_real.alive and int(duel_real.uid) != 0:
+		_sn["last"]["rg"] = [snappedf(float(ring["x"]), 0.01), snappedf(float(ring["z"]), 0.01), float(ring["r"]), int(duel_real.uid)]
 	_sn["off"] = (off + n) % A.size()
 	o["sg"] = _sn["last"]
 
@@ -2216,3 +2386,242 @@ func hurt_pl(d: float, from: Vector3, src: Agent = null, by_cav := false, qte_hi
 		if not by_cav and not (cav and cav.on and not cav.P.is_empty()) and (duel_e == null or not duel_e.alive or src != duel_e):
 			return
 	pl.hurt(d, from)
+
+
+# ------------------------------------------------------------------
+# Luchadores completos cerca del jugador y duelos (sgPromote, sgPolicy, sgPlayerFoes, sgRingTick)
+# ------------------------------------------------------------------
+
+const SG_RH := [1.35, 1.1, 0.9, 0.9]
+const SG_DK := [0.8, 0.75, 0.7, 0.7]
+var reals: Array = []
+var duel_real: Fighter = null
+var duel_help: Fighter = null
+var _prom_t := 0.0
+var _foe_t := 0.0
+var _share := false
+
+
+func _tier_i() -> int:
+	return clampi(int(Game.cfg.get("tr", 1)), 0, 3)
+
+
+## Cuantos luchadores completos y a que distancia (sgPolicy)
+func _policy() -> Dictionary:
+	if sky.on or cav.on:
+		return {"c": [0, 0], "rz": 0.0}
+	if phase < 2 and not endgame:
+		return {"c": [0, 0], "rz": 0.0}
+	if not endgame:
+		return {"c": [0, 0], "rz": 18.0}
+	var big: bool = duel_real != null and is_instance_valid(duel_real) and duel_real.alive and SU.get(duel_real.sg_type, {}).has("big")
+	return {"c": [1 if big else 0, 1], "rz": 24.0}
+
+
+## Jugadores que pelean (el anfitrion cuenta a sus companeros)
+func _players() -> Array:
+	var L := []
+	var pl = game.player
+	if not pl.dead:
+		L.append(pl)
+	if game.coop_on and not guest:
+		for m in game.mates.values():
+			if is_instance_valid(m) and not m.dead:
+				L.append(m)
+	return L
+
+
+func _promote_tick(dt: float) -> void:
+	_prom_t -= dt
+	if _prom_t > 0.0:
+		return
+	_prom_t = 0.4
+	var POL := _policy()
+	var RZ: float = POL["rz"]
+	var PL := _players()
+	# En linea, si estan juntos pelean los dos en el mismo circulo contra el mismo enemigo
+	_share = false
+	if PL.size() > 1:
+		_share = true
+		for q in PL:
+			if (q.global_position as Vector3).distance_to(PL[0].global_position) > 26.0:
+				_share = false
+	var groups: Array = [PL[0]] if _share and not PL.is_empty() else PL
+	var c1 := int(POL["c"][1]) * maxi(1, groups.size())
+	# Soltar a los que mueren, se alejan o sobran
+	for i in range(reals.size() - 1, -1, -1):
+		var R: Dictionary = reals[i]
+		var a: Agent = R["a"]
+		var f: Fighter = R["f"]
+		if not is_instance_valid(f) or not f.alive:
+			a.real = null
+			a.alive = false
+			a.hid = true
+			a.dead_t = 999.0
+			if a.team == 1:
+				kills += 1
+			reals.remove_at(i)
+			continue
+		var keep: bool = f == duel_real or f == duel_help
+		var near := false
+		for q in PL:
+			if f.global_position.distance_to(q.global_position) <= RZ + 10.0:
+				near = true
+		var n_team := 0
+		for R2 in reals:
+			if R2["a"].team == a.team:
+				n_team += 1
+		var cap := c1 if a.team == 1 else int(POL["c"][0])
+		if (not near or n_team > cap) and not (keep and cap > 0):
+			_demote(i)
+	if PL.is_empty() or c1 <= 0:
+		return
+	for P in groups:
+		var pp: Vector3 = P.global_position
+		var n := 0
+		for R in reals:
+			if R["a"].team == 1 and (R["f"] as Fighter).global_position.distance_to(pp) <= RZ + 4.0:
+				n += 1
+		var tot := 0
+		for R in reals:
+			if R["a"].team == 1:
+				tot += 1
+		if n >= 1 or tot >= c1:
+			continue
+		var b: Agent = null
+		var bd := RZ
+		for o in each(pp.x, pp.z, RZ):
+			if o.team != 1 or not o.alive or o.flying or o.role == "arch" or o.real != null:
+				continue
+			var d := Vector2(o.x - pp.x, o.z - pp.z).length()
+			if d < bd:
+				bd = d
+				b = o
+		if b:
+			_make_real(b, atan2(pp.x - b.x, pp.z - b.z))
+	# Aliado que entra contra el ogro (2 vs 1)
+	if int(POL["c"][0]) > 0 and (duel_help == null or not is_instance_valid(duel_help) or not duel_help.alive):
+		var pp2: Vector3 = game.player.global_position
+		var bh: Agent = null
+		var bdh := 30.0
+		for o in each(pp2.x, pp2.z, 30.0):
+			if o.team != 0 or not o.alive or o.role == "arch" or o.real != null or o.flying:
+				continue
+			var d := Vector2(o.x - pp2.x, o.z - pp2.z).length()
+			if d < bdh:
+				bdh = d
+				bh = o
+		if bh:
+			duel_help = _make_real(bh, bh.yaw)
+
+
+func _make_real(a: Agent, yaw0: float) -> Fighter:
+	var ti := _tier_i()
+	var big: bool = a.big
+	var hp0: float = game.player.max_hp * (0.4 if (a.team == 1 and not big) else float(SG_RH[ti]))
+	var f := Fighter.new()
+	game.add_child(f)
+	f.setup_siege(game, a.type, Vector3(a.x, 0, a.z), yaw0, hp0, float(SG_DK[ti]))
+	f.hp = f.max_hp * clampf(a.hp / maxf(1.0, a.mhp), 0.15, 1.0)
+	f.is_ally = a.team == 0
+	if a.team == 1:
+		game.enemies.append(f)
+	a.real = f
+	reals.append({"a": a, "f": f})
+	return f
+
+
+func _demote(i: int) -> void:
+	var R: Dictionary = reals[i]
+	var a: Agent = R["a"]
+	var f: Fighter = R["f"]
+	if is_instance_valid(f):
+		a.x = f.position.x
+		a.z = f.position.z
+		a.yaw = f.yaw
+		a.hp = a.mhp * clampf(f.hp / maxf(1.0, f.max_hp), 0.1, 1.0)
+		game.enemies.erase(f)
+		f.queue_free()
+	if f == duel_real:
+		duel_real = null
+	if f == duel_help:
+		duel_help = null
+	a.real = null
+	reals.remove_at(i)
+
+
+func reals_clear() -> void:
+	for i in range(reals.size() - 1, -1, -1):
+		_demote(i)
+	duel_real = null
+	duel_help = null
+
+
+## El aliado del 2 vs 1 pelea solo contra el rival del circulo
+func _help_tick(dt: float) -> void:
+	var H := duel_help
+	if H == null or not is_instance_valid(H) or not H.alive:
+		return
+	var D := duel_real
+	H._bar.scale.x = maxf(0.001, H.hp / H.max_hp)
+	if D == null or not is_instance_valid(D) or not D.alive:
+		H.vel = H.vel.lerp(Vector3.ZERO, minf(1.0, dt * 6.0))
+		H._sync(dt)
+		return
+	var v := D.position - H.position
+	v.y = 0.0
+	var d := v.length()
+	var W: Dictionary = Player.WP.get(H.weapon, Player.WP["espada"])
+	var steps: Array = W.get("combo", Player.WP["espada"]["combo"])
+	H.yaw = lerp_angle(H.yaw, atan2(v.x, v.z), minf(1.0, dt * 10.0))
+	if not H.atk.is_empty():
+		var st: Dictionary = H.atk["step"]
+		H.atk["t"] = float(H.atk["t"]) + dt
+		H._drive()
+		if not H.atk["done"] and float(H.atk["t"]) >= float(st["hit"]):
+			H.atk["done"] = true
+			if d <= float(st["range"]) + 0.6:
+				D.hit(float(st["dmg"]) * 0.6, {"color": Game.el_color(H.el)})
+				Fx.burst(game, D.position + Vector3(0, 1.4, 0), Color8(0xff, 0xd8, 0x90), 6, 3.0, 0.3)
+		if float(H.atk["t"]) >= float(st["t"]) + 0.3:
+			H.atk = {}
+			H.combo_t = randf_range(0.5, 1.1)
+			if H.model:
+				H.model.cur = ""
+		H.vel = H.vel.lerp(Vector3.ZERO, minf(1.0, dt * 8.0))
+	elif d > float(steps[0]["range"]) + 0.3:
+		H.vel = H.vel.lerp(v.normalized() * 4.6, minf(1.0, dt * 6.0))
+	else:
+		H.vel = H.vel.lerp(Vector3(-v.z, 0, v.x).normalized() * 0.8, minf(1.0, dt * 4.0))
+		H.combo_t -= dt
+		if H.combo_t <= 0.0:
+			H.atk = {"step": steps[H.combo % steps.size()], "t": 0.0, "done": false}
+			H.combo += 1
+	H.position += H.vel * dt
+	H._sync(dt)
+
+
+## A quien enfrenta cada jugador (sgPlayerFoes): el rival del circulo
+func _foes_tick(dt: float) -> void:
+	_foe_t -= dt
+	if _foe_t > 0.0:
+		return
+	_foe_t = 0.2
+	var pl = game.player
+	var pp: Vector3 = pl.global_position
+	var D := duel_real
+	if D and (not is_instance_valid(D) or not D.alive or D.position.distance_to(pp) > 40.0):
+		D = null
+		duel_real = null
+		ring = {}
+	if D == null and not pl.dead and hold <= 0.0 and endgame:
+		var bd := 14.0
+		for R in reals:
+			var f: Fighter = R["f"]
+			if R["a"].team != 1 or not is_instance_valid(f) or not f.alive:
+				continue
+			var d := f.position.distance_to(pp)
+			if d < bd:
+				bd = d
+				D = f
+		duel_real = D

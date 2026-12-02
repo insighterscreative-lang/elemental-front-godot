@@ -375,6 +375,13 @@ func _physics_process(dt: float) -> void:
 		dash["t"] = float(dash["t"]) - dt
 		if float(dash["t"]) <= 0.0:
 			dash = {}
+	elif not atk.is_empty() and float(atk["t"]) < float((atk["step"] as Dictionary).get("hit", 0.0)) and root_t <= 0.0:
+		# Paso hacia adelante con cada golpe (la web avanza pl.pos hasta el momento del golpe)
+		var st: Dictionary = atk["step"]
+		var adv := 3.0 if st.get("heavy", false) else (1.4 if weapon == "martillo" else 2.4)
+		var fw := fwd_of(yaw)
+		hv.x = fw.x * adv
+		hv.z = fw.z * adv
 	else:
 		var tv: Vector3 = move * speed
 		var k := 1.0 - exp(-dt * (14.0 if on_ground else 4.0))

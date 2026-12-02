@@ -251,7 +251,7 @@ func start() -> bool:
 		sg.cav.end()
 	if sg.ring_m:
 		sg.ring_m.visible = false
-	sg.duel_e = null
+	sg.reals_clear()
 	var pl = game.player
 	var x: float = pl.global_position.x * 0.5
 	var z: float = sg.FRONT + 40.0

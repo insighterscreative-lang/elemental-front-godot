@@ -846,6 +846,14 @@ func _shots(dt: float) -> void:
 				_test_t = 0.0
 				_test_step = 110
 				return
+			if _test_t > 2.0 and "--duelo" in OS.get_cmdline_user_args():
+				Game.sel_mode = "asedio"
+				Game.cfg["tr"] = 0
+				start_game()
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				_test_t = 0.0
+				_test_step = 132
+				return
 			if _test_t > 2.0 and "--etapas" in OS.get_cmdline_user_args():
 				Game.sel_mode = "asedio"
 				Game.cfg["tr"] = 0
@@ -1086,6 +1094,11 @@ func _shots(dt: float) -> void:
 				start_game()
 				_test_t = 0.0
 				_test_step = 43
+		132:
+			if siege and siege.loaded:
+				_sg_test3(dt)
+			elif _test_t > 300.0:
+				get_tree().quit()
 		131:
 			if siege and siege.loaded:
 				_sg_test2(dt)
@@ -1281,8 +1294,59 @@ func _sg_test(_dt: float) -> void:
 	if at.call(20.0):
 		_shot("s7_formacion_rota")
 	if at.call(23.0):
-		print("SGTEST duelo=", siege.duel_e != null)
+		print("SGTEST duelo=", siege.duel_real != null, " reales=", siege.reals.size(), " ayuda=", siege.duel_help != null)
 		_shot("s8_duelo")
+		get_tree().quit()
+
+
+func _sg_test3(_dt: float) -> void:
+	var at := func(k: float) -> bool: return _test_t >= k and _test_t - get_process_delta_time() < k
+	if _sgk == 0:
+		_sgk = 1
+		_test_t = 0.0
+		siege.cin0 = true
+		siege.intro_done = true
+		siege.phase = 2
+		siege.hold_done = true
+		siege.endgame = true
+		siege.eg_t0 = siege.t
+		# Lleva al jugador junto a un orco de la horda
+		for a in siege.A:
+			if a.team == 1 and a.alive and a.type == "o_gue":
+				player.global_position = Vector3(a.x, 0.1, a.z + 4.0)
+				break
+		cam.yaw = PI
+		cam.pitch = 0.3
+	if at.call(3.0):
+		print("SGTEST3 reales=", siege.reals.size(), " duelo=", siege.duel_real != null, " ring=", not siege.ring.is_empty())
+		_shot("d1_duelo")
+	if at.call(3.5):
+		if siege.duel_real:
+			siege.duel_real.hp = 0.0
+			siege.duel_real._die_now()
+		# Ahora contra un ogro: debe entrar un aliado (2 vs 1)
+		for a in siege.A:
+			if a.team == 1 and a.alive and a.big and a.real == null:
+				player.global_position = Vector3(a.x, 0.1, a.z + 5.0)
+				siege.duel_real = siege._make_real(a, 0.0)
+				siege.ring = {}
+				break
+		# Un soldado de la Luz cerca para que pueda ayudar
+		for a in siege.A:
+			if a.team == 0 and a.alive and a.role != "arch":
+				a.x = player.global_position.x + 3.0
+				a.z = player.global_position.z + 3.0
+				break
+	if at.call(8.0):
+		print("SGTEST3 ogro duelo=", siege.duel_real.sg_type if siege.duel_real else "ninguno", " ayuda=", siege.duel_help != null, " reales=", siege.reals.size())
+		_shot("d2_ogro")
+		for n in AnimRetarget._all_nodes(self):
+			if n is GeometryInstance3D and n.is_visible_in_tree() and (n as Node3D).global_position.distance_to(player.global_position) < 12.0:
+				var ab: AABB = (n as VisualInstance3D).get_aabb()
+				var sz: Vector3 = ab.size * (n as Node3D).global_basis.get_scale()
+				if sz.x > 4.0 and sz.z > 4.0:
+					print("SGTEST3 grande ", n.get_path(), " ", n.get_class(), " ", sz)
+	if at.call(9.0):
 		get_tree().quit()
 
 
@@ -2031,7 +2095,9 @@ func coop_snap() -> Array:
 		var st := 1
 		var tx = 0
 		if e is Fighter:
-			if e.gen:
+			if e.sg_type != "":
+				t = "S:" + e.sg_type
+			elif e.gen:
 				t = "G:"
 			else:
 				var wi := WP_NET.find(e.wp_model if e.wp_model != "" else e.weapon)
@@ -2069,6 +2135,11 @@ func coop_apply_snap(L: Array) -> void:
 				add_child(f)
 				f.setup_general(self, pos)
 				e = f
+			elif t.begins_with("S:"):
+				var fs := Fighter.new()
+				add_child(fs)
+				fs.setup_siege(self, t.substr(2), pos, float(s[5]), maxf(1.0, float(s[7])), 0.7)
+				e = fs
 			elif t.begins_with("T:"):
 				var q := t.split(":")
 				var f2 := Fighter.new()

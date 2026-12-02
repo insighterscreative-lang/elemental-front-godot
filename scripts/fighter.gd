@@ -139,6 +139,47 @@ func setup_troop(g, key: String, wave: int, at: Vector3, force := {}) -> void:
 	_finish_setup()
 
 
+## Soldado del asedio que se vuelve luchador completo al acercarse (sgPromote, spawnTroop, sgSimple)
+var sg_type := ""
+var no_ab := false
+const SG_WP := {"sw": "espada", "sp": "lanza", "ax": "hacha", "cl": "martillo", "bow": "arco", "st": "arco"}
+
+
+func setup_siege(g, type: String, at: Vector3, yaw0: float, hp0: float, dk: float) -> void:
+	game = g
+	sg_type = type
+	no_ab = true
+	var U: Dictionary = Siege.SU.get(type, {})
+	var vk: Array = Siege.VIS.get(type, ["race_soldado", "espada", "luz"])
+	el = str(vk[2]) if str(vk[2]) != "" else ("fuego" if int(U.get("t", 1)) == 1 else "luz")
+	var w: String = SG_WP.get(str(U.get("w", "sw")), "espada")
+	wp_model = w
+	weapon = {"hacha": "espada"}.get(w, w)
+	is_boss = false
+	unit_name = ""
+	hp = hp0
+	max_hp = hp0
+	dmg_k = dk
+	def["speed"] = 5.2
+	def["score"] = 10
+	def["glow"] = Game.el_color(el)
+	position = at
+	yaw = yaw0
+	model = CharacterModel.new()
+	add_child(model)
+	model.setup(str(vk[0]))
+	model.scale = Vector3.ONE * float(U.get("sc", 1.0)) * float(Siege.VIS_SC.get(str(vk[0]), 1.0))
+	var wq := str(vk[1]).split("+")
+	if wq[0].begins_with("arco_") or (wq[0] == "" and w == "arco"):
+		model.set_bow(Siege.bow_race(type), not (str(vk[0]) in ["race_orco_arquero", "race_duende_arquero"]))
+	elif wq[0] != "":
+		model.set_weapon(wq[0], el)
+	if wq.size() > 1:
+		model.set_shield(wq[1] == "esc_orco")
+	_finish_setup()
+	dash_cd = 1e9
+
+
 ## Jefe: El General del Norte (startJefes de la web), 4 fases.
 const GEN_HP := 5200.0
 const GEN_DK := [0.85, 0.95, 1.05, 1.15]
@@ -196,6 +237,21 @@ func _finish_setup() -> void:
 	_bar = _quad(Game.el_color(el), Vector2(0.068, 0.005))
 	_bar.position.y = h
 	add_child(_bar)
+	# Aro de vida y de ataque bajo los pies (fRing de la web)
+	_ring = MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(2, 2)
+	_ring.mesh = pm
+	_ring_m = ShaderMaterial.new()
+	_ring_m.shader = load("res://shaders/fring.gdshader")
+	_ring_m.render_priority = 20
+	_ring.material_override = _ring_m
+	_ring.position.y = 0.04
+	var sc: float = model.scale.x if model else 1.0
+	_ring.scale = Vector3.ONE * 0.7 * maxf(0.85, sc)
+	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_ring)
+	_ring.visible = false
 
 
 func _quad(c: Color, s: Vector2) -> MeshInstance3D:
@@ -284,6 +340,55 @@ func hit(amount: float, o: Dictionary) -> float:
 	if hp <= 0.0:
 		_die_now()
 	return d
+
+
+var is_ally := false
+var _ring: MeshInstance3D
+var _ring_m: ShaderMaterial
+const PVE_PW := 0.25
+
+
+## Estado del aro (fRing): vida afuera; adentro se llena antes del golpe y parpadea cuando es momento de bloquear
+func ring_tick() -> void:
+	if _ring == null:
+		return
+	var md := Game.sel_mode
+	var on: bool = alive and md in ["oleadas", "jefes", "duelo", "entreno"]
+	if game and game.siege:
+		on = alive and game.siege.get("duel_real") == self
+	if is_ally:
+		on = false
+	_ring.visible = on
+	if not on:
+		return
+	var pl = game.player
+	_ring_m.set_shader_parameter("uT", Time.get_ticks_msec() / 1000.0)
+	_ring_m.set_shader_parameter("uHp", clampf(hp / maxf(1.0, max_hp), 0.0, 1.0))
+	var tti := -99.0
+	var tot := 1.0
+	var exe := false
+	var unb := false
+	var near: bool = pl != null and not pl.dead and global_position.distance_to(pl.global_position) < (30.0 if weapon == "arco" else 7.0)
+	if near and not atk.is_empty():
+		var h := float(atk["step"].get("hit", 0.15))
+		tti = h - float(atk["t"])
+		tot = maxf(h, 0.3)
+		unb = bool(atk["step"].get("charged", false))
+		if tti < 0.0:
+			exe = true
+			tti = -99.0
+	var win := -1.0 if weapon == "arco" else PVE_PW * (0.5 if unb else 1.0)
+	_ring_m.set_shader_parameter("uChg", 1.0 if unb else 0.0)
+	if exe and float(atk["t"]) - float(atk["step"].get("hit", 0.15)) < 0.28:
+		_ring_m.set_shader_parameter("uSt", 3.0)
+	elif tti > -0.03:
+		if tti <= win:
+			_ring_m.set_shader_parameter("uSt", 2.0)
+		else:
+			_ring_m.set_shader_parameter("uSt", 1.0)
+			_ring_m.set_shader_parameter("uProg", clampf(1.0 - (tti - win) / maxf(0.05, tot - win), 0.0, 1.0))
+	else:
+		_ring_m.set_shader_parameter("uSt", 0.0)
 
 
 var mx_d := 0.0
@@ -457,6 +562,7 @@ func _ghost_tick(dt: float) -> void:
 
 
 func tick(dt: float, target: Player, _others: Array) -> void:
+	ring_tick()
 	if net_ghost and alive:
 		_ghost_tick(dt)
 		return
@@ -632,10 +738,10 @@ func tick(dt: float, target: Player, _others: Array) -> void:
 				if (combo_t <= 0.0 or combo > 0) and float(sx.get("noAtk", 0.0)) <= 0.0:
 					_attack()
 		# Habilidades del elemento (E, F y definitiva)
-		if abil_cd <= 0.0 and game.abk and float(sx.get("noAtk", 0.0)) <= 0.0:
+		if not no_ab and abil_cd <= 0.0 and game.abk and float(sx.get("noAtk", 0.0)) <= 0.0:
 			_try_abilities(target, d)
 		# Acercarse rapido con dash
-		if d > 8.0 and dash_cd <= 0.0 and randf() < 0.02 and float(sx.get("noDash", 0.0)) <= 0.0:
+		if not no_ab and d > 8.0 and dash_cd <= 0.0 and randf() < 0.02 and float(sx.get("noDash", 0.0)) <= 0.0:
 			_start_dash(dir)
 			game.abk.sparks_hit(self)
 		vel = vel.lerp(want * spd, minf(1.0, dt * 6.0))

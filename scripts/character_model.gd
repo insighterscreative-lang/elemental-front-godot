@@ -550,6 +550,41 @@ func _attach(file: String, node: String, side: String) -> Node3D:
 	return w
 
 
+## Escudo del bando en el antebrazo izquierdo (troopDress y dressSync de la web)
+var shield_n: Node3D
+var shield_blk := false
+
+
+func set_shield(luc: bool) -> void:
+	var m := wpk_mesh("armas", "escudo_orco" if luc else "escudo_luz")
+	if m == null:
+		return
+	shield_n = Node3D.new()
+	m.scale = Vector3.ONE * 0.8
+	shield_n.add_child(m)
+	add_child(shield_n)
+	_shield_sync()
+
+
+func _shield_sync() -> void:
+	if shield_n == null or skel == null:
+		return
+	var fa := _bone("LeftForeArm")
+	var hb := _bone("LeftHand")
+	if fa < 0 or hb < 0:
+		return
+	var gx := skel.global_transform
+	var p := (gx * skel.get_bone_global_pose(fa).origin).lerp(gx * skel.get_bone_global_pose(hb).origin, 0.45)
+	var gb := global_basis
+	var sc := gb.get_scale().x
+	var eF := gb.z.normalized()
+	var eR := -gb.x.normalized()
+	var blk := shield_blk or cur == "block"
+	p += eF * (0.22 if blk else 0.1) * sc - eR * 0.06 * sc
+	var d := (eF + eR * (0.05 if blk else -0.55)).normalized()
+	shield_n.global_transform = Transform3D(Basis.looking_at(-d, Vector3.UP).scaled(Vector3.ONE * sc), p)
+
+
 ## Arco de la raza en la mano izquierda y carcaj a la espalda (bowSwap, quiverAttach)
 func set_bow(race: String, quiver: bool) -> void:
 	if skel == null:
@@ -764,6 +799,7 @@ func _climb_pose() -> void:
 
 
 func _process(_dt: float) -> void:
+	_shield_sync()
 	if skel and _head_b == -2:
 		_head_b = _bone("Head")
 	if skel and _head_b >= 0:

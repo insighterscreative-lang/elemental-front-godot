@@ -4,7 +4,7 @@ extends RefCounted
 ## en unas pocas poses estaticas (quieto, paso A, paso B, preparar, golpe,
 ## escudo) y se dibuja con MultiMesh, asi caben miles en pantalla.
 
-const POSES := [["idle", 0.0], ["walk", 0.12], ["walk", 0.45], ["slash", 0.25], ["slash", -1.0], ["block", 0.35]]
+const POSES := [["idle", 0.0], ["walk", 0.12], ["walk", 0.45], ["slash", 0.25], ["slash", -1.0], ["block", 0.35], ["walk", 0.29], ["walk", 0.62]]
 const P_IDLE := 0
 const P_WALK_A := 1
 const P_WALK_B := 2
@@ -24,12 +24,27 @@ static func poses_for(host: Node, model_name: String, weapon: String, el: String
 	m.position = Vector3(0, -500, 0)
 	host.add_child(m)
 	m.setup(model_name)
-	if weapon != "" and weapon != "arco":
-		m.set_weapon(weapon, el)
+	# "arma+esc_luz" o "arma+esc_orco": con escudo; "arco_raza": arco y carcaj
+	var wq := weapon.split("+")
+	var w0: String = wq[0]
+	if w0.begins_with("arco_"):
+		m.set_bow(w0.substr(5), not (model_name in ["race_orco_arquero", "race_duende_arquero"]))
+	elif w0 != "" and w0 != "arco":
+		m.set_weapon(w0, el)
+	if wq.size() > 1:
+		m.set_shield(wq[1] == "esc_orco")
 	var out := []
 	for p in POSES:
 		var clip: String = p[0]
 		var t: float = p[1]
+		m.shield_blk = clip == "block"
+		# La horda con clips Mixamo usa su propio tajo (RMX de la web)
+		if clip == "slash" and m.player and m.player.has_animation("mx_mHoriz"):
+			clip = "mx_mHoriz"
+			if t < 0.0:
+				t = 0.6
+			else:
+				t = 0.3
 		if m.player and m.player.has_animation(clip):
 			if t < 0.0:
 				t = m.hit_time(clip) + 0.05
