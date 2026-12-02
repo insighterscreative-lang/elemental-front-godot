@@ -45,9 +45,9 @@ func _ready() -> void:
 	_row = row
 	row.add_theme_constant_override("separation", 10)
 	add_child(row)
-	for key in ["E", "F", "R", "SHIFT"]:
+	for key in ["E", "F", "R", "C", "SHIFT"]:
 		var p := PanelContainer.new()
-		p.custom_minimum_size = Vector2(86, 56)
+		p.custom_minimum_size = Vector2(132, 56)
 		p.add_theme_stylebox_override("panel", UIStyle.box(UIStyle.PANEL))
 		var v := VBoxContainer.new()
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -56,6 +56,8 @@ func _ready() -> void:
 		v.add_child(k)
 		var n := UIStyle.label("", 12, UIStyle.TEXT)
 		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		n.clip_text = true
+		n.custom_minimum_size = Vector2(116, 0)
 		v.add_child(n)
 		p.add_child(v)
 		row.add_child(p)
@@ -130,7 +132,8 @@ func set_player(p: Player) -> void:
 	var names: Array = [AbKit.name_of(p.el, 0), AbKit.name_of(p.el, 1), AbKit.name_of(p.el, 2)]
 	for i in 3:
 		_ab[i].text = str(names[i])
-	_ab[3].text = "Dash"
+	_ab[3].text = "Carga"
+	_ab[4].text = "Dash"
 
 
 func _layout() -> void:
@@ -199,6 +202,15 @@ func _process(_dt: float) -> void:
 	var ur := player.ult >= 100.0
 	_ab[2].text = AbKit.name_of(player.el, 2) if ur else "%d%%" % int(player.ult)
 	(_ab[2].get_parent().get_parent() as Control).modulate.a = 1.0 if ur else 0.55
+	if player.imbue_t > 0.0:
+		_ab[3].text = "%.1f s" % player.imbue_t
+		(_ab[3].get_parent().get_parent() as Control).modulate.a = 1.0
+	elif player.imb_cd > 0.0:
+		_ab[3].text = "%.1f" % player.imb_cd
+		(_ab[3].get_parent().get_parent() as Control).modulate.a = 0.55
+	else:
+		_ab[3].text = "Carga"
+		(_ab[3].get_parent().get_parent() as Control).modulate.a = 1.0
 	if _dash_p:
 		var k := clampf(player.dash_cd / maxf(0.01, player.dash_max), 0, 1)
 		_dash_p.modulate.a = 1.0 - k * 0.65

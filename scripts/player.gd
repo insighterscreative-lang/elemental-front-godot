@@ -87,6 +87,11 @@ var burn_dps := 0.0
 var burn_tick := 0.5
 var poison := 0.0
 var poison_tick := 0.5
+var imbue_t := 0.0
+var imb_cd := 0.0
+var d_mode := false
+var knives := 6
+var knife_t := 0.0
 var game
 var combo := 0
 var combo_t := 0.0
@@ -140,6 +145,17 @@ func _physics_process(dt: float) -> void:
 	stam_delay -= dt
 	stun_t -= dt
 	root_t -= dt
+	imb_cd -= dt
+	if knives < 6:
+		knife_t -= dt
+		if knife_t <= 0.0:
+			knives += 1
+			knife_t = 1.2
+	if imbue_t > 0.0:
+		imbue_t -= dt
+		if randf() < 0.5 and game and model:
+			var wp := model.weapon_r.global_position if model.weapon_r else global_position + Vector3(0, 1.3, 0)
+			Fx.burst(game, wp + Vector3(randf_range(-0.2, 0.2), randf_range(-0.1, 0.6), randf_range(-0.2, 0.2)), Game.el_color(el), 1, 1.0, 0.3, 0.15)
 	launch_t -= dt
 	if game and game.abk:
 		game.abk.tick_status(self, dt)
@@ -172,6 +188,11 @@ func _physics_process(dt: float) -> void:
 			block_at = Time.get_ticks_msec() / 1000.0
 		if Input.is_action_just_pressed("m_atk") and not no_atk:
 			_attack(cam_yaw)
+		if Input.is_action_just_pressed("k_q") and weapon == "dagas":
+			d_mode = not d_mode
+			Fx.number(game, global_position + Vector3(0, 2.3, 0), "LANZAR" if d_mode else "CORTAR", Color.WHITE)
+		if Input.is_action_just_pressed("k_c") and not stunned:
+			_imbue()
 		if game and game.abil and not stunned:
 			if Input.is_action_just_pressed("k_e"):
 				game.abil.try_ability("q")
@@ -287,6 +308,9 @@ func _attack(cam_yaw: float) -> void:
 	if W["mode"] == "ranged":
 		_shoot(cam_yaw)
 		return
+	if weapon == "dagas" and d_mode:
+		_throw_knife(cam_yaw)
+		return
 	if not atk.is_empty():
 		atk["queued"] = true
 		return
@@ -302,6 +326,27 @@ func _attack(cam_yaw: float) -> void:
 	atk = {"step": st, "t": 0.0, "done": false, "queued": false}
 	Sfx.swing(st.get("heavy", false), weapon)
 	_drive_attack()
+
+
+## Dagas en modo LANZAR (throwKnife de la web): 6 cuchillos que se recuperan.
+func _throw_knife(cam_yaw: float) -> void:
+	if knives <= 0 or ranged_cd > 0.0 or game == null:
+		return
+	knives -= 1
+	knife_t = 1.2
+	ranged_cd = 0.25
+	yaw = cam_yaw
+	var from := global_position + Vector3(0, 1.5, 0) + fwd_of(yaw) * 0.5
+	var dir: Vector3 = game.abil.aim_dir(from)
+	var im := imbue_t > 0.0
+	var c := Game.el_color(el) if im else Color(0.85, 0.85, 0.9)
+	game.abil.shoot({"pos": from, "dir": dir, "speed": 34.0, "r": 0.18, "life": 1.2, "color": c,
+		"on_hit": func(x):
+			x.hit(15.1 * (1.25 if im else 1.0), {"color": c})
+			imbue_hit(x)})
+	Sfx.swing(false, "dagas")
+	if model:
+		model.play("slash", 0.06, 2.0)
 
 
 func _shoot(cam_yaw: float) -> void:
@@ -377,7 +422,7 @@ func _melee_hit(st: Dictionary) -> void:
 			continue
 		cands.append({"e": e, "d": d, "v": v.normalized()})
 	if game.siege:
-		var nh: int = game.siege.player_melee(global_position, f, rng, arc, float(st["dmg"]), st.get("heavy", false))
+		var nh: int = game.siege.player_melee(global_position, f, rng, arc, float(st["dmg"]) * (1.3 if imbue_t > 0.0 else 1.0), st.get("heavy", false))
 		if nh > 0:
 			Sfx.hit(st.get("heavy", false), weapon)
 	if cands.is_empty():
@@ -398,14 +443,25 @@ func _melee_hit(st: Dictionary) -> void:
 			x["m"] = 1.0
 			tg.append(x)
 	var heavy: bool = st.get("heavy", false)
+	if imbue_t > 0.0 and el == "aire" and (weapon == "espada" or weapon == "dagas"):
+		var from := global_position + Vector3(0, 1.3, 0)
+		var dir: Vector3 = game.abil.aim_dir(from)
+		dir.y *= 0.3
+		game.abil.shoot({"pos": from, "dir": dir.normalized(), "speed": 30.0, "r": 0.5 if weapon == "espada" else 0.3, "life": 0.8, "pierce": true, "color": Game.el_color("aire"),
+			"on_hit": func(x): x.hit(float(st["dmg"]) * 0.6, {"knock": Vector3(dir.x, 0, dir.z).normalized() * 4.0, "color": Game.el_color("aire")})})
+	if imbue_t > 0.0 and el == "aire" and weapon == "lanza" and heavy:
+		Fx.ring(game, global_position, Game.el_color("aire"), 0.5, 4.5, 0.4)
+		for x in game.abil.in_radius(global_position, 4.5):
+			x.hit(12.0, {"knock": game.abil.out_dir(global_position, x.global_position) * 11.0, "color": Game.el_color("aire")})
 	for t in tg:
 		var e = t["e"]
 		if weapon == "martillo":
 			e.slow = maxf(e.slow, 0.8)
-		var dd: float = e.hit(float(st["dmg"]) * float(t["m"]), {"knock": (t["v"] as Vector3) * (7.0 if heavy else 3.0), "color": c, "src": "melee"})
+		var dd: float = e.hit(float(st["dmg"]) * float(t["m"]) * imbue_mul(), {"knock": (t["v"] as Vector3) * (7.0 if heavy else 3.0), "color": c, "src": "melee"})
 		if game.powers and Game.sel_mode == "oleadas":
 			game.powers.on_hit(e, dd)
 		Sfx.hit(heavy, weapon)
+		imbue_hit(e)
 		Fx.burst(game, e.center(), c, 10, 5.0, 0.3)
 	if heavy:
 		game.shake(0.08)
@@ -415,6 +471,64 @@ func heal(n: float) -> void:
 	if n <= 0.0 or dead:
 		return
 	hp = minf(max_hp, hp + n)
+
+
+## Carga del arma (rightPress de la web): 6 s de golpes elementales, recarga 12 s.
+func _imbue() -> void:
+	if dead or imb_cd > 0.0 or imbue_t > 0.0:
+		Sfx.play("block", -8.0)
+		return
+	imb_cd = 12.0
+	if el == "luz" and (weapon == "lanza" or weapon == "martillo"):
+		var p := global_position
+		var c := Game.el_color("luz")
+		Fx.ring(game, p, c, 0.5, 4.5, 0.5)
+		if weapon == "martillo":
+			Fx.sphere(game, p + Vector3(0, 1.2, 0), c, 0.5, 5.0, 0.3, 0.5)
+			for e in game.abil.in_radius(p, 4.5):
+				e.stun = maxf(e.stun, 1.6)
+		game.abil.add_area({"dur": 4.0, "tick": 0.5, "on_update": func(_a, _dt):
+			if randf() < 0.6:
+				Fx.burst(game, p + Vector3(randf_range(-4, 4), 0.2, randf_range(-4, 4)), c, 1, 1.0, 0.6, 0.2), "on_tick": func(_a):
+			if Vector2(global_position.x - p.x, global_position.z - p.z).length() < 4.5:
+				heal(max_hp * 0.02)})
+		Sfx.play("light")
+		return
+	imbue_t = 6.0
+	Fx.flash(game, global_position + Vector3(0, 1.3, 0), Game.el_color(el), 3.0, 8.0, 0.25)
+	Sfx.play({"rayo": "zap", "fuego": "fire", "aire": "wind", "luz": "chime", "oscuridad": "dark", "tierra": "rock"}.get(el, "magic"))
+
+
+## Multiplicador de dano y efectos del golpe con el arma cargada.
+func imbue_mul() -> float:
+	if imbue_t <= 0.0:
+		return 1.0
+	match el:
+		"rayo":
+			return 1.6 if weapon == "lanza" else (1.0 if weapon == "martillo" else 1.4)
+		"fuego", "luz":
+			return 1.35
+		"aire":
+			return 1.5 if weapon == "lanza" else (1.15 if weapon == "martillo" else 1.0)
+		"tierra":
+			return 1.3
+	return 1.0
+
+
+func imbue_hit(e) -> void:
+	if imbue_t <= 0.0 or not is_instance_valid(e):
+		return
+	match el:
+		"rayo":
+			e.slow = maxf(e.slow, 2.0 if weapon == "martillo" else 3.0)
+			if weapon == "martillo":
+				e.stun = maxf(e.stun, 0.5)
+			Fx.bolt(game, e.center(), e.center() + Vector3(randf_range(-0.6, 0.6), 0.8, randf_range(-0.6, 0.6)), Game.el_color("rayo"), 0.08, 0.2)
+		"fuego":
+			e.burn = maxf(e.burn, 5.0)
+			e.burn_dps = maxf(e.burn_dps, 9.0)
+		"oscuridad":
+			e.poison = maxf(e.poison, 5.0)
 
 
 func _dots(dt: float) -> void:

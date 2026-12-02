@@ -192,6 +192,13 @@ func start_game() -> void:
 	player.stam = 100.0
 	player.ult = 0.0
 	player.cds = {"q": 0.0, "e": 0.0}
+	player.imbue_t = 0.0
+	player.imb_cd = 0.0
+	player.sx = {}
+	player.stun_t = 0.0
+	player.root_t = 0.0
+	player.burn = 0.0
+	player.poison = 0.0
 	_clear_enemies()
 	score = 0
 	kills = 0
