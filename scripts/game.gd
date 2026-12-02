@@ -14,6 +14,7 @@ const EL := {
 const EL_ORDER := ["rayo", "fuego", "tierra", "aire", "luz", "oscuridad"]
 const WP_ORDER := ["espada", "lanza", "martillo", "dagas", "arco"]
 const WP_NAMES := {"espada": "Espada", "lanza": "Lanza", "martillo": "Martillo", "dagas": "Dagas", "arco": "Arco", "baculo": "Baculo"}
+const MAPS := {"santuario": "Santuario", "elfo": "Bosque Elfico", "camelot": "Camelot"}
 const MODES := {
 	"oleadas": "Oleadas",
 	"duelo": "Duelo",
@@ -74,10 +75,13 @@ func load_cfg() -> void:
 				sel_el = str(d.get("sel_el", sel_el))
 				sel_wp = str(d.get("sel_wp", sel_wp))
 				sel_mode = str(d.get("sel_mode", sel_mode))
+				sel_map = str(d.get("sel_map", sel_map))
 	if not EL_ORDER.has(sel_el):
 		sel_el = "luz"
 	if not WP_ORDER.has(sel_wp):
 		sel_wp = "espada"
+	if not MAPS.has(sel_map):
+		sel_map = "santuario"
 	if not MODES.has(sel_mode):
 		sel_mode = "oleadas"
 
@@ -87,6 +91,7 @@ func save_cfg() -> void:
 	d["sel_el"] = sel_el
 	d["sel_wp"] = sel_wp
 	d["sel_mode"] = sel_mode
+	d["sel_map"] = sel_map
 	var f := FileAccess.open(CFG_PATH, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(d))

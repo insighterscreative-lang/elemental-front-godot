@@ -14,6 +14,8 @@ var hud: HUD
 var music: AudioStreamPlayer
 var abil: Abilities
 var _t := 0.0
+var menu_map_hook := false
+const MAP_SCRIPTS := {"santuario": "res://scripts/maps/map_santuario.gd", "elfo": "res://scripts/maps/map_elfo.gd", "camelot": "res://scripts/maps/map_camelot.gd"}
 var enemies: Array = []
 var projs: Array[Projectile] = []
 var wave := 0
@@ -33,6 +35,7 @@ var _test_step := 0
 var _atk_list: Array = []
 var _atk_el := ""
 var _atk_n := 0
+var _map_list: Array = []
 
 
 func _ready() -> void:
@@ -41,10 +44,7 @@ func _ready() -> void:
 	sun = DirectionalLight3D.new()
 	add_child(sun)
 
-	map = preload("res://scripts/maps/map_santuario.gd").new()
-	map.name = "Map"
-	add_child(map)
-	map.call("build", world_env, sun)
+	_load_map(Game.sel_map)
 
 	player = Player.new()
 	player.name = "Player"
@@ -55,6 +55,7 @@ func _ready() -> void:
 	add_child(cam)
 	cam.target = player
 	cam.colliders = map.get("colliders")
+	menu_map_hook = true
 	cam.make_current()
 	player.cam = cam
 	player.game = self
@@ -68,6 +69,7 @@ func _ready() -> void:
 	ui.add_child(menu)
 	menu.play_pressed.connect(start_game)
 	menu.element_changed.connect(_on_element)
+	menu.map_changed.connect(_on_map)
 	hud = HUD.new()
 	ui.add_child(hud)
 	hud.visible = false
@@ -85,6 +87,23 @@ func _ready() -> void:
 	show_menu()
 	if Game.autotest:
 		print("AUTOTEST inicio")
+
+
+func _load_map(k: String) -> void:
+	if map:
+		map.queue_free()
+		remove_child(map)
+	var scr: Script = load(MAP_SCRIPTS.get(k, MAP_SCRIPTS["santuario"]))
+	map = scr.new()
+	map.name = "Map"
+	add_child(map)
+	map.call("build", world_env, sun)
+	if cam:
+		cam.colliders = map.get("colliders")
+
+
+func _on_map(k: String) -> void:
+	_load_map(k)
 
 
 func _on_element(el: String) -> void:
@@ -360,8 +379,9 @@ func _shots(dt: float) -> void:
 				_test_step = 20
 		20:
 			if _atk_list.is_empty():
-				get_tree().quit()
-				_test_step = 99
+				player.lock_yaw = false
+				_map_list = ["elfo", "camelot"]
+				_test_step = 30
 				return
 			var el: String = _atk_list.pop_front()
 			player.set_element(el)
@@ -381,6 +401,29 @@ func _shots(dt: float) -> void:
 				player.yaw = y0
 				_test_t = 0.0
 				_test_step = 22
+		30:
+			if _map_list.is_empty():
+				get_tree().quit()
+				_test_step = 99
+				return
+			var mk: String = _map_list.pop_front()
+			_load_map(mk)
+			_atk_el = mk
+			_test_t = 0.0
+			_test_step = 31
+		31:
+			if _test_t > 1.5:
+				_shot("m_%s_1" % _atk_el)
+				cam.zoom_t = 1.0
+				cam.zoom = 1.0
+				cam.pitch = 0.35
+				cam.yaw += PI
+				_test_t = 0.0
+				_test_step = 32
+		32:
+			if _test_t > 1.0:
+				_shot("m_%s_2" % _atk_el)
+				_test_step = 30
 		22:
 			for k in [0.08, 0.16, 0.3]:
 				if _test_t >= k and _test_t - get_process_delta_time() < k:

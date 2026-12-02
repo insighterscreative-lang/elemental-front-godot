@@ -4,6 +4,7 @@ extends Control
 
 signal play_pressed
 signal element_changed(el: String)
+signal map_changed(m: String)
 
 const TILE := Vector2(112, 52)
 const GAP := 10
@@ -11,6 +12,7 @@ const GAP := 10
 var _el_btns := {}
 var _wp_btns := {}
 var _md_btns := {}
+var _mp_btns := {}
 
 
 func _ready() -> void:
@@ -37,19 +39,20 @@ func _ready() -> void:
 	add_child(shade)
 
 	var root := VBoxContainer.new()
-	root.position = Vector2(80, 60)
-	root.add_theme_constant_override("separation", 22)
+	root.position = Vector2(80, 40)
+	root.add_theme_constant_override("separation", 16)
 	add_child(root)
 
 	var logo := TextureRect.new()
 	logo.texture = load("res://assets/ui/logo.webp")
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	logo.custom_minimum_size = Vector2(_row_w(6), 150)
+	logo.custom_minimum_size = Vector2(_row_w(6), 120)
 	root.add_child(logo)
 
 	root.add_child(_section("ELEMENTO", _row(Game.EL_ORDER, _el_btns, func(k): return Game.EL[k]["n"], func(k): return Game.el_color(k), _on_el)))
 	root.add_child(_section("ARMA", _row(Game.WP_ORDER, _wp_btns, func(k): return Game.WP_NAMES[k], func(_k): return UIStyle.GOLD, _on_wp)))
+	root.add_child(_section("MAPA", _row(Game.MAPS.keys(), _mp_btns, func(k): return Game.MAPS[k], func(_k): return UIStyle.GOLD, _on_mp)))
 	root.add_child(_section("MODO", _row(Game.MODES.keys(), _md_btns, func(k): return Game.MODES[k], func(_k): return UIStyle.GOLD, _on_md)))
 
 	var btns := VBoxContainer.new()
@@ -107,6 +110,13 @@ func _on_wp(k: String) -> void:
 	_refresh()
 
 
+func _on_mp(k: String) -> void:
+	Game.sel_map = k
+	Game.save_cfg()
+	_refresh()
+	map_changed.emit(k)
+
+
 func _on_md(k: String) -> void:
 	Game.sel_mode = k
 	Game.save_cfg()
@@ -118,5 +128,7 @@ func _refresh() -> void:
 		(_el_btns[k] as Button).set_pressed_no_signal(k == Game.sel_el)
 	for k in _wp_btns:
 		(_wp_btns[k] as Button).set_pressed_no_signal(k == Game.sel_wp)
+	for k in _mp_btns:
+		(_mp_btns[k] as Button).set_pressed_no_signal(k == Game.sel_map)
 	for k in _md_btns:
 		(_md_btns[k] as Button).set_pressed_no_signal(k == Game.sel_mode)
