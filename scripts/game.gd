@@ -61,6 +61,13 @@ func _ready() -> void:
 	apply_inputs()
 
 
+## Aplica las opciones graficas (sombras) a la escena actual.
+func apply_graphics() -> void:
+	var on := int(cfg.get("sh", 1)) == 1
+	for n in get_tree().get_nodes_in_group("sun"):
+		(n as DirectionalLight3D).shadow_enabled = on
+
+
 func el_color(el: String) -> Color:
 	return (EL.get(el, EL["luz"]) as Dictionary)["c"]
 

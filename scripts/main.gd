@@ -13,6 +13,7 @@ var menu: MainMenu
 var hud: HUD
 var music: AudioStreamPlayer
 var abil: Abilities
+var pause: PauseMenu
 var _t := 0.0
 var menu_map_hook := false
 const MAP_SCRIPTS := {"santuario": "res://scripts/maps/map_santuario.gd", "elfo": "res://scripts/maps/map_elfo.gd", "camelot": "res://scripts/maps/map_camelot.gd"}
@@ -39,6 +40,7 @@ var _map_list: Array = []
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_PAUSABLE
 	world_env = WorldEnvironment.new()
 	add_child(world_env)
 	sun = DirectionalLight3D.new()
@@ -73,6 +75,15 @@ func _ready() -> void:
 	hud = HUD.new()
 	ui.add_child(hud)
 	hud.visible = false
+	pause = PauseMenu.new()
+	ui.add_child(pause)
+	pause.visible = false
+	pause.resume.connect(_resume)
+	pause.quit_to_menu.connect(func():
+		_resume()
+		show_menu())
+	sun.add_to_group("sun")
+	Game.apply_graphics()
 
 	music = AudioStreamPlayer.new()
 	var ms: AudioStream = load("res://assets/music/tema2.mp3")
@@ -171,8 +182,21 @@ func _unhandled_input(e: InputEvent) -> void:
 	if state != "play":
 		return
 	if e.is_action_pressed("ui_pause"):
-		show_menu()
+		_pause()
 	elif e is InputEventMouseButton and e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _pause() -> void:
+	pause.visible = true
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _resume() -> void:
+	pause.visible = false
+	get_tree().paused = false
+	if state == "play" and not Game.autotest:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
