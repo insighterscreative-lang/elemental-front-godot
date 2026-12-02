@@ -320,6 +320,8 @@ func tick(dt: float) -> void:
 const WEB_SKY := {
 	"santuario": "float h=d.y;vec3 top=vec3(.04,.06,.13);vec3 mid=vec3(.20,.22,.32);vec3 hor=vec3(.72,.42,.26);vec3 c=mix(hor,mid,smoothstep(0.,.2,h));c=mix(c,top,smoothstep(.2,.75,h));if(h<0.)c=mix(hor,vec3(.16,.15,.18),smoothstep(0.,-.15,h));return c;",
 	"elfo": "float h=d.y;vec3 top=vec3(.08,.16,.26);vec3 hor=vec3(.46,.52,.44);vec3 c=mix(hor,top,smoothstep(0.,.55,h));if(h<0.)c=mix(hor,vec3(.12,.18,.12),smoothstep(0.,-.2,h));return c;",
+	"liza": "float h=max(d.y,0.);vec3 c=mix(vec3(.80,.84,.86),vec3(.30,.50,.82),smoothstep(0.,.55,h));vec3 sd=normalize(vec3(.45,.6,.3));float dd=max(dot(d,sd),0.);c+=vec3(1.,.9,.7)*(pow(dd,260.)*2.+pow(dd,10.)*.22);if(d.y<0.)c=mix(c,vec3(.55,.6,.6),smoothstep(0.,-.15,d.y));return c;",
+	"bastion": "float y=d.y;vec3 c=mix(vec3(.93,.66,.46),vec3(.42,.55,.74),smoothstep(0.,.55,y));c=mix(c,vec3(.98,.8,.55),pow(max(0.,dot(d,normalize(vec3(-.6,.35,.42)))),18.)*.8);vec2 q=d.xz/(y+.25)*2.;float cl=nz(q)*.6+nz(q*2.3)*.4;c=mix(c,vec3(.95,.82,.74),smoothstep(.45,.8,cl)*smoothstep(.03,.3,y)*.7);if(y<0.)c=vec3(.25,.27,.24);return c;",
 	"camelot": "float y=d.y;vec3 c=mix(vec3(.66,.56,.48),vec3(.24,.28,.36),smoothstep(0.,.6,y));vec2 q=d.xz/(y+.25)*2.;float cl=nz(q)*.6+nz(q*2.3)*.4;c=mix(c,vec3(.42,.43,.47),smoothstep(.3,.7,cl)*smoothstep(.02,.25,y)*.9);if(y<0.)c=vec3(.2,.21,.2);return c;",
 }
 var web_fires: Array = []  # [Sprite3D, base escala, fase]
@@ -361,6 +363,14 @@ func web_build(k: String, we: WorldEnvironment, sun: DirectionalLight3D) -> bool
 			m.queue_free()
 			continue
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		# Rayos de luz y brillos (MeshBasicMaterial aditivo en la web)
+		if m.mesh:
+			for si in m.mesh.get_surface_count():
+				var bm := m.mesh.surface_get_material(si) as StandardMaterial3D
+				if bm and bm.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED and bm.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED and bm.albedo_color.a < 0.6:
+					bm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+					bm.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+					m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		# Colores por vertice (terreno, rocas): la web los usa siempre que existen
 		if m.mesh:
 			for si in m.mesh.get_surface_count():
@@ -510,6 +520,32 @@ static func untone_color(raw: Color, exg: float) -> Color:
 		var x := (-b + sqrt(b * b - 4.0 * a * c)) / (2.0 * a)
 		out.append(x / (1.8 * exg))
 	return Color(out[0], out[1], out[2]).linear_to_srgb()
+
+
+## Terreno con el shader de la web (kind 0 liza, 1 colinas del bastion)
+func terrain_shader(mi: MeshInstance3D, kind: int) -> void:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/terrain_web.gdshader")
+	m.set_shader_parameter("kind", kind)
+	for k in [["tG1", "h_pasto_c"], ["tG2", "h_pasto2_c"], ["tG3", "h_pasto3_c"], ["tG4", "h_mixto_c"], ["tS", "h_seco_c"], ["tD", "h_tierra_c"], ["tR", "m_roca_c"], ["tR2", "m_roca2_c"], ["tSn", "m_nieve_c"], ["tN1", "h_pasto_n"], ["tND", "h_tierra_n"], ["tNR", "m_roca_n"], ["rG1", "h_pasto_c"], ["rG2", "h_pasto2_c"], ["rS", "h_seco_c"]]:
+		m.set_shader_parameter(k[0], tex(k[1]))
+	mi.material_override = m
+
+
+## Malla de terreno grande sin textura (la que la web pinta con shader)
+func find_terrain(min_size: float) -> Array:
+	var out := []
+	for c in find_children("*", "MeshInstance3D", true, false):
+		var mi := c as MeshInstance3D
+		if mi.mesh == null or mi.material_override:
+			continue
+		var bb := mi.get_aabb()
+		if bb.size.x < min_size or bb.size.z < min_size or bb.size.length() > 1500.0:
+			continue
+		var mt := mi.mesh.surface_get_material(0) as StandardMaterial3D
+		if mt and mt.albedo_texture == null:
+			out.append(mi)
+	return out
 
 
 func fires_tick() -> void:

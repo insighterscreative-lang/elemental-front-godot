@@ -14,6 +14,8 @@ var arena_r := 52.0
 func build(we: WorldEnvironment, sun: DirectionalLight3D) -> void:
 	if web_build("bastion", we, sun):
 		_ground_shader()
+		for t in find_terrain(400.0):
+			terrain_shader(t, 1)
 
 
 ## El suelo de la web mezcla pasto, musgo, tierra y la plaza con una mascara

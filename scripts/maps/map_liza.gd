@@ -16,7 +16,8 @@ func build(we: WorldEnvironment, sun: DirectionalLight3D) -> void:
 	rng.seed = 31
 	# Escenario exportado de la web; el publico se pone aparte
 	if web_build("liza", we, sun):
-		_crowd()
+		for t in find_terrain(200.0):
+			terrain_shader(t, 0)
 		return
 	environment(we, sun, ENV)
 	disc(400.0, tex_mat("h_pasto", Vector3(0.6, 0.6, 1), Color(0.9, 1.0, 0.85), 1.0), -0.02, 48)
