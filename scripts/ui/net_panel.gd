@@ -112,35 +112,28 @@ func _build() -> void:
 			st.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			v.add_child(st)
 		else:
+			# Dentro de la sala (lobMine de la web): codigo, jugadores y botones
 			var sr := HBoxContainer.new()
 			sr.alignment = BoxContainer.ALIGNMENT_CENTER
 			sr.add_theme_constant_override("separation", 10)
 			sr.add_child(WUI.lbl("SALA", 12, Color(1, 1, 1, 0.6), WUI.inter(true), 4))
 			sr.add_child(WUI.lbl(N.code.to_upper(), 22, GOLD, WUI.cinzel(true), 6))
 			v.add_child(sr)
-			v.add_child(_player_row(Game.EL[Game.sel_el]["n"], Game.WP_NAMES[Game.sel_wp], N.host, true, inner))
-			if N.has_opp():
-				var P: Dictionary = N.opp()
-				var en := str(Game.EL.get(str(P.get("el", "")), {}).get("n", ""))
-				var wn := str(Game.WP_NAMES.get(str(P.get("wp", "")), ""))
-				v.add_child(_player_row(en, wn, not N.host, false, inner))
-			else:
-				var w8 := WUI.lbl("ESPERANDO RIVAL", 11, Color(1, 1, 1, 0.4), WUI.inter(true), 4)
-				w8.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-				w8.custom_minimum_size = Vector2(inner, 52)
-				w8.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-				v.add_child(w8)
+			var ps := VBoxContainer.new()
+			ps.add_theme_constant_override("separation", 6)
+			ps.add_child(_player_row(str(Game.cfg.get("nick", "")), N.host, false, true, inner))
+			for pid in N.peers():
+				var P: Dictionary = N.others[pid]
+				var old := str(P.get("bv", "")) != Net.BUILD and str(P.get("bv", "")) != ""
+				ps.add_child(_player_row(str(P.get("nk", "")), int(P.get("h", 0)) == 1, old, false, inner))
+			v.add_child(ps)
 			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 10)
-			var half := floorf((inner - 10) / 2.0)
-			var go := PauseMenu.main_btn("COMENZAR DUELO" if N.host else "ESPERANDO AL ANFITRIÓN", half, Game.el_color(Game.sel_el))
-			go.locked = not (N.host and N.has_opp())
-			go.modulate.a = 1.0 if not go.locked else 0.45
-			go.pressed.connect(func():
-				N.start_duel()
-				game.net_start(Game.sel_map))
-			row.add_child(go)
-			var lv := PauseMenu.ghost_btn("SALIR DE LA SALA", half)
+			row.add_theme_constant_override("separation", 8)
+			var half := floorf((inner - 8) / 2.0)
+			var nb := _btn("CAMBIAR NOMBRE", half, 44)
+			nb.pressed.connect(func(): game.open_nick())
+			row.add_child(nb)
+			var lv := _btn("SALIR DE LA SALA", half, 44)
 			lv.pressed.connect(func(): N.leave())
 			row.add_child(lv)
 			v.add_child(row)
@@ -207,24 +200,20 @@ func _join() -> void:
 	game.net.join(c, false)
 
 
-func _player_row(el_n: String, wp_n: String, host: bool, me: bool, w: float) -> Control:
+## Fila de jugador (.lobP de la web): nombre y debajo ANFITRION u OTRA VERSION
+func _player_row(nk: String, host: bool, old: bool, me: bool, w: float) -> Control:
 	var p := Panel.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(1, 1, 1, 0.06 if me else 0.04)
-	sb.border_color = Color(0.88, 0.72, 0.41, 0.35) if me else Color(1, 1, 1, 0.06)
-	sb.set_border_width_all(1)
+	sb.bg_color = Color(1, 1, 1, 0.05)
+	sb.set_corner_radius_all(8)
 	p.add_theme_stylebox_override("panel", sb)
-	p.custom_minimum_size = Vector2(w, 52)
-	var n := WUI.lbl("TÚ" if me else "RIVAL", 14, Color.WHITE, WUI.cinzel(true), 3)
-	n.position = Vector2(16, 8)
+	var tag := "OTRA VERSIÓN" if old else ("ANFITRIÓN" if host else "")
+	p.custom_minimum_size = Vector2(w, 58 if tag != "" else 44)
+	var n := WUI.lbl((nk if nk != "" else "JUGADOR").to_upper(), 14, Color("e9c46a") if me else Color.WHITE, WUI.inter(true), 2)
+	n.position = Vector2(14, 10)
 	p.add_child(n)
-	var d := WUI.lbl(("%s CON %s" % [el_n, wp_n]).to_upper() if el_n != "" else "", 10, Color(1, 1, 1, 0.5), WUI.inter(true), 2)
-	d.position = Vector2(16, 30)
-	p.add_child(d)
-	if host:
-		var h := WUI.lbl("ANFITRIÓN", 10, GOLD, WUI.inter(true), 3)
-		h.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		h.position = Vector2(w - 200, 18)
-		h.size = Vector2(184, 16)
+	if tag != "":
+		var h := WUI.lbl(tag, 10, Color("ff7b6b") if old else Color("e9c46a"), WUI.inter(true), 2)
+		h.position = Vector2(14, 33)
 		p.add_child(h)
 	return p

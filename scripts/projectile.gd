@@ -58,7 +58,8 @@ func tick(dt: float) -> bool:
 	else:
 		for e in game.enemies:
 			if e.alive and position.distance_to(e.center()) < radius + float(e.def["radius"]):
-				e.damage(dmg, vel.normalized() * 3.0, color)
+				if dmg > 0.0:
+					e.damage(dmg, vel.normalized() * 3.0, color)
 				Fx.burst(game, position, color, 8, 3.0)
 				return false
 	return true

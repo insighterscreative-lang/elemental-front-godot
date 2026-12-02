@@ -25,7 +25,7 @@ func net_event(e: Dictionary) -> void:
 	got = true
 
 
-func net_start(_m: String) -> void:
+func net_start(_m) -> void:
 	print("NETTEST inicio recibido")
 	b.in_game = true
 

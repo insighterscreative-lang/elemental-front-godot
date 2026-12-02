@@ -93,7 +93,12 @@ const ALIAS := {
 
 ## Unidad real que sale al campo (spawnTroop de la web con alias)
 static func troop(key: String, wave: int) -> Dictionary:
+	var vi := -1
+	if "~" in key:
+		vi = int(key.split("~")[1])
+		key = key.split("~")[0]
 	var U: Dictionary = unit(key).duplicate()
+	U["uk"] = key
 	if not ALIAS.has(key):
 		return U
 	var L: Array = ALIAS[key][0]
@@ -102,7 +107,8 @@ static func troop(key: String, wave: int) -> Dictionary:
 	for j in L.size():
 		if not AW.has(j) or (Game.sel_mode == "oleadas" and wave >= int(AW[j])):
 			ok.append(j)
-	var vi: int = ok[randi() % ok.size()]
+	if vi < 0 or vi >= L.size():
+		vi = ok[randi() % ok.size()]
 	var p := str(L[vi]).split(".")
 	var A: Dictionary = (LEG[p[0]][p[1]] as Dictionary).duplicate()
 	if not AW.has(vi):
@@ -110,6 +116,7 @@ static func troop(key: String, wave: int) -> Dictionary:
 		A["r"] = U["r"]
 	if str(U["n"]) != "":
 		A["n"] = U["n"]
+	A["uk"] = key + "~" + str(vi)
 	return A
 
 

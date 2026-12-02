@@ -40,6 +40,9 @@ var _panel: VBoxContainer
 var _scroll: ScrollContainer
 var _start: Control
 var _mode := ""
+## En una sala como invitado: COMENZAR espera al anfitrion
+var guest_wait := false
+var _online_lbl: Label
 var _step := ""
 var _preview: SubViewportContainer
 var _pv_model: CharacterModel
@@ -276,6 +279,7 @@ func _build_online() -> void:
 	var l := WUI.lbl("EN LÍNEA", 15, WUI.TXT, WUI.cinzel(false), 4)
 	l.position = Vector2(60, 15)
 	b.add_child(l)
+	_online_lbl = l
 	b.on_change = func(x: WUI.Btn):
 		x.shape.top = Color(0.04, 0.043, 0.08, 0.78)
 		x.shape.bottom = x.shape.top
@@ -813,7 +817,8 @@ func _start_btn(el: Color) -> Control:
 	b.shape.skew = 18.0
 	b.shape.bw = 0.0
 	b.shape.horiz = true
-	var l := WUI.lbl("COMENZAR", 20, Color("06070c"), WUI.cinzel(true), 8)
+	var gw := guest_wait and _mode in ["duelos", "oleadas", "jefes", "asedio"]
+	var l := WUI.lbl("ESPERANDO AL ANFITRIÓN" if gw else "COMENZAR", 16 if gw else 20, Color("06070c"), WUI.cinzel(true), 4 if gw else 8)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -825,8 +830,27 @@ func _start_btn(el: Color) -> Control:
 		x.shape.left_col.a = 1.0
 		x.shape.right_col.a = 1.0
 	b.set_on(false)
-	b.pressed.connect(func(): play_pressed.emit())
+	if gw:
+		b.locked = true
+		b.modulate.a = 0.55
+	b.pressed.connect(func():
+		if not b.locked:
+			play_pressed.emit())
 	return b
+
+
+## Texto del boton EN LINEA ("SALA ABCDE · 2/3" dentro de una sala)
+func set_online_text(t: String) -> void:
+	if _online_lbl and _online_lbl.text != t:
+		_online_lbl.text = t
+		var w := maxf(190.0, 60.0 + _online_lbl.get_minimum_size().x + 26.0)
+		_online.offset_left = _online.offset_right - w
+		_online.queue_redraw()
+
+
+func refresh_panel() -> void:
+	if sel and sel.visible and _mode != "":
+		_build_panel()
 
 
 func _fac_grid() -> Control:

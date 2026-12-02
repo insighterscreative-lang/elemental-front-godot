@@ -106,6 +106,12 @@ var cam: CameraRig
 var model: CharacterModel
 var input_enabled := true
 var lock_yaw := false  # solo para capturas de prueba
+## Companero en linea (cooperativo): lo mueve la red, no el teclado
+var remote_pid := ""
+var remote_el := "luz"
+var remote_sw := "el"
+var nick := ""
+var _tag: Label3D
 ## Entrada simulada (para la prueba automatica)
 var sim_move := Vector2.ZERO
 var sim_jump := false
@@ -121,10 +127,27 @@ func _ready() -> void:
 	add_child(cs)
 	floor_snap_length = 0.45
 	floor_max_angle = deg_to_rad(50)
-	set_element(Game.sel_el)
+	if remote_pid != "":
+		collision_layer = 0
+		collision_mask = 1
+		input_enabled = false
+		set_element(remote_el, remote_sw)
+		_tag = Label3D.new()
+		_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_tag.no_depth_test = true
+		_tag.fixed_size = true
+		_tag.pixel_size = 0.0011
+		_tag.font = WUI.inter(true)
+		_tag.font_size = 22
+		_tag.outline_size = 6
+		_tag.modulate = Color("e9c46a")
+		_tag.position.y = 2.25
+		add_child(_tag)
+	else:
+		set_element(Game.sel_el)
 
 
-func set_element(e: String) -> void:
+func set_element(e: String, sw := "") -> void:
 	el = e
 	if model:
 		model.queue_free()
@@ -132,7 +155,73 @@ func set_element(e: String) -> void:
 	add_child(model)
 	model.setup("rayog" if e == "rayo" else e)
 	model.rotation.y = yaw
-	model.set_weapon(weapon, e, str(Game.cust_of(e).get("sw", "el")))
+	model.set_weapon(weapon, e, sw if sw != "" else str(Game.cust_of(e).get("sw", "el")))
+
+
+## Companero remoto (coopMateTick de la web): sigue la presencia de la red
+func _remote_tick(dt: float) -> void:
+	var P: Dictionary = game.net.others.get(remote_pid, {}) if game and game.net else {}
+	var pe := str(P.get("el", el))
+	var pw := str(P.get("wp", weapon))
+	if Game.EL.has(pe) and (pe != el or (WP.has(pw) and pw != weapon)):
+		weapon = pw if WP.has(pw) else weapon
+		set_element(pe, str(P.get("sw", "el")))
+	nick = str(P.get("nk", ""))
+	if _tag:
+		_tag.text = nick.to_upper() if nick != "" else "COMPAÑERO"
+		_tag.visible = not dead
+	var old := global_position
+	if P.has("x"):
+		var k := minf(1.0, dt * 14.0)
+		var tp := Vector3(float(P["x"]), float(P.get("y", 0.0)), float(P["z"]))
+		if global_position.distance_to(tp) > 12.0:
+			global_position = tp
+		else:
+			global_position += (tp - global_position) * k
+		yaw = lerp_angle(yaw, float(P.get("yaw", 0.0)), k)
+	velocity = (global_position - old) / maxf(dt, 0.001)
+	velocity.y = 0.0
+	on_ground = float(P.get("y", 0.0)) < 0.35 or absf(velocity.y) < 0.1
+	hp = float(P.get("hp", hp))
+	blocking = int(P.get("blk", 0)) == 1
+	imbue_t = 1.0 if int(P.get("imb", 0)) == 1 else 0.0
+	var pdead := int(P.get("dead", 0)) == 1
+	if pdead and not dead:
+		dead = true
+		atk = {}
+		if model and model.has_anim("death"):
+			model.play("death", 0.1)
+		else:
+			visible = false
+	elif not pdead and dead:
+		dead = false
+		visible = true
+		if model:
+			model.cur = ""
+	if dead:
+		return
+	if not atk.is_empty():
+		atk["t"] = float(atk["t"]) + dt
+		_drive_attack()
+		if float(atk["t"]) >= float((atk["step"] as Dictionary)["t"]):
+			atk = {}
+			if model:
+				model.cur = ""
+	if model:
+		model.rotation.y = yaw
+	_animate(Vector3.ZERO, velocity)
+
+
+## Ataque del companero (evento "a"): solo la animacion
+func remote_attack(s) -> void:
+	var W: Dictionary = WP.get(weapon, WP["espada"])
+	var steps: Array = W.get("combo", [])
+	if steps.is_empty() or dead:
+		return
+	var i := int(s) if (s is float or s is int) else 0
+	atk = {"step": steps[clampi(i, 0, steps.size() - 1)], "t": 0.0, "done": true}
+	Sfx.swing((atk["step"] as Dictionary).get("heavy", false), weapon)
+	_drive_attack()
 
 
 func fwd_of(a: float) -> Vector3:
@@ -140,6 +229,9 @@ func fwd_of(a: float) -> Vector3:
 
 
 func _physics_process(dt: float) -> void:
+	if remote_pid != "":
+		_remote_tick(dt)
+		return
 	dash_cd -= dt
 	combo_t -= dt
 	inv -= dt
@@ -647,6 +739,11 @@ func hurt_ab(d: float, src, o: Dictionary) -> void:
 
 ## Recibir dano (TG.hit en la web).
 func hurt(amount: float, from: Vector3, src = null, o := {}) -> void:
+	if remote_pid != "":
+		# Al companero lo dana su propio juego: el anfitrion le avisa (hit)
+		if not dead and game and game.coop_on and not game.coop_guest and not (src is Player):
+			game.net.ev({"k": "hit", "to": remote_pid, "d": int(round(amount)), "x": snappedf(from.x, 0.01), "z": snappedf(from.z, 0.01), "h": 1 if o.get("heavy", false) else 0})
+		return
 	if dead or inv > 0.0:
 		return
 	o = o.duplicate()

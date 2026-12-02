@@ -18,6 +18,7 @@ var cust: Customize
 var sett: Settings
 var net: Net
 var netp: NetPanel
+var nickp: NickPanel
 var pause: PauseMenu
 var over: OverScreen
 var shop: Shop
@@ -49,6 +50,14 @@ var _atk_list: Array = []
 var _atk_el := ""
 var _atk_n := 0
 var _map_list: Array = []
+## Cooperativo en linea (COOP de la web)
+var coop_on := false
+var coop_guest := false
+var mates := {}  # peer -> Player remoto
+var coop_uid := 0
+var coop_dead_t := 0.0
+var shop_done := {}
+var shop_wait_t := 0.0
 
 
 func _ready() -> void:
@@ -102,6 +111,14 @@ func _ready() -> void:
 	ui.add_child(netp)
 	menu.online_pressed.connect(func(): netp.open())
 	netp.closed.connect(func(): menu.visible = true)
+	net.changed.connect(_net_ui)
+	nickp = NickPanel.new()
+	ui.add_child(nickp)
+	nickp.visible = false
+	nickp.done.connect(func():
+		net._dirty = true
+		if netp.visible:
+			netp._build())
 	sett = Settings.new()
 	sett.visible = false
 	ui.add_child(sett)
@@ -129,6 +146,15 @@ func _ready() -> void:
 	shop.closed.connect(func():
 		if state == "play" and not Game.autotest:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		if coop_on and coop_guest:
+			net.ev({"k": "sdone"})
+			return
+		if coop_on and not _mates_done():
+			if hud:
+				hud.banner("ESPERANDO A TU COMPAÑERO", "")
+			wave_state = "shop_wait"
+			shop_wait_t = 25.0
+			return
 		next_wave())
 	over = OverScreen.new()
 	ui.add_child(over)
@@ -159,7 +185,10 @@ func _ready() -> void:
 		# Primero el video de INSIGHTERS; la musica entra cuando termina
 		var intro := IntroVideo.new()
 		add_child(intro)
-		intro.finished.connect(func(): music.play())
+		intro.finished.connect(func():
+			music.play()
+			if str(Game.cfg.get("nick", "")) == "":
+				open_nick())
 	elif "--intro" in OS.get_cmdline_user_args():
 		add_child(IntroVideo.new())
 
@@ -198,6 +227,7 @@ func show_menu() -> void:
 	if net and net.in_game:
 		net.in_game = false
 		net.ready_next = false
+	coop_stop()
 	_clear_enemies()
 	if joust:
 		joust.cleanup()
@@ -219,6 +249,18 @@ func show_menu() -> void:
 func start_game() -> void:
 	if over:
 		over.visible = false
+	coop_stop()
+	var net_go: bool = net.connected() and net.others.size() > 0 and Game.sel_mode in ["duelo", "oleadas", "jefes", "asedio"]
+	if net_go:
+		if net.host:
+			net.start_go()
+		net.in_game = true
+		net.rnd = 0
+		net.ready_next = false
+		net.out = []
+		net.last_in = -1
+		net.last_in_m = {}
+	var guest_now: bool = net_go and not net.host and Game.sel_mode != "duelo"
 	state = "play"
 	menu.visible = false
 	hud.visible = true
@@ -298,6 +340,10 @@ func start_game() -> void:
 		_load_map(Game.sel_map)
 	if Game.sel_mode in ["duelo", "entreno"]:
 		_next_duel()
+	elif guest_now:
+		# El invitado no crea enemigos: los manda el anfitrion
+		wave = 1
+		wave_state = "coop"
 	elif Game.sel_mode == "jefes":
 		_start_jefes()
 	else:
@@ -314,6 +360,8 @@ func start_game() -> void:
 	cam.active = true
 	player.input_enabled = true
 	hud.set_player(player)
+	if net_go and Game.sel_mode != "duelo":
+		coop_start()
 	if not Game.autotest:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -345,6 +393,8 @@ func _resume() -> void:
 
 func _process(dt: float) -> void:
 	_t += dt
+	if net and menu:
+		net.nav = menu._mode if state == "menu" and menu._mode in ["duelos", "oleadas", "jefes", "asedio"] else ""
 	if is_instance_valid(map) and map.has_method("tick"):
 		map.call("tick", dt)
 	if state == "menu":
@@ -600,6 +650,42 @@ func _shots(dt: float) -> void:
 				if _atk_n >= 3:
 					get_tree().quit()
 		return
+	if _test_step >= 120 and _test_step < 130:
+		_test_t += dt
+		if _test_step == 120:
+			if _atk_el == "host" and net.connected() and net.others.size() > 0 and _test_t > 2.0:
+				start_game()
+				_test_t = 0.0
+				_test_step = 121
+			elif _atk_el != "host" and state == "play":
+				_test_t = 0.0
+				_test_step = 121
+			elif _test_t > 40.0:
+				print("COOPTEST sin conexion ", net.state, " ", net.err, " otros=", net.others.size())
+				get_tree().quit()
+		elif _test_step == 121:
+			# Pelea sola: mira al enemigo mas cercano y ataca
+			var tg = _near_enemy(player.global_position)
+			if tg and not player.dead:
+				var d: Vector3 = tg.global_position - player.global_position
+				d.y = 0
+				cam.yaw = atan2(d.x, d.z)
+				player.sim_move = Vector2(0, 1) if d.length() > 2.2 else Vector2.ZERO
+				if d.length() < 3.0 and int(_test_t * 3.0) != int((_test_t - dt) * 3.0):
+					player._attack(cam.yaw)
+			else:
+				player.sim_move = Vector2.ZERO
+			for k in [6.0, 14.0, 24.0]:
+				if _test_t >= k and _test_t - dt < k:
+					_shot("coop_%s_%d" % [_atk_el, int(k)])
+					var ne := 0
+					for e in enemies:
+						if is_instance_valid(e) and e.alive:
+							ne += 1
+					print("COOPTEST ", _atk_el, " t=", int(k), " oleada=", wave, " estado=", wave_state, " enemigos=", ne, " companeros=", mates.size(), " vida=", int(player.hp), " puntos=", score)
+			if _test_t > 26.0:
+				get_tree().quit()
+		return
 	if _test_step >= 110 and _test_step < 120:
 		_test_t += dt
 		if _test_step == 110 and _test_t > 2.0:
@@ -689,6 +775,19 @@ func _shots(dt: float) -> void:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 				_test_t = 0.0
 				_test_step = 70
+				return
+			if _test_t > 1.0 and "--cooptest" in OS.get_cmdline_user_args():
+				var A := OS.get_cmdline_user_args()
+				var i := A.find("--cooptest")
+				var role: String = A[i + 1]
+				var mode: String = A[i + 3] if A.size() > i + 3 else "oleadas"
+				Game.sel_mode = mode
+				Game.sel_fac = A[i + 4] if A.size() > i + 4 else "camelot"
+				Game.cfg["nick"] = "HOST" if role == "host" else "INVITADO"
+				net.join(A[i + 2], role == "host")
+				_atk_el = role
+				_test_t = 0.0
+				_test_step = 120
 				return
 			if _test_t > 2.0 and "--razas" in OS.get_cmdline_user_args():
 				Game.sel_mode = "entreno"
@@ -999,6 +1098,8 @@ func next_wave() -> void:
 	wave_state = "inter"
 	wave_timer = 3.4
 	Sfx.play("wave")
+	if coop_on and not coop_guest:
+		net.ev({"k": "wv", "n": wave, "t": P["t"], "s": P["s"]})
 	if hud:
 		hud.banner(P["t"], P["s"])
 
@@ -1094,19 +1195,50 @@ func _net_round_wait() -> void:
 		hud.banner("ESPERANDO AL RIVAL", "RONDA %d" % (duel_round + 1))
 
 
-## El anfitrion pulso comenzar (o lo hicimos nosotros): duelo en linea.
-func net_start(map_k: String) -> void:
-	if Game.MAPS.has(map_k):
-		Game.sel_map = map_k
-	Game.sel_mode = "duelo"
-	net.in_game = true
-	net.rnd = 0
-	net.ready_next = false
-	net.out = []
+## El anfitrion pulso comenzar: el invitado entra al mismo modo y mapa.
+func net_start(go: Dictionary) -> void:
+	var m := str(go.get("mode", "duelo"))
+	if not m in ["duelo", "oleadas", "jefes", "asedio"]:
+		m = "duelo"
+	Game.sel_mode = m
+	var mk := str(go.get("map", Game.sel_map))
+	if Game.MAPS.has(mk):
+		Game.sel_map = mk
+	var fk := str(go.get("fac", ""))
+	if Factions.FAC.has(fk):
+		Game.sel_fac = fk
+	if go.has("dif"):
+		Game.cfg["dif"] = int(go["dif"])
 	menu.visible = false
 	if netp:
 		netp.visible = false
 	start_game()
+
+
+## El invitado sigue la pestana del menu del anfitrion (navFollow)
+## Estado de la sala en el menu (netUI y lobBtn de la web)
+func _net_ui() -> void:
+	var gw: bool = net.connected() and not net.host
+	if menu.guest_wait != gw:
+		menu.guest_wait = gw
+		menu.refresh_panel()
+	if net.connected():
+		menu.set_online_text("SALA %s · %d/%d" % [net.code.to_upper(), 1 + net.others.size(), net.cap()])
+	else:
+		menu.set_online_text("EN LÍNEA")
+
+
+## TU NOMBRE (nickOpen de la web)
+func open_nick() -> void:
+	nickp.open()
+
+
+func net_nav(nv: String) -> void:
+	if state != "menu" or not menu.visible:
+		return
+	var m: String = {"duelos": "duelos", "oleadas": "oleadas", "jefes": "jefes", "asedio": "asedio"}.get(nv, "")
+	if m != "" and menu._mode != m:
+		menu.open_mode(m)
 
 
 ## Eventos del rival (netApply de la web).
@@ -1196,7 +1328,10 @@ func _next_duel() -> void:
 		hud.banner("RONDA %d" % duel_round, "")
 
 
-func enemy_shoot(from: Vector3, dir: Vector3, speed: float, dmg: float, c: Color, r: float) -> void:
+func enemy_shoot(from: Vector3, dir: Vector3, speed: float, dmg: float, c: Color, r: float, net_echo := true) -> void:
+	if net_echo and coop_on and not coop_guest:
+		var v := dir.normalized() * speed
+		net.ev({"k": "esh", "x": snappedf(from.x, 0.01), "y": snappedf(from.y, 0.01), "z": snappedf(from.z, 0.01), "dx": snappedf(v.x, 0.01), "dy": snappedf(v.y, 0.01), "dz": snappedf(v.z, 0.01), "dm": int(round(dmg)), "c": c.to_rgba32() >> 8, "r": r})
 	var pr := Projectile.new()
 	add_child(pr)
 	pr.setup(self, from, dir, speed, dmg, c, r, true)
@@ -1246,7 +1381,10 @@ func shake(v: float) -> void:
 
 func on_enemy_killed(e) -> void:
 	kills += 1
-	shop.orbs += maxi(1, int(round(int(e.def["score"]) / 5.0 * powers.orb_k())))
+	var ov := maxi(1, int(round(int(e.def["score"]) / 5.0 * powers.orb_k())))
+	shop.orbs += ov
+	if coop_on and not coop_guest and Game.sel_mode == "oleadas":
+		net.ev({"k": "orb", "v": ov, "x": snappedf(e.global_position.x, 0.1), "z": snappedf(e.global_position.z, 0.1)})
 	if Game.sel_mode == "oleadas":
 		powers.on_kill(e)
 	score += int(e.def["score"])
@@ -1294,6 +1432,8 @@ func _tick_play(dt: float) -> void:
 	if joust:
 		joust.tick(dt)
 		return
+	if coop_on:
+		coop_tick(dt)
 	if siege:
 		siege.tick(dt)
 	var alive_n := 0
@@ -1306,7 +1446,7 @@ func _tick_play(dt: float) -> void:
 			enemies.remove_at(i)
 			e.queue_free()
 			continue
-		e.tick(dt, player, enemies)
+		e.tick(dt, coop_pick(e) if coop_on and not coop_guest else player, enemies)
 		if is_instance_valid(e) and e.alive:
 			alive_n += 1
 	if Game.sel_mode == "oleadas":
@@ -1374,8 +1514,16 @@ func _tick_play(dt: float) -> void:
 			wave_timer = 2.5
 			var wb := 5 + int(round(wave * 1.6))
 			shop.orbs += wb
+			if coop_on:
+				shop_done = {}
+				net.ev({"k": "clr", "rk": 0, "ns": "", "nq": []})
+				coop_revive()
 			if hud:
 				hud.banner("OLEADA SUPERADA", "+%d ORBES" % wb)
+	elif wave_state == "shop_wait":
+		shop_wait_t -= dt
+		if _mates_done() or shop_wait_t <= 0.0:
+			next_wave()
 	elif wave_state == "clear":
 		wave_timer -= dt
 		if wave_timer <= 0.0:
@@ -1404,7 +1552,9 @@ func _tick_play(dt: float) -> void:
 				if is_instance_valid(e) and e.alive:
 					ne += 1
 			hud.set_wave("OLEADA %d" % maxi(1, wave), "%d ENEMIGOS" % (ne + spawn_q.size()))
-	if player.dead:
+	if player.dead and coop_on:
+		dead_t += dt
+	elif player.dead:
 		dead_t += dt
 		if net.in_game and wave_state == "duel" and dead_t > 3.0:
 			_net_round_wait()
@@ -1418,3 +1568,307 @@ func _tick_play(dt: float) -> void:
 					_next_duel()
 		elif dead_t > 2.2 and not net.in_game and wave_state != "over":
 			_game_over(false)
+
+
+# ------------------------------------------------------------------
+# Cooperativo en linea (coopStart, coopTick, coopSnap de la web)
+# ------------------------------------------------------------------
+
+const EST := ["spawn", "chase", "windup", "recover", "charge"]
+const WP_NET := ["espada", "lanza", "martillo", "dagas", "arco", "baculo"]
+
+
+func coop_start() -> void:
+	coop_on = true
+	coop_guest = not net.host
+	coop_dead_t = 0.0
+	shop_done = {}
+	var k := 0
+	for pid in net.peers():
+		_coop_mate(pid, net.others[pid], k)
+		k += 1
+	if coop_guest:
+		var acc: Array = net.opp().get("acc", [])
+		var ix := maxi(0, acc.find(net.me))
+		player.global_position.x += 2.2 * (ix + 1)
+
+
+func coop_stop() -> void:
+	coop_on = false
+	coop_guest = false
+	for m in mates.values():
+		if is_instance_valid(m):
+			m.queue_free()
+	mates.clear()
+
+
+func _coop_mate(pid: String, P: Dictionary, k: int) -> Player:
+	var m := Player.new()
+	m.remote_pid = pid
+	var pe := str(P.get("el", "fuego"))
+	m.remote_el = pe if Game.EL.has(pe) else "fuego"
+	var pw := str(P.get("wp", "espada"))
+	m.weapon = pw if Player.WP.has(pw) else "espada"
+	m.remote_sw = str(P.get("sw", "el"))
+	m.game = self
+	m.name = "Mate_" + pid
+	add_child(m)
+	var sp: Vector3 = player.global_position + Vector3(2.2 * (k + 1), 0, 0)
+	if P.has("x"):
+		sp = Vector3(float(P["x"]), float(P.get("y", 0.0)), float(P["z"]))
+	m.global_position = sp
+	mates[pid] = m
+	return m
+
+
+func _mates_done() -> bool:
+	for pid in mates:
+		if is_instance_valid(mates[pid]) and not shop_done.has(pid):
+			return false
+	return true
+
+
+func _mate_alive() -> bool:
+	for m in mates.values():
+		if is_instance_valid(m) and not m.dead:
+			return true
+	return false
+
+
+## A quien persigue cada enemigo en el anfitrion (coopPick)
+func coop_pick(e) -> Player:
+	if not _mate_alive():
+		return player
+	var ep: Vector3 = e.global_position
+	var best: Player = null if player.dead else player
+	var bd := 1e9 if player.dead else Vector2(ep.x - player.global_position.x, ep.z - player.global_position.z).length()
+	for m in mates.values():
+		if not is_instance_valid(m) or m.dead:
+			continue
+		var d := Vector2(ep.x - m.global_position.x, ep.z - m.global_position.z).length()
+		if d < bd:
+			bd = d
+			best = m
+	var cur = e.get_meta("tg") if e.has_meta("tg") else null
+	if cur != null and is_instance_valid(cur) and not cur.dead and cur != best:
+		var cd := Vector2(ep.x - cur.global_position.x, ep.z - cur.global_position.z).length()
+		if bd > cd * 0.7:
+			best = cur
+	if best == null:
+		best = player
+	e.set_meta("tg", best)
+	return best
+
+
+func coop_revive() -> void:
+	if not player.dead:
+		return
+	player.dead = false
+	player.hp = player.max_hp * 0.4
+	player.inv = 1.5
+	player.visible = true
+	if player.model:
+		player.model.cur = ""
+		player.model.play("idle", 0.1)
+	dead_t = 0.0
+	if hud:
+		hud.banner("REVIVISTE", "")
+
+
+func coop_tick(dt: float) -> void:
+	# Companeros que entran o salen de la sala
+	var k := 0
+	for pid in net.peers():
+		var P: Dictionary = net.others[pid]
+		if not mates.has(pid) and int(P.get("g", 0)) == 1:
+			_coop_mate(pid, P, k)
+		k += 1
+	for pid in mates.keys():
+		if not net.others.has(pid):
+			if is_instance_valid(mates[pid]):
+				mates[pid].queue_free()
+			mates.erase(pid)
+	for row in net.coop_events():
+		coop_event(str(row[0]), bool(row[1]), row[2])
+	if coop_guest:
+		var H := net.opp()
+		if H.get("en") is Array:
+			coop_apply_snap(H["en"])
+		if H.has("sc"):
+			score = int(H["sc"])
+	# Todos caidos: fin de la partida
+	var all_dead: bool = player.dead and not _mate_alive() and siege == null
+	if all_dead and wave_state != "over":
+		coop_dead_t += dt
+		if coop_dead_t > 2.0:
+			coop_dead_t = -99.0
+			_game_over(false)
+	elif not all_dead:
+		coop_dead_t = 0.0
+
+
+## Foto de los enemigos que manda el anfitrion (coopSnap)
+func coop_snap() -> Array:
+	var L := []
+	for e in enemies:
+		if not is_instance_valid(e) or not e.alive or e.get("net_ghost"):
+			continue
+		if int(e.uid) == 0:
+			coop_uid += 1
+			e.uid = coop_uid
+		var t := ""
+		var st := 1
+		var tx = 0
+		if e is Fighter:
+			if e.gen:
+				t = "G:"
+			else:
+				var wi := WP_NET.find(e.wp_model if e.wp_model != "" else e.weapon)
+				t = "T:%s:%d:%s" % [e.uk, maxi(0, wi), e.el]
+			var pose := ""
+			if not e.atk.is_empty():
+				pose = str((e.atk["step"] as Dictionary).get("pose", ""))
+			tx = [pose, 1 if e.guard_t > 0.0 else 0, 0 if e.visible else 1, 1 if e.is_boss else 0, 0]
+		else:
+			t = e.type
+			st = maxi(0, EST.find(e.state))
+		var p: Vector3 = e.global_position
+		L.append([e.uid, t, snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(p.z, 0.01), snappedf(e.yaw, 0.01), int(round(e.hp)), int(round(e.max_hp)), st, 0, tx])
+	return L
+
+
+## El invitado crea, mueve y quita los enemigos segun la foto (coopApplySnap)
+func coop_apply_snap(L: Array) -> void:
+	var seen := {}
+	var by_uid := {}
+	for e in enemies:
+		if is_instance_valid(e) and e.get("rem") and int(e.uid) != 0:
+			by_uid[int(e.uid)] = e
+	for s in L:
+		if not (s is Array) or s.size() < 9:
+			continue
+		var id := int(s[0])
+		seen[id] = true
+		var e = by_uid.get(id)
+		var pos := Vector3(float(s[2]), float(s[3]), float(s[4]))
+		if e == null:
+			var t := str(s[1])
+			if t.begins_with("G:"):
+				var f := Fighter.new()
+				add_child(f)
+				f.setup_general(self, pos)
+				e = f
+			elif t.begins_with("T:"):
+				var q := t.split(":")
+				var f2 := Fighter.new()
+				add_child(f2)
+				var wi := int(q[2]) if q.size() > 2 else 0
+				f2.setup_troop(self, q[1], maxi(1, wave), pos, {"wp": WP_NET[clampi(wi, 0, WP_NET.size() - 1)], "el": q[3] if q.size() > 3 else ""})
+				e = f2
+			else:
+				var en := Enemy.new()
+				add_child(en)
+				en.setup(t if Enemy.EDEF.has(t) else "grunt", maxi(1, wave), self, pos)
+				e = en
+			e.rem = true
+			e.uid = id
+			e.position = pos
+			enemies.append(e)
+		e.net_tp = pos
+		e.net_tyaw = float(s[5])
+		e.hp = float(s[6])
+		e.max_hp = maxf(1.0, float(s[7]))
+		if e is Enemy:
+			e.net_state(EST[clampi(int(s[8]), 0, EST.size() - 1)])
+		elif s.size() > 10:
+			e.net_apply(s[10])
+	for e in enemies:
+		if is_instance_valid(e) and e.get("rem") and e.alive and not seen.has(int(e.uid)):
+			if e is Fighter:
+				e._die_now()
+				if e.gen and Game.sel_mode == "jefes" and wave_state == "coop":
+					wave_state = "boss_won"
+					duel_t = 4.0
+					if hud:
+						hud.banner("VICTORIA", "EL GENERAL HA CAIDO")
+			else:
+				e._die()
+
+
+func coop_extra(_o: Dictionary) -> void:
+	pass
+
+
+## Eventos del cooperativo (coopHandle y netApply de la web)
+func coop_event(pid: String, from_host: bool, e: Dictionary) -> void:
+	var k := str(e.get("k", ""))
+	if k in ["ed", "es", "sdone"] and not net.host:
+		return
+	if k in ["wv", "clr", "hit", "esh", "orb", "tv", "ord"] and not from_host:
+		return
+	var m = mates.get(pid)
+	match k:
+		"ed":
+			var i := int(e.get("i", 0))
+			for x in enemies:
+				if is_instance_valid(x) and x.alive and int(x.uid) == i:
+					x.net_damage(float(e.get("d", 0)), float(e.get("s", 0)), float(e.get("sl", 0)), float(e.get("l", 0)))
+					break
+		"sdone":
+			shop_done[pid] = true
+		"wv":
+			wave = int(e.get("n", wave))
+			Sfx.play("wave")
+			if hud:
+				var t := str(e.get("t", ""))
+				hud.banner(t if t != "" else ("JEFE" if wave % 5 == 0 else "OLEADA %d" % wave), str(e.get("s", "")))
+		"clr":
+			if hud:
+				hud.banner("OLEADA SUPERADA", "")
+			player.mana = player.max_mana
+			Sfx.play("chime")
+			coop_revive()
+			if Game.sel_mode == "oleadas" and not Game.autotest and Game.shots_dir == "":
+				get_tree().create_timer(1.6).timeout.connect(func():
+					if state == "play" and coop_on:
+						shop.open())
+		"hit":
+			if not player.dead:
+				player.hurt(float(e.get("d", 0)), Vector3(float(e.get("x", 0)), 0, float(e.get("z", 0))), null, {"heavy": int(e.get("h", 0)) == 1})
+		"esh":
+			var c := Color.hex((int(e.get("c", 0xff4466)) << 8) | 0xff)
+			enemy_shoot(Vector3(float(e.get("x", 0)), float(e.get("y", 1)), float(e.get("z", 0))), Vector3(float(e.get("dx", 0)), float(e.get("dy", 0)), float(e.get("dz", 1))), Vector3(float(e.get("dx", 0)), float(e.get("dy", 0)), float(e.get("dz", 1))).length(), float(e.get("dm", 10)), c, float(e.get("r", 0.35)), false)
+		"orb":
+			shop.orbs += int(e.get("v", 1))
+		"a":
+			if m != null and is_instance_valid(m):
+				m.remote_attack(e.get("s", 0))
+		"ab":
+			if m != null and is_instance_valid(m) and not m.dead:
+				var a := str(e.get("a", "q"))
+				var i2: int = {"q": 0, "e": 1, "r": 2}.get(a, 0)
+				var ab: Array = (net.others.get(pid, {}) as Dictionary).get("ab", [0, 0, 0])
+				var tg = _near_enemy(m.global_position)
+				abk.cast(m, m.el, i2, int(ab[i2]) if ab.size() > i2 else 0, tg)
+		"sh":
+			if m != null and is_instance_valid(m) and not m.dead:
+				if m.model:
+					m.model.play("slash", 0.06, 2.0)
+				Sfx.play("bow", -6.0)
+				var from: Vector3 = m.global_position + Vector3(0, 1.45, 0) + m.fwd_of(m.yaw) * 0.6
+				player_shoot(from, m.fwd_of(m.yaw), float(Player.WP["arco"]["speed"]), 0.0, Game.el_color(m.el))
+		_:
+			if siege and siege.has_method("net_event"):
+				siege.net_event(pid, from_host, e)
+
+
+func _near_enemy(p: Vector3):
+	var best = null
+	var bd := 1e9
+	for x in enemies:
+		if is_instance_valid(x) and x.alive:
+			var d: float = p.distance_to(x.global_position)
+			if d < bd:
+				bd = d
+				best = x
+	return best

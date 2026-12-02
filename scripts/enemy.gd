@@ -48,6 +48,11 @@ var launch_t := 0.0
 var poison := 0.0
 var poison_tick := 0.5
 var stam := 100.0
+## Cooperativo: enemigo que mueve el anfitrion
+var rem := false
+var uid := 0
+var net_tp := Vector3.ZERO
+var net_tyaw := 0.0
 
 var model: CharacterModel
 var _bar: MeshInstance3D
@@ -132,6 +137,13 @@ func hit(amount: float, o: Dictionary) -> float:
 	var d := amount * (1.3 if mark > 0.0 else 1.0)
 	if game and game.has_method("dmg_k"):
 		d *= game.dmg_k(o) * game.power_k(self, o)
+	if rem:
+		flash = 0.15
+		Fx.number(game, global_position + Vector3(0, float(def["height"]) + 0.8, 0), str(int(round(d))), o.get("color", Color.WHITE))
+		if not o.get("dot", false) and game and game.player:
+			game.player.ult = minf(100.0, game.player.ult + d * 0.05 * (1.0 + float(game.shop.m["ult"])))
+		game.net.ev({"k": "ed", "i": uid, "d": int(round(d)), "s": float(o.get("stun", 0.0)), "sl": float(o.get("slow", 0.0)), "l": float(o.get("lift", 0.0))})
+		return d
 	hp -= d
 	if o.has("knock"):
 		var k: Vector3 = o["knock"]
@@ -164,6 +176,31 @@ func hit(amount: float, o: Dictionary) -> float:
 	return d
 
 
+## Dano que manda un companero (evento "ed" en el anfitrion)
+func net_damage(d: float, st: float, sl: float, lf: float) -> void:
+	if not alive:
+		return
+	hp -= d
+	flash = 0.15
+	Fx.number(game, global_position + Vector3(0, float(def["height"]) + 0.8, 0), str(int(round(d))), Color("bfe6ff"))
+	if st > 0.0:
+		stun = maxf(stun, st * (0.25 if str(def["kind"]) == "boss" else 1.0))
+	if sl > 0.0:
+		slow = maxf(slow, sl)
+	if lf > 0.0 and str(def["kind"]) != "boss":
+		vy = maxf(vy, lf)
+		air = true
+	if hp <= 0.0:
+		_die()
+
+
+## Estado que manda el anfitrion (coopApplySnap)
+func net_state(ns: String) -> void:
+	if ns == "windup" and state != "windup" and model:
+		model.play("slash", 0.1, 1.0)
+	state = ns
+
+
 func _die() -> void:
 	alive = false
 	Sfx.play("die", -4.0)
@@ -173,7 +210,7 @@ func _die() -> void:
 	if _tele:
 		_tele.queue_free()
 		_tele = null
-	if game.has_method("on_enemy_killed"):
+	if not rem and game.has_method("on_enemy_killed"):
 		game.on_enemy_killed(self)
 
 
@@ -188,6 +225,15 @@ func tick(dt: float, target: Player, others: Array) -> void:
 		return
 	flash -= dt
 	_bar.scale.x = maxf(0.001, clampf(hp / max_hp, 0.0, 1.0))
+	if rem:
+		var k := minf(1.0, dt * 12.0)
+		var old := position
+		position += (net_tp - position) * k
+		yaw = lerp_angle(yaw, net_tyaw, k)
+		vel = (position - old) / maxf(dt, 0.001)
+		vel.y = 0.0
+		_sync(dt)
+		return
 
 	if state == "spawn":
 		t -= dt

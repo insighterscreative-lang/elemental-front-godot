@@ -134,6 +134,10 @@ func foes(C) -> Array:
 				out.append(e)
 	elif alive(game.player):
 		out.append(game.player)
+	if not is_pl(C) and game.get("coop_on") and not game.coop_guest:
+		for m in game.mates.values():
+			if alive(m):
+				out.append(m)
 	return out
 
 
@@ -331,6 +335,9 @@ func set_pos(x, p: Vector3) -> void:
 func hurt(C, x, d: float, o := {}) -> void:
 	if not alive(x):
 		return
+	# Poder de un companero en linea: aqui solo se ve, el dano lo manda su juego
+	if C is Player and C.remote_pid != "":
+		return
 	var oo := o.duplicate()
 	if not oo.has("cat"):
 		oo["cat"] = "ability"
@@ -345,7 +352,7 @@ func hurt(C, x, d: float, o := {}) -> void:
 
 
 func self_hurt(C, d: float) -> void:
-	if C.get("net_ghost"):
+	if C.get("net_ghost") or (C is Player and C.remote_pid != ""):
 		return
 	if is_pl(C):
 		C.hurt_ab(d, null, {"cat": "ability", "dot": true})
@@ -660,6 +667,8 @@ func _rock_mesh(sz: float) -> MeshInstance3D:
 
 
 func _fx_obj(node: Node3D, dur: float, upd: Callable, end := Callable()) -> void:
+	if not node.is_inside_tree():
+		game.add_child(node)
 	var a := {"dur": dur, "on_update": func(ar, dt):
 		if is_instance_valid(node):
 			upd.call(node, minf(1.0, float(ar["t"]) / dur), dt), "on_end": func(_ar):

@@ -51,6 +51,14 @@ var poison_tick := 0.5
 var stam := 100.0
 var ab := [0, 0, 0]
 var net_ghost := false
+## Cooperativo: enemigo que mueve el anfitrion (rem) e id compartido (uid)
+var rem := false
+var uid := 0
+var uk := ""
+var gen := false
+var net_tp := Vector3.ZERO
+var net_tyaw := 0.0
+var net_pose := ""
 var guard := 100.0
 var guard_delay := 0.0
 var guard_broken_t := 0.0
@@ -78,15 +86,20 @@ func setup(g, element: String, wp: String, at: Vector3) -> void:
 
 
 ## Tropa de una faccion (spawnTroop de la web).
-func setup_troop(g, key: String, wave: int, at: Vector3) -> void:
+func setup_troop(g, key: String, wave: int, at: Vector3, force := {}) -> void:
 	game = g
 	var u := Factions.troop(key, wave)
+	uk = str(u.get("uk", key))
 	var els: Array = u["els"]
 	el = str(els[randi() % els.size()]) if els.size() > 0 else str(u["el"])
 	if el == "magia":
 		el = "luz"
+	if force.has("el") and Game.EL.has(str(force["el"])):
+		el = str(force["el"])
 	var wps: Array = u["wp"]
 	var w := str(wps[randi() % wps.size()])
+	if force.has("wp") and str(force["wp"]) != "":
+		w = str(force["wp"])
 	wp_model = w
 	weapon = {"hacha": "espada", "baculo": "arco"}.get(w, w)
 	var r: String = u["r"]
@@ -121,6 +134,7 @@ func setup_general(g, at: Vector3) -> void:
 	weapon = "espada"
 	is_boss = true
 	unit_name = "EL GENERAL DEL NORTE"
+	gen = true
 	hp = GEN_HP
 	max_hp = GEN_HP
 	def["score"] = 1500
@@ -224,6 +238,8 @@ func hit(amount: float, o: Dictionary) -> float:
 			col = Color(0.8, 0.85, 0.9)
 			if float(sx.get("spasm", 0.0)) > 0.0 and game.abk:
 				game.abk.spasm_pop(self, game.player)
+	if rem:
+		return _rem_hit(d, o, col)
 	hp -= d
 	_phase_check()
 	if o.has("knock"):
@@ -248,17 +264,91 @@ func hit(amount: float, o: Dictionary) -> float:
 	if not o.get("dot", false) and game and game.player:
 		game.player.ult = minf(100.0, game.player.ult + d * 0.05 * (1.0 + 0.06 * Game.card_lv(game.player, "vol")) * (1.0 + float(game.shop.m["ult"])))
 	if hp <= 0.0:
-		hp = 0.0
-		alive = false
-		Sfx.play("die")
-		death_t = 0.0
-		_bar.visible = false
-		_bar_bg.visible = false
-		if model and model.has_anim("death"):
-			model.play("death", 0.1)
-		if game.has_method("on_enemy_killed"):
-			game.on_enemy_killed(self)
+		_die_now()
 	return d
+
+
+func _die_now() -> void:
+	hp = 0.0
+	alive = false
+	Sfx.play("die")
+	death_t = 0.0
+	_bar.visible = false
+	_bar_bg.visible = false
+	if model and model.has_anim("death"):
+		model.play("death", 0.1)
+	if not rem and game.has_method("on_enemy_killed"):
+		game.on_enemy_killed(self)
+
+
+## Golpe del invitado a un enemigo del anfitrion: se avisa con "ed"
+func _rem_hit(d: float, o: Dictionary, col: Color) -> float:
+	flash = 0.15
+	Fx.number(game, global_position + Vector3(0, 2.4, 0), str(int(round(d))), col)
+	if not o.get("dot", false) and game and game.player:
+		game.player.ult = minf(100.0, game.player.ult + d * 0.05 * (1.0 + float(game.shop.m["ult"])))
+	game.net.ev({"k": "ed", "i": uid, "d": int(round(d)), "s": float(o.get("stun", 0.0)), "sl": float(o.get("slow", 0.0)), "l": float(o.get("lift", 0.0))})
+	return d
+
+
+## Dano que manda un companero (evento "ed" en el anfitrion)
+func net_damage(d: float, st: float, sl: float, lf: float) -> void:
+	if not alive:
+		return
+	hp -= d
+	_phase_check()
+	flash = 0.15
+	Fx.number(game, global_position + Vector3(0, 2.4, 0), str(int(round(d))), Color("bfe6ff"))
+	if st > 0.0:
+		stun = maxf(stun, st * (0.25 if is_boss else 1.0))
+		atk = {}
+	if sl > 0.0:
+		slow = maxf(slow, sl)
+	if lf > 0.0 and not is_boss:
+		vy = maxf(vy, lf * 0.7)
+		air = true
+	if hp <= 0.0:
+		_die_now()
+
+
+## Enemigo del anfitrion visto por el invitado (coopRemTick)
+func _rem_tick(dt: float) -> void:
+	var k := minf(1.0, dt * 12.0)
+	var old := position
+	if position.distance_to(net_tp) > 10.0:
+		position = net_tp
+	else:
+		position += (net_tp - position) * k
+	yaw = lerp_angle(yaw, net_tyaw, k)
+	vel = (position - old) / maxf(dt, 0.001)
+	vel.y = 0.0
+	flash -= dt
+	_bar.scale.x = maxf(0.001, clampf(hp / max_hp, 0.0, 1.0))
+	if not atk.is_empty():
+		atk["t"] = float(atk["t"]) + dt
+		_drive()
+		if float(atk["t"]) >= float((atk["step"] as Dictionary)["t"]):
+			atk = {}
+			if model:
+				model.cur = ""
+	_sync(dt)
+
+
+## Postura de ataque que manda el anfitrion (troopApplyNet)
+func net_apply(tx) -> void:
+	if not (tx is Array) or tx.size() < 3:
+		return
+	var pose := str(tx[0])
+	if pose != "" and pose != net_pose:
+		var W: Dictionary = Player.WP.get(weapon, Player.WP["espada"])
+		for st in W.get("combo", []):
+			if str(st.get("pose", "")) == pose:
+				atk = {"step": st, "t": 0.0, "done": true}
+				Sfx.swing(st.get("heavy", false), weapon)
+				break
+	net_pose = pose
+	guard_t = 0.15 if int(tx[1]) == 1 else 0.0
+	visible = int(tx[2]) == 0
 
 
 ## Golpe al rival en linea: el dano lo aplica el otro jugador.
@@ -328,6 +418,9 @@ func _ghost_tick(dt: float) -> void:
 func tick(dt: float, target: Player, _others: Array) -> void:
 	if net_ghost and alive:
 		_ghost_tick(dt)
+		return
+	if rem and alive:
+		_rem_tick(dt)
 		return
 	if not alive:
 		death_t += dt
