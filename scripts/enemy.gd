@@ -74,10 +74,10 @@ func setup(kind: String, wave: int, g, at: Vector3) -> void:
 
 func _make_bar() -> void:
 	var h := float(def["height"]) + 0.5
-	_bar_bg = _quad(Color(0, 0, 0, 0.6), Vector2(1.2, 0.12))
+	_bar_bg = _quad(Color(0, 0, 0, 0.6), Vector2(0.06, 0.0065))
 	_bar_bg.position.y = h
 	add_child(_bar_bg)
-	_bar = _quad(Color8(0xe0, 0x45, 0x3a), Vector2(1.16, 0.08))
+	_bar = _quad(Color8(0xe0, 0x45, 0x3a), Vector2(0.058, 0.0045))
 	_bar.position.y = h
 	add_child(_bar)
 
@@ -93,6 +93,7 @@ func _quad(c: Color, s: Vector2) -> MeshInstance3D:
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.no_depth_test = true
+	m.fixed_size = true
 	m.render_priority = 2
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -170,8 +171,7 @@ func tick(dt: float, target: Player, others: Array) -> void:
 			queue_free()
 		return
 	flash -= dt
-	_bar.scale.x = clampf(hp / max_hp, 0.0, 1.0)
-	_bar.position.x = 0.0
+	_bar.scale.x = maxf(0.001, clampf(hp / max_hp, 0.0, 1.0))
 
 	if state == "spawn":
 		t -= dt

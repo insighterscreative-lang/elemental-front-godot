@@ -211,6 +211,11 @@ func _autotest(dt: float) -> void:
 				print("AUTOTEST enemigos=", enemies.size(), " muertes=", kills, " vida=", player.hp, " oleada=", wave, " proyectiles=", projs.size())
 				player.sim_move = Vector2.ZERO
 				print("AUTOTEST jugador en ", player.global_position)
+				var wr := player.model.weapon_r
+				if wr:
+					var pb := player.global_basis
+					var wz := wr.global_basis.z.normalized()
+					print("AUTOTEST arma eje=", wz, " adelante=%.2f derecha=%.2f arriba=%.2f" % [wz.dot(player.fwd_of(player.yaw)), wz.dot(Vector3(-cos(player.yaw), 0, sin(player.yaw))), wz.y], " pos_rel=", wr.global_position - player.global_position, " anim=", player.model.cur)
 				var sk := player.model.skel
 				if sk:
 					var b := sk.find_bone("mixamorig_LeftArm")

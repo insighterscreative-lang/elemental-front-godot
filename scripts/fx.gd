@@ -3,6 +3,27 @@ extends RefCounted
 ## Efectos visuales (equivalen a fxRing, emitV, fxArc, fxTelegraph, dmgNum de la web).
 
 
+static var _glow: Texture2D
+
+
+## Textura redonda y suave para las chispas (GLOW_T de la web).
+static func glow_tex() -> Texture2D:
+	if _glow == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.set_color(1, Color(1, 1, 1, 0))
+		g.add_point(0.35, Color(1, 1, 1, 0.55))
+		var t := GradientTexture2D.new()
+		t.gradient = g
+		t.fill = GradientTexture2D.FILL_RADIAL
+		t.fill_from = Vector2(0.5, 0.5)
+		t.fill_to = Vector2(1.0, 0.5)
+		t.width = 64
+		t.height = 64
+		_glow = t
+	return _glow
+
+
 static func _mat(c: Color, additive := true) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
@@ -65,10 +86,11 @@ static func burst(parent: Node, pos: Vector3, c: Color, n := 12, speed := 4.0, l
 	p.scale_amount_min = 0.5
 	p.scale_amount_max = 1.0
 	var q := QuadMesh.new()
-	q.size = Vector2(size, size)
+	q.size = Vector2(size, size) * 2.2
 	var m := _mat(c)
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	m.vertex_color_use_as_albedo = true
+	m.albedo_texture = glow_tex()
 	q.material = m
 	p.mesh = q
 	var g := Gradient.new()
@@ -132,8 +154,9 @@ static func number(parent: Node, pos: Vector3, text: String, c: Color) -> void:
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
 	l.font = UIStyle.head_font()
-	l.font_size = 64
-	l.pixel_size = 0.006
+	l.font_size = 40
+	l.pixel_size = 0.0011
+	l.fixed_size = true
 	l.outline_size = 12
 	l.modulate = c
 	l.outline_modulate = Color(0, 0, 0, 0.8)
