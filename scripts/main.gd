@@ -565,7 +565,12 @@ func _shots(dt: float) -> void:
 			if _test_t > 2.0 and "--atk" in OS.get_cmdline_user_args():
 				Game.sel_mode = "entreno"
 				Game.sel_el = "rayo"
-				Game.sel_wp = OS.get_cmdline_user_args()[-1] if OS.get_cmdline_user_args()[-1] in Game.WP_ORDER else "espada"
+				Game.sel_wp = "espada"
+				for a in OS.get_cmdline_user_args():
+					if a in Game.WP_ORDER:
+						Game.sel_wp = a
+					if a in Game.EL_ORDER:
+						Game.sel_el = a
 				Game.sel_map = "santuario"
 				for a in OS.get_cmdline_user_args():
 					if a in ["santuario", "elfo", "camelot"]:

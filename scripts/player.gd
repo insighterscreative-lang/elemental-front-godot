@@ -406,7 +406,11 @@ func _drive_attack() -> void:
 	if not on_ground and model.has_anim("jatk"):
 		clip = "jatk"
 	var hc := model.hit_time(clip)
-	model.drive(clip, maxf(0.0, hc - float(st["hit"]) * ts) + float(atk["t"]) * ts)
+	var tt := maxf(0.0, hc - float(st["hit"]) * ts) + float(atk["t"]) * ts
+	# Caminando: solo la parte de arriba (clip "U" de la web)
+	if Vector2(velocity.x, velocity.z).length() > 0.6 and model.has_anim(clip + "U"):
+		clip += "U"
+	model.drive(clip, tt)
 
 
 ## Golpe cuerpo a cuerpo: misma logica que meleeHit() (rango, angulo y modo).

@@ -210,7 +210,7 @@ static func retarget(src_path: String, clip: String, dst: Skeleton3D, dst_path: 
 ## Version fiel a kClip() de la web: rotaciones locales con calibracion por
 ## direccion del hueso hijo, usando el reposo del esqueleto xbot como origen.
 ## La cadera no se toca (la web filtra Hips en los clips de ataque).
-static func retarget_local(src_path: String, clip: String, dst: Skeleton3D, dst_path: String, rest_path: String, loop := false) -> Animation:
+static func retarget_local(src_path: String, clip: String, dst: Skeleton3D, dst_path: String, rest_path: String, loop := false, legs := true, with_hips := false) -> Animation:
 	var S := source(src_path)
 	var R := source(rest_path)
 	if S.is_empty() or R.is_empty():
@@ -221,8 +221,9 @@ static func retarget_local(src_path: String, clip: String, dst: Skeleton3D, dst_
 	if not sap.has_animation(clip):
 		return null
 	var a: Animation = sap.get_animation(clip)
-	var X := _rest_info(xsk)
-	var K := _rest_info(dst)
+	# La web usa la pose de enlace del skin (Skeleton.pose()) como reposo en kClip
+	var X := _rest_info(xsk, true)
+	var K := _rest_info(dst, true)
 	var out := Animation.new()
 	out.length = a.length
 	out.loop_mode = Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
@@ -233,10 +234,10 @@ static func retarget_local(src_path: String, clip: String, dst: Skeleton3D, dst_
 		if p.get_subname_count() == 0:
 			continue
 		var n := norm(p.get_concatenated_subnames())
-		if n == "Hips" or not X.has(n) or not K.has(n):
+		if (n == "Hips" and not with_hips) or not X.has(n) or not K.has(n):
 			continue
-		# Piernas fuera: las pone la animacion base (version "U" de la web)
-		if "UpLeg" in n or n.ends_with("Leg") or "Foot" in n or "Toe" in n:
+		# Version "U" de la web: sin piernas (las pone la animacion de caminar)
+		if not legs and ("UpLeg" in n or n.ends_with("Leg") or "Foot" in n or "Toe" in n):
 			continue
 		var x: Dictionary = X[n]
 		var k: Dictionary = K[n]
@@ -254,16 +255,46 @@ static func retarget_local(src_path: String, clip: String, dst: Skeleton3D, dst_
 	return out
 
 
-static func _rest_info(sk: Skeleton3D) -> Dictionary:
+static func _bind_globals(sk: Skeleton3D) -> Array:
+	var skin: Skin = null
+	for c in sk.find_children("*", "MeshInstance3D", true, false):
+		var mi := c as MeshInstance3D
+		if mi.skin:
+			skin = mi.skin
+			break
+	var g := []
+	g.resize(sk.get_bone_count())
+	var have := []
+	have.resize(sk.get_bone_count())
+	have.fill(false)
+	if skin:
+		for b in skin.get_bind_count():
+			var bi := skin.get_bind_bone(b)
+			if bi < 0:
+				bi = sk.find_bone(skin.get_bind_name(b))
+			if bi >= 0 and bi < g.size():
+				g[bi] = skin.get_bind_pose(b).affine_inverse()
+				have[bi] = true
+	# Huesos sin enlace: los del padre con su reposo local
+	for i in sk.get_bone_count():
+		if not have[i]:
+			var par := sk.get_bone_parent(i)
+			g[i] = (g[par] as Transform3D) * sk.get_bone_rest(i) if par >= 0 and g[par] != null else sk.get_bone_global_rest(i)
+	return g
+
+
+static func _rest_info(sk: Skeleton3D, bind := false) -> Dictionary:
 	var out := {}
+	var bg := _bind_globals(sk) if bind else []
 	for i in sk.get_bone_count():
 		var n := norm(sk.get_bone_name(i))
 		var par := sk.get_bone_parent(i)
 		var kids := sk.get_bone_children(i)
+		var gt: Transform3D = bg[i] if bind else sk.get_bone_global_rest(i)
 		out[n] = {
 			"name": sk.get_bone_name(i),
-			"q": sk.get_bone_global_rest(i).basis.get_rotation_quaternion(),
-			"p": sk.get_bone_global_rest(i).origin,
+			"q": gt.basis.get_rotation_quaternion(),
+			"p": gt.origin,
 			"par": norm(sk.get_bone_name(par)) if par >= 0 else "",
 			"ch": norm(sk.get_bone_name(kids[0])) if kids.size() > 0 else "",
 		}

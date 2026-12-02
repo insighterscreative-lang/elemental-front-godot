@@ -538,7 +538,10 @@ func _drive() -> void:
 	var e: Array = pm.get(pk, Player.POSE["fhA"])
 	var clip: String = e[0]
 	var ts: float = e[1]
-	model.drive(clip, maxf(0.0, model.hit_time(clip) - float(st["hit"]) * ts) + float(atk["t"]) * ts)
+	var tt := maxf(0.0, model.hit_time(clip) - float(st["hit"]) * ts) + float(atk["t"]) * ts
+	if Vector2(vel.x, vel.z).length() > 0.6 and model.has_anim(clip + "U"):
+		clip += "U"
+	model.drive(clip, tt)
 
 
 func _tick_attack(dt: float, target: Player) -> void:

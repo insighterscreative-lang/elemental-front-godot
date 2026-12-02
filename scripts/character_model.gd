@@ -83,7 +83,8 @@ func setup(model_name: String) -> void:
 	model = ps.instantiate()
 	add_child(model)
 	_strip(model)
-	if model_name in ["rayog", "fuego", "tierra", "aire", "luz", "oscuridad"]:
+	# Igual que knightMat de la web: todo modelo de caballero o raza (menos xbot)
+	if model_name != "xbot":
 		_armorize(model)
 	skel = AnimRetarget.find_skeleton(model)
 	_measure()
@@ -205,7 +206,8 @@ func _build_anims() -> void:
 				continue
 			var a: Animation
 			if c[0] == SRC_FH:
-				a = AnimRetarget.retarget_local(c[0], c[1], skel, sp, SRC_BASE, c[3])
+				# Locomocion con piernas; ataques solo con la parte de arriba
+				a = AnimRetarget.retarget_local(c[0], c[1], skel, sp, SRC_BASE, c[3], not (nm in ATK_CLIPS))
 			else:
 				a = AnimRetarget.retarget(c[0], c[1], skel, sp, c[3], nm in ATK_CLIPS)
 			if a:
@@ -365,7 +367,37 @@ func _setup_grip() -> void:
 			_grip_bones[bi] = Quaternion(q[0], q[1], q[2], q[3]).normalized()
 
 
+var _foot0 := -999.0
+var _fh_t := 0.0
+var _fb := Vector3i(-2, -1, -1)  # cadera, pie izq, pie der
+
+
+## Pies en el suelo durante los ataques (fhOverlay de la web): si el clip sube
+## los pies, se baja la cadera esa misma distancia (hasta 0.45).
+func _foot_plant(dt: float) -> void:
+	if skel == null:
+		return
+	if _fb.x == -2:
+		_fb = Vector3i(_bone("Hips"), _bone("LeftFoot"), _bone("RightFoot"))
+	if _fb.x < 0 or _fb.y < 0 or _fb.z < 0:
+		return
+	var gt := skel.global_transform
+	var y0 := global_position.y
+	var fy := minf((gt * skel.get_bone_global_pose(_fb.y).origin).y, (gt * skel.get_bone_global_pose(_fb.z).origin).y) - y0
+	_fh_t -= dt
+	if _fh_t <= 0.0:
+		_foot0 = fy if _foot0 < -900.0 else _foot0 + (fy - _foot0) * 0.1
+		return
+	if _foot0 < -900.0:
+		return
+	var drop := clampf(fy - _foot0, 0.0, 0.45)
+	if drop > 0.005:
+		var local := gt.basis.inverse() * Vector3(0, -drop, 0)
+		skel.set_bone_pose_position(_fb.x, skel.get_bone_pose_position(_fb.x) + local)
+
+
 func _process(_dt: float) -> void:
+	_foot_plant(_dt)
 	if skel == null or _grip_bones.is_empty() or not _grip_on:
 		return
 	for bi in _grip_bones:
@@ -394,10 +426,15 @@ func _hips_from_idle(lib: AnimationLibrary, sp: String) -> void:
 			var rt := idle.find_track(path, Animation.TYPE_ROTATION_3D)
 			if rt >= 0:
 				keep[path] = idle.rotation_track_interpolate(rt, 0.0)
+	var names := []
 	for c in CLIPS:
-		if c[0] != SRC_FH or not lib.has_animation(c[2]):
+		if c[0] == SRC_FH:
+			names.append(c[2])
+			names.append(str(c[2]) + "U")
+	for nm in names:
+		if not lib.has_animation(nm):
 			continue
-		var a := lib.get_animation(c[2])
+		var a := lib.get_animation(nm)
 		for path in keep:
 			if a.find_track(path, Animation.TYPE_ROTATION_3D) >= 0:
 				continue
@@ -418,6 +455,7 @@ func hit_time(clip: String) -> float:
 func drive(n: String, t: float) -> void:
 	if player == null or not player.has_animation(n):
 		return
+	_fh_t = 0.15
 	if cur != n:
 		cur = n
 		player.play(n, 0.08)
