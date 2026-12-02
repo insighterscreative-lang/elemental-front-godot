@@ -221,7 +221,7 @@ func start_game() -> void:
 		player.set_element(Game.sel_el)
 	player.weapon = Game.sel_wp
 	if player.model:
-		player.model.set_weapon(player.weapon, player.el)
+		player.model.set_weapon(player.weapon, player.el, str(Game.cust_of(player.el).get("sw", "el")))
 	player.hp = player.max_hp
 	player.dead = false
 	player.mana = player.max_mana
@@ -595,6 +595,39 @@ func _shots(dt: float) -> void:
 				if _atk_n >= 3:
 					get_tree().quit()
 		return
+	if _test_step >= 100 and _test_step < 110:
+		_test_t += dt
+		var tw: Dictionary = map.towers[1]
+		if _test_step == 100 and _test_t > 5.0:
+			_shot("cl_0")
+			var b: Vector3 = map.tor_world(tw, 0, 3.7)
+			player.global_position = Vector3(b.x, 0.05, b.z)
+			cam.yaw = atan2(tw["x"] - b.x, tw["z"] - b.z)
+			player.sim_move = Vector2(0, 1)
+			_test_t = 0.0
+			_test_step = 101
+		elif _test_step == 101:
+			for k in [0.8, 1.6, 2.6]:
+				if _test_t >= k and _test_t - dt < k:
+					_shot("cl_up%d" % int(k * 10))
+			if player.climb.is_empty() and player.global_position.y > float(tw["top"]) - 0.5 and _test_t > 0.5:
+				player.sim_move = Vector2.ZERO
+				_test_t = 0.0
+				_test_step = 102
+			elif _test_t > 8.0:
+				_shot("cl_fail")
+				get_tree().quit()
+		elif _test_step == 102 and _test_t > 0.8:
+			_shot("cl_top")
+			var o: Vector3 = map.tor_world(tw, 0, 5) - Vector3(tw["x"], 0, tw["z"])
+			cam.yaw = atan2(o.x, o.z)
+			player.sim_move = Vector2(0, 1)
+			_test_t = 0.0
+			_test_step = 103
+		elif _test_step == 103 and _test_t > 1.2:
+			_shot("cl_down")
+			get_tree().quit()
+		return
 	if _test_step == 90:
 		_test_t += dt
 		_menu_shots()
@@ -629,6 +662,22 @@ func _shots(dt: float) -> void:
 				_test_t = 0.0
 				_test_step = 70
 				return
+			if _test_t > 2.0 and "--justa" in OS.get_cmdline_user_args():
+				Game.sel_mode = "justa"
+				start_game()
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				_test_t = 0.0
+				_test_step = 42
+				return
+			if _test_t > 2.0 and "--climb" in OS.get_cmdline_user_args():
+				Game.sel_mode = "oleadas"
+				Game.sel_fac = "horda"
+				Game.sel_map = "bastion"
+				start_game()
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				_test_t = 0.0
+				_test_step = 100
+				return
 			if _test_t > 2.0 and "--atk" in OS.get_cmdline_user_args():
 				Game.sel_mode = "entreno"
 				Game.sel_el = "rayo"
@@ -646,6 +695,9 @@ func _shots(dt: float) -> void:
 						Game.sel_mode = "oleadas"
 					if Factions.FAC_MAP.has(a):
 						Game.sel_fac = a
+				for a in OS.get_cmdline_user_args():
+					if a in ["sl", "cl", "el"]:
+						Game.cust_of(Game.sel_el)["sw"] = a
 				start_game()
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 				_atk_n = 0
@@ -814,6 +866,8 @@ func _shots(dt: float) -> void:
 				if joust.ph == "imp" and _atk_el != "imp":
 					_atk_el = "imp"
 					_shot("j_4_impacto")
+			if _test_t > 7.5 and "--justa" in OS.get_cmdline_user_args():
+				get_tree().quit()
 			if _test_t > 24.0 and Game.shots_part2:
 				Game.sel_mode = "oleadas"
 				get_tree().quit()
@@ -933,6 +987,8 @@ func spawn_enemy(kind: String, at = null) -> Node3D:
 		var f := Fighter.new()
 		add_child(f)
 		f.setup_troop(self, kind, maxi(1, wave), p)
+		if is_instance_valid(map) and map.has_method("perch_try"):
+			map.perch_try(f, player)
 		if shop.bl.has("deb"):
 			f.hp *= 0.85
 			f.max_hp = f.hp

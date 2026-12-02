@@ -46,7 +46,7 @@ void fragment() {
 	pc *= mix(0.5, 1.0, smoothstep(0.06, 0.16, jl));
 	pc *= 0.92 + 0.16 * texture(rG2, pw / 23.0).g;
 	col = mix(col, pc, smoothstep(0.3, 0.7, gMk.b));
-	ALBEDO = texture(base_tex, UV).rgb * base_col.rgb * col;
+	ALBEDO = base_col.rgb * col;
 	ROUGHNESS = 0.97;
 	vec3 n = texture(tN1, vUv * 34.0).xyz;
 	vec3 nd = texture(tND, vUv * 39.1).xyz, nm = texture(tNM, vUv * 30.6).xyz;

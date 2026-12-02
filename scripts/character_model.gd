@@ -264,7 +264,13 @@ func _rg_clips(lib: AnimationLibrary) -> void:
 
 
 ## Arma en la mano derecha (y en la izquierda para las dagas).
-func set_weapon(kind: String, el: String) -> void:
+## Aspecto de espada (cust.sw de la web): "el" elemental, "cl" clasica, "sl" sable de luz
+var sw_skin := "el"
+
+
+func set_weapon(kind: String, el: String, sw := "") -> void:
+	if sw != "":
+		sw_skin = sw
 	for w in [weapon_r, weapon_l]:
 		if w and is_instance_valid(w):
 			w.get_parent().queue_free()
@@ -281,10 +287,145 @@ func set_weapon(kind: String, el: String) -> void:
 		file = WEAPONS[kind][0]
 		node = WEAPONS[kind][1]
 		both = WEAPONS[kind][3]
+	if kind == "espada" and (sw_skin == "sl" or (sw_skin == "cl" and self.kind != "rayog")):
+		if self.kind == "rayog" and sw_skin == "sl":
+			# Rayo: el sable va dentro de su espada (RG.sab en la web)
+			weapon_r = _attach(file, node, "Right")
+			if weapon_r:
+				for c in weapon_r.find_children("*", "MeshInstance3D", true, false):
+					(c as MeshInstance3D).visible = false
+				var sb := saber_mesh(el)
+				sb.position.z = -0.35
+				weapon_r.add_child(sb)
+		else:
+			weapon_r = _attach_node(saber_mesh(el) if sw_skin == "sl" else classic_sword(el), "Right")
+		_setup_grip()
+		return
 	weapon_r = _attach(file, node, "Right")
 	if both:
 		weapon_l = _attach(file, node, "Left")
 	_setup_grip()
+
+
+func _attach_node(w: Node3D, side: String) -> Node3D:
+	var hb := _bone(side + "Hand")
+	if hb < 0:
+		w.queue_free()
+		return null
+	var ba := BoneAttachment3D.new()
+	ba.bone_name = skel.get_bone_name(hb)
+	skel.add_child(ba)
+	var holder := Node3D.new()
+	ba.add_child(holder)
+	holder.add_child(w)
+	holder.transform = _grip_frame(hb, side)
+	return w
+
+
+const SABER_COL := {"rayo": 0x5ad0ff, "fuego": 0xff4a14, "tierra": 0xffa62a, "aire": 0x5affc8, "luz": 0xffe04a, "oscuridad": 0xa040ff}
+
+
+static func _std(col: Color, metal: float, rough: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.metallic = metal
+	m.roughness = rough
+	return m
+
+
+static func _unlit(col: Color, a: float, add: bool) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(col.r, col.g, col.b, a)
+	if a < 1.0:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	if add:
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	return m
+
+
+static func _cyl_z(g: Node3D, r1: float, r2: float, h: float, m: Material, z: float) -> MeshInstance3D:
+	var cm := CylinderMesh.new()
+	cm.top_radius = r1
+	cm.bottom_radius = r2
+	cm.height = h
+	cm.radial_segments = 16
+	var o := MeshInstance3D.new()
+	o.mesh = cm
+	o.material_override = m
+	o.rotation.x = PI * 0.5
+	o.position.z = z
+	g.add_child(o)
+	return o
+
+
+static func _box(g: Node3D, sx: float, sy: float, sz: float, m: Material, z: float) -> MeshInstance3D:
+	var bm := BoxMesh.new()
+	bm.size = Vector3(sx, sy, sz)
+	var o := MeshInstance3D.new()
+	o.mesh = bm
+	o.material_override = m
+	o.position.z = z
+	g.add_child(o)
+	return o
+
+
+## Sable de luz (saberMesh de la web)
+static func saber_mesh(el: String) -> Node3D:
+	var g := Node3D.new()
+	var c := Color.hex((int(SABER_COL.get(el, 0x5ad0ff)) << 8) | 0xff)
+	var metal := _std(Color.hex(0xb8bcc4ff), 0.95, 0.28)
+	var dark := _std(Color.hex(0x1a1a1eff), 0.6, 0.5)
+	_cyl_z(g, 0.03, 0.03, 0.46, metal, 0.0)
+	for i in 9:
+		_cyl_z(g, 0.034, 0.034, 0.018, dark, -0.19 + i * 0.04)
+	_cyl_z(g, 0.038, 0.032, 0.06, metal, 0.255)
+	_cyl_z(g, 0.042, 0.042, 0.02, dark, 0.29)
+	_cyl_z(g, 0.034, 0.034, 0.03, metal, -0.235)
+	var btn := _box(g, 0.016, 0.02, 0.03, _unlit(c, 1.0, false), 0.2)
+	btn.position.y = 0.034
+	var L := 1.05
+	var core := _unlit(Color(1.6, 1.6, 1.6), 1.0, false)
+	_cyl_z(g, 0.013, 0.017, L, core, 0.3 + L / 2.0)
+	_cyl_z(g, 0.034, 0.04, L + 0.04, _unlit(c * 1.5, 0.55, true), 0.3 + L / 2.0)
+	_cyl_z(g, 0.07, 0.08, L + 0.08, _unlit(c * 1.5, 0.16, true), 0.3 + L / 2.0)
+	var tip := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.017
+	sm.height = 0.034
+	tip.mesh = sm
+	tip.material_override = core
+	tip.position.z = 0.3 + L
+	g.add_child(tip)
+	var ol := OmniLight3D.new()
+	ol.light_color = c
+	ol.light_energy = 0.6
+	ol.omni_range = 2.2
+	ol.position.z = 0.8
+	g.add_child(ol)
+	return g
+
+
+## Espada clasica (la de makeWeapon de la web)
+static func classic_sword(el: String) -> Node3D:
+	var g := Node3D.new()
+	var wood := _std(Color.hex(0x6b4a2eff), 0.0, 0.8)
+	var dark := _std(Color.hex(0x30323dff), 0.6, 0.4)
+	var metal := _std(Color.hex(0x9aa3b5ff), 0.85, 0.3)
+	var acc := StandardMaterial3D.new()
+	var ec := Game.el_color(el) if el != "" else Color.WHITE
+	acc.albedo_color = ec
+	acc.emission_enabled = true
+	acc.emission = ec
+	acc.emission_energy_multiplier = 1.6
+	acc.roughness = 0.4
+	_cyl_z(g, 0.028, 0.028, 0.3, wood, -0.04)
+	_box(g, 0.06, 0.06, 0.05, dark, -0.21)
+	_box(g, 0.26, 0.045, 0.055, dark, 0.13)
+	_box(g, 0.065, 0.02, 0.82, metal, 0.565)
+	_box(g, 0.016, 0.024, 0.74, acc, 0.55)
+	return g
 
 
 func _bone(n: String) -> int:
@@ -396,7 +537,78 @@ func _foot_plant(dt: float) -> void:
 		skel.set_bone_pose_position(_fb.x, skel.get_bone_pose_position(_fb.x) + local)
 
 
+## Objetivos de manos y pies en la escalera (climbPose de la web)
+var climb_ik := {}
+var _ikb := {}
+
+
+func _bw(i: int) -> Vector3:
+	return skel.global_transform * skel.get_bone_global_pose(i).origin
+
+
+func _aim(b: int, from: Vector3, to: Vector3) -> void:
+	var inv := skel.global_transform.affine_inverse()
+	var p := skel.get_bone_global_pose(b)
+	var cur := (inv * from - p.origin).normalized()
+	var want := (inv * to - p.origin).normalized()
+	if cur.dot(want) > 0.99999:
+		return
+	var q := Quaternion(cur, want)
+	var par := skel.get_bone_parent(b)
+	var pb := skel.get_bone_global_pose(par).basis.orthonormalized() if par >= 0 else Basis()
+	var nb := Basis(q) * p.basis.orthonormalized()
+	skel.set_bone_pose_rotation(b, (pb.inverse() * nb).get_rotation_quaternion())
+
+
+func _limb_ik(u: int, l: int, f: int, T: Vector3) -> void:
+	if u < 0 or l < 0 or f < 0:
+		return
+	var a := _bw(u)
+	var k := _bw(l)
+	var fp := _bw(f)
+	var l1 := a.distance_to(k)
+	var l2 := k.distance_to(fp)
+	var d := clampf(a.distance_to(T), absf(l1 - l2) + 0.002, l1 + l2 - 0.002)
+	var dir := (T - a).normalized()
+	var pole := k - a
+	pole -= dir * pole.dot(dir)
+	if pole.length_squared() < 1e-6:
+		pole = Vector3(0, 0, 1)
+	pole = pole.normalized()
+	var ca := (l1 * l1 + d * d - l2 * l2) / (2.0 * l1 * d)
+	var sa := sqrt(maxf(0.0, 1.0 - ca * ca))
+	var knee := a + dir * l1 * ca + pole * l1 * sa
+	_aim(u, k, knee)
+	_aim(l, _bw(f), a + dir * d)
+
+
+func _climb_pose() -> void:
+	if _ikb.is_empty():
+		for n in ["Hips", "LeftUpLeg", "LeftLeg", "LeftFoot", "RightUpLeg", "RightLeg", "RightFoot", "LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand"]:
+			_ikb[n] = _bone(n)
+	var hb: int = _ikb["Hips"]
+	if hb < 0:
+		return
+	var H := _bw(hb)
+	var want: Vector3 = climb_ik["hip"]
+	var dl := skel.global_transform.basis.inverse() * Vector3(want.x - H.x, 0, want.z - H.z)
+	var par := skel.get_bone_parent(hb)
+	if par >= 0:
+		dl = skel.get_bone_global_pose(par).basis.inverse() * dl
+	skel.set_bone_pose_position(hb, skel.get_bone_pose_position(hb) + dl)
+	_limb_ik(_ikb["LeftUpLeg"], _ikb["LeftLeg"], _ikb["LeftFoot"], climb_ik["lf"])
+	_limb_ik(_ikb["RightUpLeg"], _ikb["RightLeg"], _ikb["RightFoot"], climb_ik["rf"])
+	_limb_ik(_ikb["LeftArm"], _ikb["LeftForeArm"], _ikb["LeftHand"], climb_ik["lh"])
+	_limb_ik(_ikb["RightArm"], _ikb["RightForeArm"], _ikb["RightHand"], climb_ik["rh"])
+
+
 func _process(_dt: float) -> void:
+	for w in [weapon_r, weapon_l]:
+		if w and is_instance_valid(w):
+			w.visible = climb_ik.is_empty()
+	if skel and not climb_ik.is_empty():
+		_climb_pose()
+		return
 	_foot_plant(_dt)
 	if skel == null or _grip_bones.is_empty() or not _grip_on:
 		return

@@ -966,7 +966,7 @@ func _boss_grid() -> Control:
 # ------------------------------------------------------------------
 
 func _pv_tick(dt: float) -> void:
-	var key := "%s|%s" % [Game.sel_el, Game.sel_wp]
+	var key := "%s|%s|%s" % [Game.sel_el, Game.sel_wp, str(Game.cust_of(Game.sel_el).get("sw", "el"))]
 	var root: Node3D = _preview.get_child(0).get_node("PV")
 	if key != _pv_key:
 		_pv_key = key
@@ -976,7 +976,7 @@ func _pv_tick(dt: float) -> void:
 		root.add_child(_pv_model)
 		_pv_model.setup("rayog" if Game.sel_el == "rayo" else Game.sel_el)
 		if Game.sel_wp != "arco":
-			_pv_model.set_weapon(Game.sel_wp, Game.sel_el)
+			_pv_model.set_weapon(Game.sel_wp, Game.sel_el, str(Game.cust_of(Game.sel_el).get("sw", "el")))
 		_pv_model.play("idle", 0.0)
 		_pv_model.rotation.y = -0.35
 	if _pv_model:

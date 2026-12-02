@@ -22,6 +22,8 @@ var is_boss := false
 var yaw := 0.0
 var vel := Vector3.ZERO
 var kb := Vector3.ZERO
+## Torre del Bastion donde esta parado (arqueros de la horda)
+var perch := {}
 var vy := 0.0
 var air := false
 var stun := 0.0
@@ -369,13 +371,16 @@ func tick(dt: float, target: Player, _others: Array) -> void:
 			hit(burn_dps * 0.5, {"dot": true, "color": Color8(0xff, 0x9a, 0x4a)})
 			if not alive:
 				return
+	if not perch.is_empty() and is_instance_valid(game.map) and game.map.has_method("perch_tick"):
+		game.map.perch_tick(self, target)
 	position += kb * dt
 	kb *= exp(-5.0 * dt)
-	if air or position.y > 0.0:
+	var g0: float = float(perch["top"]) if not perch.is_empty() else 0.0
+	if air or position.y > g0:
 		vy -= 22.0 * dt
 		position.y += vy * dt
-		if position.y <= 0.0:
-			position.y = 0.0
+		if position.y <= g0:
+			position.y = g0
 			vy = 0.0
 			air = false
 	var tp := target.global_position
@@ -460,6 +465,8 @@ func tick(dt: float, target: Player, _others: Array) -> void:
 				want = Vector3(-dir.z, 0, dir.x) * strafe * 0.7
 			if combo_t <= 0.0 and d < 22.0:
 				_shoot(target)
+			if not perch.is_empty():
+				want = Vector3.ZERO
 		else:
 			if d > rng + 0.4:
 				want = dir

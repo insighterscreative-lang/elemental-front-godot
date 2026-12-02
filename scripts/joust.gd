@@ -31,9 +31,9 @@ var _lbl_pass: Label
 var _lbl_msg: Label
 var _lbl_sub: Label
 var _lbl_rate: Label
-var _eq_a: ColorRect
-var _eq_b: ColorRect
-var _imp: ColorRect
+var _eq_a: Control
+var _eq_b: Control
+var _imp: Control
 var _ring: Control
 var _ret: Control
 var _choices: HBoxContainer
@@ -609,15 +609,14 @@ func _build_hud() -> void:
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	game.ui.add_child(hud)
-	_lbl_sc = UIStyle.label("", 40, UIStyle.TEXT, UIStyle.title_font())
-	_lbl_sc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hud.add_child(_lbl_sc)
-	_lbl_pass = UIStyle.label("", 14, UIStyle.GOLD, UIStyle.head_font())
-	_lbl_pass.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Como #jsHud de la web: marcador arriba y tres barras abajo
+	_lbl_pass = _jlbl(13, 5, false, 0.85)
 	hud.add_child(_lbl_pass)
-	_eq_a = _bar(Color("4a7fe0"))
-	_eq_b = _bar(Color("d94a3d"))
-	_imp = _bar(Color("ffd34d"))
+	_lbl_sc = _jlbl(30, 6, true, 1.0)
+	hud.add_child(_lbl_sc)
+	_eq_a = _bar("EQUILIBRIO", Color("1d3a86"), Color("6f9cff"), 240.0, HORIZONTAL_ALIGNMENT_LEFT)
+	_eq_b = _bar("RIVAL", Color("8e1c1a"), Color("e0574f"), 240.0, HORIZONTAL_ALIGNMENT_RIGHT)
+	_imp = _bar("ÍMPETU", Color("c9a24a"), Color("ffe08a"), 300.0, HORIZONTAL_ALIGNMENT_CENTER)
 	_lbl_msg = UIStyle.label("", 54, UIStyle.TEXT, UIStyle.title_font())
 	_lbl_msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_lbl_msg.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
@@ -653,32 +652,78 @@ func _build_hud() -> void:
 	hud.add_child(_ch_bar)
 
 
-func _bar(c: Color) -> ColorRect:
-	var bg := ColorRect.new()
-	bg.color = Color(0, 0, 0, 0.55)
-	bg.size = Vector2(300, 10)
-	hud.add_child(bg)
-	var fg := ColorRect.new()
-	fg.color = c
-	fg.size = Vector2(298, 8)
-	fg.position = Vector2(1, 1)
-	bg.add_child(fg)
-	return fg
+const JS_TXT := Color("f3e6c4")
+
+
+func _jlbl(sz: int, sp: int, bold: bool, a: float) -> Label:
+	var l := WUI.lbl("", sz, Color(JS_TXT.r, JS_TXT.g, JS_TXT.b, a), WUI.cinzel(bold), sp)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	l.add_theme_constant_override("shadow_offset_y", 2)
+	l.add_theme_constant_override("shadow_outline_size", 3)
+	return l
+
+
+## Barra .jeq / #jsImp de la web: titulo de 11 px y barra de 8 px redondeada
+func _bar(title: String, c0: Color, c1: Color, w: float, al: int) -> Control:
+	var box := Control.new()
+	box.size = Vector2(w, 34)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(box)
+	var t := WUI.lbl(title, 11, JS_TXT, WUI.cinzel(false), 4)
+	t.horizontal_alignment = al
+	t.size = Vector2(w, 16)
+	t.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 1))
+	t.add_theme_constant_override("shadow_outline_size", 3)
+	box.add_child(t)
+	var bg := Panel.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0, 0, 0, 0.55)
+	sb.border_color = Color(JS_TXT.r, JS_TXT.g, JS_TXT.b, 0.35)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(5)
+	bg.add_theme_stylebox_override("panel", sb)
+	bg.position = Vector2(0, 22)
+	bg.size = Vector2(w, 10)
+	bg.clip_contents = true
+	box.add_child(bg)
+	var g := Gradient.new()
+	g.set_color(0, c0)
+	g.set_color(1, c1)
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.width = 64
+	gt.height = 4
+	var fill := TextureRect.new()
+	fill.texture = gt
+	fill.stretch_mode = TextureRect.STRETCH_SCALE
+	fill.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fill.position = Vector2(1, 1)
+	fill.size = Vector2(w - 2, 8)
+	fill.set_meta("w", w - 2)
+	bg.add_child(fill)
+	box.set_meta("fill", fill)
+	return box
+
+
+func _set_bar(b: Control, k: float) -> void:
+	var f: TextureRect = b.get_meta("fill")
+	f.size.x = float(f.get_meta("w")) * clampf(k, 0.0, 1.0)
 
 
 func _ui() -> void:
 	var vs := hud.get_viewport_rect().size
 	_lbl_sc.text = "%d : %d" % [int(P["pts"]), int(B["pts"])]
-	_lbl_sc.size = Vector2(400, 50)
-	_lbl_sc.position = Vector2((vs.x - 400) * 0.5, 18)
-	_lbl_pass.size = Vector2(400, 20)
-	_lbl_pass.position = Vector2((vs.x - 400) * 0.5, 70)
-	(_eq_a.get_parent() as Control).position = Vector2(28, 28)
-	_eq_a.size.x = 298.0 * clampf(float(P["eq"]) / 100.0, 0, 1)
-	(_eq_b.get_parent() as Control).position = Vector2(vs.x - 328, 28)
-	_eq_b.size.x = 298.0 * clampf(float(B["eq"]) / 100.0, 0, 1)
-	(_imp.get_parent() as Control).position = Vector2((vs.x - 300) * 0.5, vs.y - 60)
-	_imp.size.x = 298.0 * clampf(float(P["imp"]) / 100.0, 0, 1)
+	_lbl_pass.size = Vector2(400, 18)
+	_lbl_pass.position = Vector2((vs.x - 400) * 0.5, 34)
+	_lbl_sc.size = Vector2(400, 40)
+	_lbl_sc.position = Vector2((vs.x - 400) * 0.5, 52)
+	_eq_a.position = Vector2(34, vs.y - 34 - 32)
+	_set_bar(_eq_a, float(P["eq"]) / 100.0)
+	_eq_b.position = Vector2(vs.x - 34 - 240, vs.y - 34 - 32)
+	_set_bar(_eq_b, float(B["eq"]) / 100.0)
+	_imp.position = Vector2((vs.x - 300) * 0.5, vs.y - 34 - 32)
+	_set_bar(_imp, float(P["imp"]) / 100.0)
 	_lbl_msg.size = Vector2(vs.x, 70)
 	_lbl_msg.position = Vector2(0, vs.y * 0.24)
 	_lbl_sub.size = Vector2(vs.x, 24)
@@ -686,14 +731,14 @@ func _ui() -> void:
 	_lbl_rate.size = Vector2(vs.x, 30)
 	_lbl_rate.position = Vector2(0, vs.y - 120)
 	_ring.visible = ph == "charge"
-	_ring.position = Vector2(vs.x * 0.5, vs.y - 160)
+	_ring.position = Vector2(vs.x * 0.5, vs.y - 152)
 	_ring.queue_redraw()
 	_ret.visible = _show_ret
 	_ret.position = _ret_pos
 	_ret.queue_redraw()
 	_choices.visible = ph == "inst"
 	_choices.reset_size()
-	_choices.position = Vector2((vs.x - _choices.size.x) * 0.5, vs.y - 150)
+	_choices.position = Vector2((vs.x - _choices.size.x) * 0.5, vs.y - 120 - _choices.size.y)
 	_ch_bar.visible = ph == "inst"
 	_ch_bar.size.y = 4
 	_ch_bar.position = Vector2((vs.x - 360) * 0.5, vs.y - 92)

@@ -73,6 +73,8 @@ var blocking := false
 var block_at := -9.0
 var sprint := false
 var dead := false
+## Escalera de una torre del Bastion (pl.climb de la web)
+var climb := {}
 var atk := {}  # ataque en curso {step, t, done, queued}
 var ranged_cd := 0.0
 var inv := 0.0
@@ -130,7 +132,7 @@ func set_element(e: String) -> void:
 	add_child(model)
 	model.setup("rayog" if e == "rayo" else e)
 	model.rotation.y = yaw
-	model.set_weapon(weapon, e)
+	model.set_weapon(weapon, e, str(Game.cust_of(e).get("sw", "el")))
 
 
 func fwd_of(a: float) -> Vector3:
@@ -221,6 +223,17 @@ func _physics_process(dt: float) -> void:
 			move -= tn * move.dot(tn)
 	if stunned or root_t > 0.0:
 		move = Vector3.ZERO
+	if game and is_instance_valid(game.map) and game.map.has_method("tower_tick"):
+		var tc: int = game.map.tower_tick(self, move, dt, want_jump)
+		if model:
+			model.climb_ik = game.map.climb_targets(self) if tc == 1 else {}
+		if tc == 1:
+			if model:
+				model.rotation.y = yaw
+				model.play("walk", 0.15, 1.3 * float(climb.get("v", 0.0)))
+			return
+		if tc == 2:
+			want_jump = false
 
 	# Sprint mientras se mantiene el dash (como en la web)
 	sprint = held_dash and move.length_squared() > 0.01 and stam > 5.0 and on_ground
