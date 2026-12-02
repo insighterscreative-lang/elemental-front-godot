@@ -5,6 +5,7 @@ extends Control
 signal play_pressed
 signal customize_pressed
 signal settings_pressed
+signal online_pressed
 signal element_changed(el: String)
 signal map_changed(m: String)
 
@@ -66,7 +67,10 @@ func _ready() -> void:
 	btns.add_child(play)
 	var row2 := HBoxContainer.new()
 	row2.add_theme_constant_override("separation", GAP)
-	var hw := floorf((_row_w(6) - GAP * 2) / 3.0)
+	var hw := floorf((_row_w(6) - GAP * 3) / 4.0)
+	var onl := UIStyle.ghost_button("EN LÍNEA", Vector2(hw, 46))
+	onl.pressed.connect(func(): online_pressed.emit())
+	row2.add_child(onl)
 	var cust := UIStyle.ghost_button("PERSONALIZAR", Vector2(hw, 46))
 	cust.pressed.connect(func(): customize_pressed.emit())
 	row2.add_child(cust)

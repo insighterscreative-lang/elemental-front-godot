@@ -34,11 +34,13 @@ func try_ability(k: String) -> void:
 			return
 		if game.abk.cast(p, p.el, 2, int(ab[2])):
 			p.ult = 0.0
+			game.net.ev({"k": "ab", "a": "r"})
 		return
 	if float(p.cds[k]) > 0.0:
 		return
 	if not game.abk.cast(p, p.el, idx, int(ab[idx])):
 		return
+	game.net.ev({"k": "ab", "a": k})
 	var card := 1.0 - 0.05 * Game.card_lv(p, "rec" if k == "q" else "conc")
 	p.cds[k] = cd_of(p.el, k) * card * (1.0 - minf(0.5, float(game.shop.m["cd"])) if Game.sel_mode == "oleadas" else 1.0)
 

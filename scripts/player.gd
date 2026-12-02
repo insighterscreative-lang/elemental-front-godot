@@ -320,6 +320,8 @@ func _attack(cam_yaw: float) -> void:
 		combo = 0
 	var steps: Array = W["combo"]
 	var st: Dictionary = steps[combo % steps.size()]
+	if game and game.net and game.net.in_game:
+		game.net.ev({"k": "a", "s": combo % steps.size()})
 	combo = (combo + 1) % steps.size()
 	combo_t = float(st["t"]) + 0.6
 	yaw = cam_yaw
@@ -354,6 +356,8 @@ func _shoot(cam_yaw: float) -> void:
 		return
 	var W: Dictionary = WP["arco"]
 	ranged_cd = float(W["cd"])
+	if game.net and game.net.in_game:
+		game.net.ev({"k": "sh", "c": null})
 	yaw = cam_yaw
 	var from := global_position + Vector3(0, 1.45, 0) + fwd_of(yaw) * 0.6
 	var dir := Vector3(sin(cam.yaw) * cos(cam.pitch), -sin(cam.pitch) + 0.08, cos(cam.yaw) * cos(cam.pitch)) if cam else fwd_of(yaw)
@@ -608,6 +612,8 @@ func hurt(amount: float, from: Vector3, src = null, o := {}) -> void:
 				game.powers.on_parry()
 			if float(sx.get("spasm", 0.0)) > 0.0 and src != null and game.abk:
 				game.abk.spasm_pop(self, src)
+			if src != null and is_instance_valid(src) and src.get("net_ghost"):
+				game.net.ev({"k": "pr"})
 			return
 		if v.dot(fwd_of(yaw)) > 0.3:
 			d *= 0.25

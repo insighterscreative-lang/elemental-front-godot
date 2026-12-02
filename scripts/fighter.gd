@@ -48,6 +48,7 @@ var poison := 0.0
 var poison_tick := 0.5
 var stam := 100.0
 var ab := [0, 0, 0]
+var net_ghost := false
 var cd_q := 3.0
 var cd_e := 6.0
 var ult_t := 22.0
@@ -193,6 +194,8 @@ func damage(amount: float, knock := Vector3.ZERO, col := Color.WHITE) -> float:
 func hit(amount: float, o: Dictionary) -> float:
 	if not alive:
 		return 0.0
+	if net_ghost:
+		return _ghost_hit(amount, o)
 	var src = o.get("src_node", game.player if game else null)
 	if game and game.abk:
 		var pd: float = game.abk.pre_hit(src, self, amount, o)
@@ -253,7 +256,74 @@ func hit(amount: float, o: Dictionary) -> float:
 	return d
 
 
+## Golpe al rival en linea: el dano lo aplica el otro jugador.
+func _ghost_hit(amount: float, o: Dictionary) -> float:
+	var d := amount
+	if game.abk:
+		d = game.abk.pre_hit(game.player, self, amount, o)
+		if d < 0.0:
+			return 0.0
+	if game.has_method("dmg_k"):
+		d *= game.dmg_k(o)
+	if not o.get("dot", false):
+		d *= game.player.imbue_mul() if o.get("src", "") == "melee" else 1.0
+	game.net.ev({"k": "d", "d": snappedf(d, 0.1), "dot": 1 if o.get("dot", false) else 0, "s": float(o.get("stun", 0.0)), "l": float(o.get("lift", 0.0)), "b": 0, "h": 0, "c": 0})
+	flash = 0.15
+	Fx.number(game, global_position + Vector3(0, 2.4, 0), str(int(round(d))), o.get("color", Color.WHITE))
+	if not o.get("dot", false):
+		game.player.ult = minf(100.0, game.player.ult + d * 0.05)
+	return d
+
+
+func ghost_attack(s) -> void:
+	var W: Dictionary = Player.WP.get(weapon, Player.WP["espada"])
+	var steps: Array = W.get("combo", [])
+	var i := int(s) if (s is float or s is int) else 0
+	if steps.is_empty():
+		return
+	atk = {"step": steps[clampi(i, 0, steps.size() - 1)], "t": 0.0, "done": true}
+	Sfx.swing(atk["step"].get("heavy", false), weapon)
+	_drive()
+
+
+func _ghost_tick(dt: float) -> void:
+	var P: Dictionary = game.net.opp()
+	if game.abk:
+		game.abk.tick_status(self, dt)
+	if P.has("x"):
+		var k := minf(1.0, dt * 14.0)
+		var old := position
+		position += (Vector3(float(P["x"]), float(P.get("y", 0.0)), float(P["z"])) - position) * k
+		yaw = lerp_angle(yaw, float(P.get("yaw", 0.0)), k)
+		vel = (position - old) / maxf(dt, 0.001)
+		vel.y = 0
+	hp = float(P.get("hp", hp))
+	_bar.scale.x = maxf(0.001, hp / max_hp)
+	guard_t = 0.12 if int(P.get("blk", 0)) == 1 else 0.0
+	if not atk.is_empty():
+		atk["t"] = float(atk["t"]) + dt
+		_drive()
+		if float(atk["t"]) >= float(atk["step"]["t"]):
+			atk = {}
+			if model:
+				model.cur = ""
+	if int(P.get("dead", 0)) == 1 and alive:
+		hp = 0.0
+		alive = false
+		death_t = 0.0
+		_bar.visible = false
+		_bar_bg.visible = false
+		Sfx.play("die")
+		if model and model.has_anim("death"):
+			model.play("death", 0.1)
+		return
+	_sync(dt)
+
+
 func tick(dt: float, target: Player, _others: Array) -> void:
+	if net_ghost and alive:
+		_ghost_tick(dt)
+		return
 	if not alive:
 		death_t += dt
 		if not (model and model.has_anim("death")):

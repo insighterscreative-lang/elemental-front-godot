@@ -16,6 +16,8 @@ var abil: Abilities
 var abk: AbKit
 var cust: Customize
 var sett: Settings
+var net: Net
+var netp: NetPanel
 var pause: PauseMenu
 var shop: Shop
 var powers: Powers
@@ -74,6 +76,9 @@ func _ready() -> void:
 	abk = AbKit.new()
 	abk.game = self
 	add_child(abk)
+	net = Net.new()
+	net.game = self
+	add_child(net)
 
 	ui = CanvasLayer.new()
 	add_child(ui)
@@ -85,6 +90,14 @@ func _ready() -> void:
 	menu.customize_pressed.connect(func():
 		menu.visible = false
 		cust.open(Game.sel_el))
+	netp = NetPanel.new()
+	netp.game = self
+	netp.visible = false
+	ui.add_child(netp)
+	menu.online_pressed.connect(func():
+		menu.visible = false
+		netp.open())
+	netp.closed.connect(func(): menu.visible = true)
 	sett = Settings.new()
 	sett.visible = false
 	ui.add_child(sett)
@@ -160,6 +173,9 @@ func _on_element(el: String) -> void:
 
 
 func show_menu() -> void:
+	if net and net.in_game:
+		net.in_game = false
+		net.ready_next = false
 	_clear_enemies()
 	if joust:
 		joust.cleanup()
@@ -791,9 +807,93 @@ func _start_jefes() -> void:
 		hud.banner("EL GENERAL DEL NORTE", "SENOR DEL NORTE")
 
 
+func _net_round_wait() -> void:
+	wave_state = "net_wait"
+	net.ready_next = true
+	duel_t = 0.0
+	if hud:
+		hud.banner("ESPERANDO AL RIVAL", "RONDA %d" % (duel_round + 1))
+
+
+## El anfitrion pulso comenzar (o lo hicimos nosotros): duelo en linea.
+func net_start(map_k: String) -> void:
+	if Game.MAPS.has(map_k):
+		Game.sel_map = map_k
+	Game.sel_mode = "duelo"
+	net.in_game = true
+	net.rnd = 0
+	net.ready_next = false
+	net.out = []
+	menu.visible = false
+	if netp:
+		netp.visible = false
+	start_game()
+
+
+## Eventos del rival (netApply de la web).
+func net_event(e: Dictionary) -> void:
+	var g = _ghost()
+	var k := str(e.get("k", ""))
+	if k == "d":
+		var o := {"dot": int(e.get("dot", 0)) == 1, "cat": "ability" if int(e.get("dot", 0)) == 1 else "melee"}
+		if float(e.get("s", 0)) > 0.0:
+			o["stun"] = float(e["s"])
+		if float(e.get("l", 0)) > 0.0:
+			o["lift"] = float(e["l"])
+		player.hurt_ab(float(e.get("d", 0)), g, o)
+	elif k == "rt":
+		player.root_t = maxf(player.root_t, float(e.get("t", 1.5)))
+	elif k == "pr":
+		player.stun_t = maxf(player.stun_t, 0.75)
+		player.atk = {}
+		if g:
+			Fx.number(self, g.global_position + Vector3(0, 2.3, 0), "BLOQUEO PERFECTO", Color8(0xbf, 0xe6, 0xff))
+	elif g == null or not g.alive:
+		return
+	elif k == "a":
+		g.ghost_attack(e.get("s", 0))
+	elif k == "ab":
+		var a := str(e.get("a", "q"))
+		var i: int = {"q": 0, "e": 1, "r": 2}.get(a, 0)
+		var ab: Array = net.opp().get("ab", [0, 0, 0])
+		abk.cast(g, g.el, i, int(ab[i]) if ab.size() > i else 0, player)
+	elif k == "sh":
+		if g.model:
+			g.model.play("slash", 0.06, 2.0)
+		Sfx.play("bow")
+
+
+func _ghost():
+	for e in enemies:
+		if is_instance_valid(e) and e is Fighter and e.net_ghost:
+			return e
+	return null
+
+
 func _next_duel() -> void:
 	duel_round += 1
 	_clear_enemies()
+	if net.in_game:
+		var P := net.opp()
+		var gel := str(P.get("el", "luz"))
+		var gwp := str(P.get("wp", "espada"))
+		if not Game.EL.has(gel):
+			gel = "luz"
+		if not Player.WP.has(gwp):
+			gwp = "espada"
+		var g := Fighter.new()
+		add_child(g)
+		g.net_ghost = true
+		g.setup(self, gel, gwp, Vector3(0, 0, -7 if net.host else 7))
+		player.global_position = Vector3(0, 0.1, 7 if net.host else -7)
+		player.yaw = PI if net.host else 0.0
+		cam.yaw = player.yaw
+		enemies.append(g)
+		wave_state = "duel"
+		dead_t = 0.0
+		if hud:
+			hud.banner("RONDA %d" % duel_round, "EN LÍNEA")
+		return
 	var els: Array = Game.EL_ORDER.duplicate()
 	var el: String = els[randi() % els.size()]
 	var wps := ["espada", "lanza", "martillo", "dagas"]
@@ -953,7 +1053,24 @@ func _tick_play(dt: float) -> void:
 	elif wave_state == "duel_won":
 		duel_t -= dt
 		if duel_t <= 0.0:
+			if net.in_game:
+				_net_round_wait()
+			else:
+				player.hp = player.max_hp
+				_next_duel()
+	elif wave_state == "net_wait":
+		var P := net.opp()
+		if not net.has_opp():
+			duel_t -= dt
+			if duel_t <= -8.0:
+				if hud:
+					hud.banner("RIVAL DESCONECTADO", "")
+				show_menu()
+		elif int(P.get("nr", 0)) >= net.rnd + 1:
+			net.rnd += 1
+			net.ready_next = false
 			player.hp = player.max_hp
+			player.dead = false
 			_next_duel()
 	elif wave_state == "inter":
 		wave_timer -= dt
@@ -1000,5 +1117,7 @@ func _tick_play(dt: float) -> void:
 			hud.set_wave("OLEADA %d" % wave if wave > 0 else "", "%d ORBES" % shop.orbs if Game.sel_mode == "oleadas" else "%d PTS" % score)
 	if player.dead:
 		dead_t += dt
-		if dead_t > 3.5:
+		if net.in_game and wave_state == "duel" and dead_t > 3.0:
+			_net_round_wait()
+		elif dead_t > 3.5 and not net.in_game:
 			show_menu()

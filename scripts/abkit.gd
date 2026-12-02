@@ -244,6 +244,9 @@ func stun(x, t: float) -> void:
 
 
 func root(x, t: float) -> void:
+	if x.get("net_ghost"):
+		game.net.ev({"k": "rt", "t": t})
+		return
 	x.root_t = maxf(x.root_t, t)
 
 
@@ -333,7 +336,7 @@ func hurt(C, x, d: float, o := {}) -> void:
 		oo["cat"] = "ability"
 	oo["src_node"] = C
 	if is_pl(x):
-		if is_pl(C):
+		if is_pl(C) or C.get("net_ghost"):
 			return
 		x.hurt_ab(d * float(C.get("dmg_k") if C.get("dmg_k") != null else 1.0), C, oo)
 	elif is_pl(C):
@@ -342,6 +345,8 @@ func hurt(C, x, d: float, o := {}) -> void:
 
 
 func self_hurt(C, d: float) -> void:
+	if C.get("net_ghost"):
+		return
 	if is_pl(C):
 		C.hurt_ab(d, null, {"cat": "ability", "dot": true})
 	else:
