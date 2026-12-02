@@ -218,6 +218,14 @@ func _autotest(dt: float) -> void:
 					print("AUTOTEST arma eje=", wz, " adelante=%.2f derecha=%.2f arriba=%.2f" % [wz.dot(player.fwd_of(player.yaw)), wz.dot(Vector3(-cos(player.yaw), 0, sin(player.yaw))), wz.y], " pos_rel=", wr.global_position - player.global_position, " anim=", player.model.cur)
 				var sk := player.model.skel
 				if sk:
+					var rv := Vector3(-cos(player.yaw), 0, sin(player.yaw))
+					var fv := player.fwd_of(player.yaw)
+					for hn in ["RightHand", "LeftHand"]:
+						var hb := player.model._bone(hn)
+						var hp := sk.global_transform * sk.get_bone_global_pose(hb).origin - player.global_position
+						print("AUTOTEST mano ", hn, " derecha=%.2f adelante=%.2f altura=%.2f" % [hp.dot(rv), hp.dot(fv), hp.y])
+					var wp := player.model.weapon_r.global_position - player.global_position if player.model.weapon_r else Vector3.ZERO
+					print("AUTOTEST arma pos derecha=%.2f adelante=%.2f altura=%.2f modelo_rot=%.2f yaw=%.2f" % [wp.dot(rv), wp.dot(fv), wp.y, player.model.rotation.y, player.yaw])
 					var b := sk.find_bone("mixamorig_LeftArm")
 					if b < 0:
 						b = 5
