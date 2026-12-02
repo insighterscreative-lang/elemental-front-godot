@@ -567,6 +567,8 @@ func _tick_attack(dt: float, target: Player) -> void:
 				var heavy: bool = st.get("heavy", false)
 				target.hurt(float(st["dmg"]) * dmg_k, global_position, self, {"heavy": heavy})
 				target.velocity += v.normalized() * (7.0 if heavy else 3.0)
+	if atk.is_empty():
+		return
 	if float(atk["t"]) >= float(st["t"]) + 0.08:
 		atk = {}
 		if model:
