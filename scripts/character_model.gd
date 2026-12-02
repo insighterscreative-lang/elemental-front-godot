@@ -155,6 +155,7 @@ func _build_anims() -> void:
 				a = AnimRetarget.retarget(c[0], c[1], skel, sp, c[3], nm in ATK_CLIPS)
 			if a:
 				lib.add_animation(nm, a)
+		_hips_from_idle(lib, sp)
 		if own:
 			for nm in OWN:
 				if own.has_animation(OWN[nm]):
@@ -284,6 +285,37 @@ func _process(_dt: float) -> void:
 		return
 	for bi in _grip_bones:
 		skel.set_bone_pose_rotation(bi, skel.get_bone_rest(bi).basis.get_rotation_quaternion() * (_grip_bones[bi] as Quaternion))
+
+
+## Los clips de ataque no traen cadera (igual que en la web, donde la cadera
+## la pone la animacion base). Aqui se copia la cadera de "idle" para que el
+## cuerpo quede derecho.
+func _hips_from_idle(lib: AnimationLibrary, sp: String) -> void:
+	if not lib.has_animation("idle"):
+		return
+	var idle := lib.get_animation("idle")
+	var hb := _bone("Hips")
+	if hb < 0:
+		return
+	var hp := NodePath(sp + ":" + skel.get_bone_name(hb))
+	var rt := idle.find_track(hp, Animation.TYPE_ROTATION_3D)
+	var pt := idle.find_track(hp, Animation.TYPE_POSITION_3D)
+	if rt < 0:
+		return
+	var rq := idle.rotation_track_interpolate(rt, 0.0)
+	var pp := idle.position_track_interpolate(pt, 0.0) if pt >= 0 else skel.get_bone_rest(hb).origin
+	for c in CLIPS:
+		if c[0] != SRC_FH or not lib.has_animation(c[2]):
+			continue
+		var a := lib.get_animation(c[2])
+		if a.find_track(hp, Animation.TYPE_ROTATION_3D) >= 0:
+			continue
+		var t1 := a.add_track(Animation.TYPE_ROTATION_3D)
+		a.track_set_path(t1, hp)
+		a.rotation_track_insert_key(t1, 0.0, rq)
+		var t2 := a.add_track(Animation.TYPE_POSITION_3D)
+		a.track_set_path(t2, hp)
+		a.position_track_insert_key(t2, 0.0, pp)
 
 
 func hit_time(clip: String) -> float:
