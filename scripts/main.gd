@@ -38,6 +38,8 @@ var score := 0
 var kills := 0
 var dead_t := 0.0
 var duel_round := 0
+var duel_a := 0
+var duel_b := 0
 var duel_t := 0.0
 const PORTALS := [Vector3(0, 0, 26.5), Vector3(26.5, 0, 0), Vector3(0, 0, -26.5), Vector3(-26.5, 0, 0)]
 var _test_t := 0.0
@@ -233,6 +235,8 @@ func start_game() -> void:
 	powers.reset()
 	player.hp = player.max_hp
 	duel_round = 0
+	duel_a = 0
+	duel_b = 0
 	if joust:
 		joust.cleanup()
 		joust = null
@@ -982,7 +986,7 @@ func _next_duel() -> void:
 	enemies.append(f)
 	wave_state = "duel"
 	if hud:
-		hud.banner("RONDA %d" % duel_round if not f.passive else "ENTRENAMIENTO", "%s  %s" % [str(Game.EL[el]["n"]).to_upper(), str(Game.WP_NAMES[wp]).to_upper()])
+		hud.banner("RONDA %d" % duel_round, "")
 
 
 func enemy_shoot(from: Vector3, dir: Vector3, speed: float, dmg: float, c: Color, r: float) -> void:
@@ -1053,6 +1057,8 @@ func on_player_dead() -> void:
 		if hud:
 			hud.banner("SEGUNDA OPORTUNIDAD", "")
 		return
+	if Game.sel_mode in ["duelo", "entreno"]:
+		duel_b += 1
 	if hud:
 		if Game.sel_mode == "duelo":
 			hud.banner("DERROTA", "RONDA %d" % duel_round)
@@ -1117,6 +1123,7 @@ func _tick_play(dt: float) -> void:
 	elif wave_state == "duel":
 		if alive_n == 0 and not player.dead:
 			wave_state = "duel_won"
+			duel_a += 1
 			duel_t = 3.0
 			if hud:
 				hud.banner("VICTORIA", "RONDA %d" % duel_round)
@@ -1176,15 +1183,18 @@ func _tick_play(dt: float) -> void:
 				bn = e.unit_name
 				bf = e.hp / e.max_hp
 		hud.set_boss(bn, bf)
-		if Game.sel_mode in ["duelo", "entreno", "jefes"]:
-			var tt := "ENTRENAMIENTO"
-			if Game.sel_mode == "jefes":
-				tt = "JEFE"
-			if Game.sel_mode == "duelo":
-				tt = "DUELO  RONDA %d" % duel_round
-			hud.set_wave(tt, "")
+		hud.set_score(score)
+		hud.set_orbs(shop.orbs if Game.sel_mode == "oleadas" else -1)
+		if Game.sel_mode in ["duelo", "entreno"]:
+			hud.set_wave("RONDA %d" % maxi(1, duel_round), "TÚ %d : %d RIVAL" % [duel_a, duel_b])
+		elif Game.sel_mode == "jefes":
+			hud.set_wave("JEFE", "")
 		else:
-			hud.set_wave("OLEADA %d" % wave if wave > 0 else "", "%d ORBES" % shop.orbs if Game.sel_mode == "oleadas" else "%d PTS" % score)
+			var ne := 0
+			for e in enemies:
+				if is_instance_valid(e) and e.alive:
+					ne += 1
+			hud.set_wave("OLEADA %d" % maxi(1, wave), "%d ENEMIGOS" % (ne + spawn_q.size()))
 	if player.dead:
 		dead_t += dt
 		if net.in_game and wave_state == "duel" and dead_t > 3.0:
