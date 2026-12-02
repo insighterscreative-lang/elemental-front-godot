@@ -26,6 +26,8 @@ var vel := Vector3.ZERO
 var kb := Vector3.ZERO
 var vy := 0.0
 var stun := 0.0
+var mark := 0.0
+var air := false
 var slow := 0.0
 var burn := 0.0
 var burn_dps := 0.0
@@ -106,15 +108,44 @@ func center() -> Vector3:
 
 
 func damage(amount: float, knock := Vector3.ZERO, col := Color.WHITE) -> float:
+	return hit(amount, {"knock": knock, "color": col})
+
+
+## Dano con efectos (damageEnemy de la web): stun, burn, knock, lift, slow, drain.
+func hit(amount: float, o: Dictionary) -> float:
 	if not alive:
 		return 0.0
-	hp -= amount
-	kb += knock
+	var d := amount * (1.3 if mark > 0.0 else 1.0)
+	hp -= d
+	if o.has("knock"):
+		var k: Vector3 = o["knock"]
+		if str(def["kind"]) == "boss":
+			k *= 0.15
+		elif str(def["kind"]) == "brute":
+			k *= 0.5
+		kb += k
+	if o.has("stun"):
+		stun = maxf(stun, float(o["stun"]) * (0.3 if str(def["kind"]) == "boss" else 1.0))
+	if o.has("burn"):
+		burn = maxf(burn, float(o["burn"]))
+		burn_dps = maxf(burn_dps, float(o.get("burnDps", 8.0)))
+	if o.has("slow"):
+		slow = maxf(slow, float(o["slow"]))
+	if o.has("mark"):
+		mark = maxf(mark, float(o["mark"]))
+	if o.has("lift") and str(def["kind"]) != "boss":
+		vy = maxf(vy, float(o["lift"]) * (0.5 if str(def["kind"]) == "brute" else 1.0))
+		air = true
+	if o.has("drain") and game and game.player:
+		game.player.heal(d * float(o["drain"]))
 	flash = 0.15
-	Fx.number(game, global_position + Vector3(0, float(def["height"]) + 0.8, 0), str(int(round(amount))), col)
+	var col: Color = o.get("color", Color.WHITE)
+	Fx.number(game, global_position + Vector3(0, float(def["height"]) + 0.8, 0), str(int(round(d))), col)
+	if not o.get("dot", false) and game and game.player:
+		game.player.ult = minf(100.0, game.player.ult + d * 0.05)
 	if hp <= 0.0:
 		_die()
-	return amount
+	return d
 
 
 func _die() -> void:
@@ -161,15 +192,26 @@ func tick(dt: float, target: Player, others: Array) -> void:
 				return
 	stun -= dt
 	slow -= dt
+	mark -= dt
 	position += kb * dt
 	kb *= exp(-5.0 * dt)
-	position.y = 0.0
+	if air or position.y > 0.0:
+		vy -= 22.0 * dt
+		position.y += vy * dt
+		if position.y <= 0.0:
+			position.y = 0.0
+			vy = 0.0
+			if air:
+				air = false
+				Fx.burst(game, position + Vector3(0, 0.2, 0), Color8(0x9a, 0x90, 0xa8), 8, 2.0, 0.35)
+	else:
+		position.y = 0.0
 
 	var to_p := Vector3(target.global_position.x - position.x, 0, target.global_position.z - position.z)
 	var dist := to_p.length()
 	var dir_p := to_p / dist if dist > 0.0 else Vector3(0, 0, 1)
 	var kind: String = def["kind"]
-	if stun > 0.0:
+	if stun > 0.0 or air:
 		vel *= 0.85
 	elif not target.dead:
 		cd -= dt

@@ -12,6 +12,7 @@ var ui: CanvasLayer
 var menu: MainMenu
 var hud: HUD
 var music: AudioStreamPlayer
+var abil: Abilities
 var _t := 0.0
 var enemies: Array = []
 var projs: Array[Projectile] = []
@@ -52,6 +53,9 @@ func _ready() -> void:
 	cam.make_current()
 	player.cam = cam
 	player.game = self
+	abil = Abilities.new()
+	abil.game = self
+	add_child(abil)
 
 	ui = CanvasLayer.new()
 	add_child(ui)
@@ -105,6 +109,8 @@ func start_game() -> void:
 	player.dead = false
 	player.mana = player.max_mana
 	player.stam = 100.0
+	player.ult = 0.0
+	player.cds = {"q": 0.0, "e": 0.0}
 	_clear_enemies()
 	score = 0
 	kills = 0
@@ -192,6 +198,15 @@ func _autotest(dt: float) -> void:
 			_face_nearest()
 			if int(_test_t * 4.0) % 2 == 0:
 				player._attack(cam.yaw)
+			if _test_t > 6.0 and _test_t < 6.05:
+				for el in Game.EL_ORDER:
+					player.el = el
+					player.ult = 100.0
+					player.cds = {"q": 0.0, "e": 0.0}
+					abil.try_ability("q")
+					abil.try_ability("e")
+					abil.try_ability("r")
+				print("AUTOTEST habilidades lanzadas")
 			if _test_t > 12.0:
 				print("AUTOTEST enemigos=", enemies.size(), " muertes=", kills, " vida=", player.hp, " oleada=", wave, " proyectiles=", projs.size())
 				player.sim_move = Vector2.ZERO
@@ -268,11 +283,14 @@ func _shots(dt: float) -> void:
 				_shot("04_ataque")
 				cam.zoom_t = 1.0
 				cam.pitch = 0.45
+				player.ult = 100.0
+				abil.try_ability("r")
 				_test_t = 0.0
 				_test_step = 5
 		5:
 			if _test_t > 1.2:
 				_shot("05_vista_lejana")
+				abil.try_ability("q")
 				cam.yaw += PI * 0.5
 				cam.zoom_t = 0.36
 				cam.pitch = 0.1
@@ -290,6 +308,8 @@ func _shots(dt: float) -> void:
 # ------------------------------------------------------------------
 
 func _clear_enemies() -> void:
+	if abil:
+		abil.clear()
 	for e in enemies:
 		if is_instance_valid(e):
 			e.queue_free()

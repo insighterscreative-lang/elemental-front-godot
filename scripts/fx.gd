@@ -158,3 +158,111 @@ static func flash(parent: Node, pos: Vector3, c: Color, energy := 3.0, rng := 8.
 	var tw := l.create_tween()
 	tw.tween_property(l, "light_energy", 0.0, life)
 	tw.tween_callback(l.queue_free)
+
+
+## Rayo electrico en zigzag entre dos puntos (fxBolt).
+static func bolt(parent: Node, a: Vector3, b: Vector3, c: Color, width := 0.12, life := 0.25) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	var im := ImmediateMesh.new()
+	var m := _mat(c)
+	var mi := MeshInstance3D.new()
+	mi.mesh = im
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	var n := maxi(4, int(a.distance_to(b) / 0.8))
+	var pts: Array[Vector3] = []
+	var side := (b - a).cross(Vector3.UP).normalized()
+	if side.length_squared() < 0.01:
+		side = Vector3.RIGHT
+	for i in n + 1:
+		var t := float(i) / n
+		var p := a.lerp(b, t)
+		if i > 0 and i < n:
+			p += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 0.35
+		pts.append(p)
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in n:
+		var p0 := pts[i]
+		var p1 := pts[i + 1]
+		var up := Vector3.UP * width
+		var sd := side * width
+		for q in [[p0 - up, p0 + up, p1 + up], [p0 - up, p1 + up, p1 - up], [p0 - sd, p0 + sd, p1 + sd], [p0 - sd, p1 + sd, p1 - sd]]:
+			for v in q:
+				im.surface_add_vertex(v)
+	im.surface_end()
+	var tw := mi.create_tween()
+	tw.tween_property(m, "albedo_color:a", 0.0, life)
+	tw.tween_callback(mi.queue_free)
+	flash(parent, b, c, 3.0, 8.0, life)
+
+
+## Columna de luz (fxPillar).
+static func pillar(parent: Node, p: Vector3, c: Color, r: float, h: float, life: float) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = r * 0.7
+	cm.bottom_radius = r
+	cm.height = h
+	cm.cap_top = false
+	cm.cap_bottom = false
+	mi.mesh = cm
+	var m := _mat(Color(c.r, c.g, c.b, 0.7))
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	mi.global_position = Vector3(p.x, h * 0.5, p.z)
+	var tw := mi.create_tween().set_parallel(true)
+	tw.tween_property(m, "albedo_color:a", 0.0, life)
+	tw.tween_property(mi, "scale", Vector3(0.3, 1.0, 0.3), life)
+	tw.chain().tween_callback(mi.queue_free)
+
+
+## Esfera que crece y se desvanece (fxSphere).
+static func sphere(parent: Node, p: Vector3, c: Color, r0: float, r1: float, life: float, alpha := 0.6) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	mi.mesh = sm
+	var m := _mat(Color(c.r, c.g, c.b, alpha))
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	mi.global_position = p
+	mi.scale = Vector3.ONE * maxf(0.01, r0)
+	var tw := mi.create_tween().set_parallel(true)
+	tw.tween_property(mi, "scale", Vector3.ONE * maxf(0.01, r1), life).set_ease(Tween.EASE_OUT)
+	tw.tween_property(m, "albedo_color:a", 0.0, life)
+	tw.chain().tween_callback(mi.queue_free)
+
+
+## Punta de roca que sale del suelo (spike).
+static func spike(parent: Node, p: Vector3, s: float, c: Color) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.02
+	cm.bottom_radius = 0.55 * s
+	cm.height = 2.2 * s
+	cm.radial_segments = 6
+	mi.mesh = cm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c.darkened(0.45)
+	m.roughness = 0.95
+	mi.material_override = m
+	parent.add_child(mi)
+	mi.global_position = Vector3(p.x, -1.1 * s, p.z)
+	mi.rotation = Vector3(randf_range(-0.2, 0.2), randf() * TAU, randf_range(-0.2, 0.2))
+	var tw := mi.create_tween()
+	tw.tween_property(mi, "global_position:y", 1.0 * s, 0.12).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(1.0)
+	tw.tween_property(mi, "global_position:y", -1.2 * s, 0.5)
+	tw.tween_callback(mi.queue_free)
+	burst(parent, Vector3(p.x, 0.3, p.z), c, 10, 5.0, 0.4, 0.18)

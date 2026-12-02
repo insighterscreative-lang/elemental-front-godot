@@ -47,6 +47,10 @@ var on_ground := true
 var jumps := 0
 var max_jumps := 1
 var hp := 200.0
+var ult := 0.0
+var cds := {"q": 0.0, "e": 0.0}
+var armor_t := 0.0
+var cast_t := 0.0
 var max_hp := 200.0
 var mana := 100.0
 var max_mana := 100.0
@@ -107,6 +111,10 @@ func _physics_process(dt: float) -> void:
 	combo_t -= dt
 	inv -= dt
 	hurt_t -= dt
+	armor_t -= dt
+	cast_t -= dt
+	cds["q"] = float(cds["q"]) - dt
+	cds["e"] = float(cds["e"]) - dt
 	stam_delay -= dt
 	mana = minf(max_mana, mana + 9.0 * dt)
 	if stam_delay <= 0.0:
@@ -129,6 +137,13 @@ func _physics_process(dt: float) -> void:
 		blocking = Input.is_action_pressed("m_blk") and atk.is_empty()
 		if Input.is_action_just_pressed("m_atk"):
 			_attack(cam_yaw)
+		if game and game.abil:
+			if Input.is_action_just_pressed("k_e"):
+				game.abil.try_ability("q")
+			elif Input.is_action_just_pressed("k_f"):
+				game.abil.try_ability("e")
+			elif Input.is_action_just_pressed("k_r"):
+				game.abil.try_ability("r")
 	sim_jump = false
 	var move := f * mz + r * mx
 	if move.length_squared() > 1.0:
@@ -314,6 +329,12 @@ func _melee_hit(st: Dictionary) -> void:
 		game.shake(0.08)
 
 
+func heal(n: float) -> void:
+	if n <= 0.0 or dead:
+		return
+	hp = minf(max_hp, hp + n)
+
+
 ## Recibir dano (TG.hit en la web).
 func hurt(amount: float, from: Vector3) -> void:
 	if dead or inv > 0.0:
@@ -325,6 +346,8 @@ func hurt(amount: float, from: Vector3) -> void:
 			d *= 0.25
 			stam = maxf(0.0, stam - amount * 1.2)
 			Fx.burst(game, global_position + Vector3(0, 1.3, 0) + fwd_of(yaw) * 0.5, Color(1, 0.9, 0.6), 10, 4.0, 0.25)
+	if armor_t > 0.0:
+		d *= 0.5
 	hp -= d
 	hurt_t = 0.3
 	if game:

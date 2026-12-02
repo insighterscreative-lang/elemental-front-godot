@@ -149,6 +149,15 @@ func _process(_dt: float) -> void:
 	_mana.size.x = (BAR_W - 2) * clampf(player.mana / player.max_mana, 0, 1)
 	_stam.size.x = (BAR_W - 2) * clampf(player.stam / 100.0, 0, 1)
 	_hp_txt.text = "%s   %d / %d" % [str(Game.EL[player.el]["n"]).to_upper(), int(player.hp), int(player.max_hp)]
+	var keys := ["q", "e"]
+	for i in 2:
+		var cdv: float = player.cds[keys[i]]
+		var nm: String = str(Game.EL[player.el]["ab"][i])
+		_ab[i].text = nm if cdv <= 0.0 else "%.1f" % cdv
+		(_ab[i].get_parent().get_parent() as Control).modulate.a = 1.0 if cdv <= 0.0 else 0.55
+	var ur := player.ult >= 100.0
+	_ab[2].text = str(Game.EL[player.el]["ab"][2]) if ur else "%d%%" % int(player.ult)
+	(_ab[2].get_parent().get_parent() as Control).modulate.a = 1.0 if ur else 0.55
 	if _dash_p:
 		var k := clampf(player.dash_cd / maxf(0.01, player.dash_max), 0, 1)
 		_dash_p.modulate.a = 1.0 - k * 0.65
