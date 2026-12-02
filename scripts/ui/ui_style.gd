@@ -11,6 +11,7 @@ static var _f := {}
 
 
 static func font(name: String) -> FontFile:
+	name = name.trim_suffix(".woff2")
 	if not _f.has(name):
 		_f[name] = load("res://assets/fonts/%s.woff2" % name)
 	return _f[name]

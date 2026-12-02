@@ -100,9 +100,7 @@ func _ready() -> void:
 	netp.game = self
 	netp.visible = false
 	ui.add_child(netp)
-	menu.online_pressed.connect(func():
-		menu.visible = false
-		netp.open())
+	menu.online_pressed.connect(func(): netp.open())
 	netp.closed.connect(func(): menu.visible = true)
 	sett = Settings.new()
 	sett.visible = false
@@ -535,7 +533,7 @@ func _face_nearest() -> void:
 		player.yaw = cam.yaw
 
 
-const _MSHOTS := ["duelos", "asedio", "justa", "entreno", "oleadas", "jefes", "cust", "cust_w", "cust_d", "cust_ed", "cust_pk", "cfg", "cfg_c", "cfg_s"]
+const _MSHOTS := ["online", "duelos", "asedio", "justa", "entreno", "oleadas", "jefes", "cust", "cust_w", "cust_d", "cust_ed", "cust_pk", "cfg", "cfg_c", "cfg_s"]
 var _ms_i := 0
 
 
@@ -550,6 +548,8 @@ func _menu_shots() -> void:
 		return
 	var k: String = _MSHOTS[_ms_i]
 	match k:
+		"online":
+			netp.open()
 		"cust_w":
 			menu._cu_tab = "w"
 			menu._build_panel()
@@ -569,6 +569,7 @@ func _menu_shots() -> void:
 			menu._cfg_tab = "s"
 			menu._build_panel()
 		_:
+			netp.visible = false
 			menu._close_picker()
 			menu.open_mode(k)
 	_ms_i += 1

@@ -525,9 +525,9 @@ func _opt(k: String, v) -> void:
 
 func _ttl(t: String, el: Color) -> Control:
 	var l := WUI.lbl(t, 58, Color.WHITE.lerp(el, 0.45), WUI.cinzel(true), 10)
-	l.add_theme_color_override("font_shadow_color", Color(el.r, el.g, el.b, 0.4))
+	l.add_theme_color_override("font_shadow_color", Color(el.r, el.g, el.b, 0.18))
 	l.add_theme_constant_override("shadow_offset_y", 0)
-	l.add_theme_constant_override("shadow_outline_size", 22)
+	l.add_theme_constant_override("shadow_outline_size", 18)
 	var c := MarginContainer.new()
 	c.add_theme_constant_override("margin_top", 0)
 	c.add_child(l)
