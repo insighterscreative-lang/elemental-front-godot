@@ -199,27 +199,21 @@ func _attach(file: String, node: String, side: String) -> Node3D:
 
 ## Calcula como queda el arma en la mano a partir de los huesos de los dedos.
 func _grip_frame(hb: int, side: String) -> Transform3D:
+	# El mango cruza la palma y la hoja sale por el lado del pulgar.
 	var hand := skel.get_bone_global_rest(hb)
 	var idx := _bone(side + "HandIndex1")
-	var pin := _bone(side + "HandPinky1")
-	if pin < 0:
-		pin = _bone(side + "HandRing1")
-	var mid := _bone(side + "HandMiddle1")
-	if idx < 0 or pin < 0 or mid < 0:
+	var thb := _bone(side + "HandThumb1")
+	if idx < 0 or thb < 0:
 		return Transform3D.IDENTITY
 	var inv := hand.affine_inverse()
 	var pi := inv * skel.get_bone_global_rest(idx).origin
-	var pp := inv * skel.get_bone_global_rest(pin).origin
-	var pm := inv * skel.get_bone_global_rest(mid).origin
-	var fing := pm.normalized()
-	var z := (pp - pi).normalized()
-	if side == "Left":
-		z = -z
+	var pt := inv * skel.get_bone_global_rest(thb).origin
+	var fing := pi.normalized()
+	var z := (pt - fing * pt.dot(fing)).normalized()
 	var x := fing.cross(z).normalized()
 	var y := z.cross(x).normalized()
 	var b := Basis(x, y, z).orthonormalized()
-	# Una mano real cierra el puno: el mango queda dentro de la palma
-	var pos := pm * 0.55 + x * pm.length() * 0.25
+	var pos := pi * 0.55
 	return Transform3D(b.scaled(Vector3.ONE / maxf(0.0001, hand.basis.get_scale().x)), pos)
 
 
