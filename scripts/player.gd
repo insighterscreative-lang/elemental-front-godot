@@ -90,6 +90,7 @@ var poison_tick := 0.5
 var imbue_t := 0.0
 var imb_cd := 0.0
 var guard := 100.0
+var _chg_hits := 0
 var guard_delay := 0.0
 var guard_broken_t := 0.0
 var d_mode := false
@@ -168,7 +169,7 @@ func _physics_process(dt: float) -> void:
 	mana = minf(max_mana, mana + 9.0 * dt)
 	var regen_ok: bool = float(sx.get("noRegen", 0.0)) <= 0.0
 	if stam_delay <= 0.0 and regen_ok:
-		stam = minf(100.0, stam + (16.0 if on_ground else 5.0) * dt)
+		stam = minf(100.0, stam + (16.0 if on_ground else 5.0) * (1.0 + 0.08 * Game.card_lv(self, "alie")) * dt)
 
 	var cam_yaw := cam.yaw if cam else yaw
 	var f := fwd_of(cam_yaw)
@@ -224,7 +225,7 @@ func _physics_process(dt: float) -> void:
 	# Sprint mientras se mantiene el dash (como en la web)
 	sprint = held_dash and move.length_squared() > 0.01 and stam > 5.0 and on_ground
 	if sprint:
-		stam -= 14.0 * dt
+		stam -= 14.0 * (1.0 - 0.06 * Game.card_lv(self, "impu")) * dt
 		stam_delay = 0.6
 
 	if want_dash:
@@ -295,7 +296,7 @@ func _start_dash(d: Vector3) -> void:
 	var dist: float = p[0]
 	var dur: float = p[1]
 	dash = {"dir": d.normalized(), "v": dist / dur, "t": dur}
-	dash_cd = p[2] * (game.powers.dash_k() if game and game.powers and Game.sel_mode == "oleadas" else 1.0)
+	dash_cd = p[2] * (1.0 - 0.08 * Game.card_lv(self, "prop")) * (game.powers.dash_k() if game and game.powers and Game.sel_mode == "oleadas" else 1.0)
 	dash_max = dash_cd
 	Sfx.play("dash")
 	if game and game.abk:
@@ -503,7 +504,13 @@ func _imbue() -> void:
 				heal(max_hp * 0.02)})
 		Sfx.play("light")
 		return
-	imbue_t = 6.0
+	imbue_t = 6.0 + 0.5 * Game.card_lv(self, "clarga")
+	_chg_hits = 0
+	var ch := Game.card_lv(self, "chisp")
+	if ch > 0:
+		for e in game.abil.in_radius(global_position, 4.0):
+			e.hit(8.0 * ch, {"color": Game.el_color("rayo")})
+			Fx.bolt(game, global_position + Vector3(0, 1.2, 0), e.center(), Game.el_color("rayo"), 0.1, 0.2)
 	Fx.flash(game, global_position + Vector3(0, 1.3, 0), Game.el_color(el), 3.0, 8.0, 0.25)
 	Sfx.play({"rayo": "zap", "fuego": "fire", "aire": "wind", "luz": "chime", "oscuridad": "dark", "tierra": "rock"}.get(el, "magic"))
 
@@ -512,6 +519,11 @@ func _imbue() -> void:
 func imbue_mul() -> float:
 	if imbue_t <= 0.0:
 		return 1.0
+	var card := 1.0 + 0.03 * Game.card_lv(self, "dens") + 0.03 * Game.card_lv(self, "lint")
+	return card * _imbue_base()
+
+
+func _imbue_base() -> float:
 	match el:
 		"rayo":
 			return 1.6 if weapon == "lanza" else (1.0 if weapon == "martillo" else 1.4)
@@ -527,6 +539,29 @@ func imbue_mul() -> float:
 func imbue_hit(e) -> void:
 	if imbue_t <= 0.0 or not is_instance_valid(e):
 		return
+	_chg_hits += 1
+	var L := func(id: String) -> int: return Game.card_lv(self, id)
+	if L.call("elec") > 0:
+		e.stun = maxf(e.stun, 0.06 * L.call("elec"))
+	if L.call("tercer") > 0 and _chg_hits % 3 == 0:
+		Fx.sphere(game, e.center(), Game.el_color("fuego"), 0.3, 2.5, 0.3, 0.6)
+		for x in game.abil.in_radius(e.global_position, 2.5):
+			x.hit(6.0 * L.call("tercer"), {"color": Game.el_color("fuego")})
+	if L.call("esq") > 0:
+		for x in game.abil.in_radius(e.global_position, 2.5):
+			if x != e:
+				x.hit(4.0 * L.call("esq"), {"color": Game.el_color("tierra")})
+	if L.call("cost") > 0:
+		game.abk.sx_set(self, "crust", 2.0)
+	if L.call("desl") > 0:
+		game.abk.sx_set(e, "blind", 0.2 * L.call("desl"))
+	if L.call("lastre") > 0:
+		e.slow = maxf(e.slow, 0.4 * L.call("lastre"))
+	if L.call("doble") > 0:
+		var ee = e
+		game.abil.later(0.15, func():
+			if is_instance_valid(ee) and ee.alive:
+				ee.hit(8.0 * 0.1 * L.call("doble") * 3.0, {"color": Game.el_color("aire")}))
 	match el:
 		"rayo":
 			e.slow = maxf(e.slow, 2.0 if weapon == "martillo" else 3.0)
@@ -534,10 +569,10 @@ func imbue_hit(e) -> void:
 				e.stun = maxf(e.stun, 0.5)
 			Fx.bolt(game, e.center(), e.center() + Vector3(randf_range(-0.6, 0.6), 0.8, randf_range(-0.6, 0.6)), Game.el_color("rayo"), 0.08, 0.2)
 		"fuego":
-			e.burn = maxf(e.burn, 5.0)
+			e.burn = maxf(e.burn, 5.0 + 0.5 * Game.card_lv(self, "brasa"))
 			e.burn_dps = maxf(e.burn_dps, 9.0)
 		"oscuridad":
-			e.poison = maxf(e.poison, 5.0)
+			e.poison = maxf(e.poison, 5.0 + 0.5 * Game.card_lv(self, "vlento"))
 
 
 func _dots(dt: float) -> void:
@@ -575,7 +610,7 @@ func hurt_ab(d: float, src, o: Dictionary) -> void:
 	if hp >= h0 or dead:
 		return
 	if o.has("stun"):
-		stun_t = maxf(stun_t, float(o["stun"]))
+		stun_t = maxf(stun_t, float(o["stun"]) * (1.0 - 0.06 * Game.card_lv(self, "ten")))
 		atk = {}
 	if o.has("knock") and float(sx.get("steady", 0.0)) <= 0.0:
 		launch_v = o["knock"]

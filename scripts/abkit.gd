@@ -394,6 +394,10 @@ func dmg_in_k(x, from) -> float:
 	k *= 1.0 - 0.02 * Game.card_lv(x, "tem")
 	if sx_on(x, "vuln"):
 		k *= 1.3
+	if sx_on(x, "crust"):
+		k *= 1.0 - 0.03 * Game.card_lv(x, "cost")
+	if x is Player and x.imbue_t > 0.0:
+		k *= 1.0 - 0.03 * Game.card_lv(x, "aura")
 	if sx_on(x, "windSh"):
 		k *= 0.2
 	if sx_on(x, "coraza"):

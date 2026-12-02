@@ -244,7 +244,7 @@ func hit(amount: float, o: Dictionary) -> float:
 	flash = 0.15
 	Fx.number(game, global_position + Vector3(0, 2.4, 0), str(int(round(d))), col)
 	if not o.get("dot", false) and game and game.player:
-		game.player.ult = minf(100.0, game.player.ult + d * 0.05 * (1.0 + float(game.shop.m["ult"])))
+		game.player.ult = minf(100.0, game.player.ult + d * 0.05 * (1.0 + 0.06 * Game.card_lv(game.player, "vol")) * (1.0 + float(game.shop.m["ult"])))
 	if hp <= 0.0:
 		hp = 0.0
 		alive = false
@@ -274,7 +274,7 @@ func _ghost_hit(amount: float, o: Dictionary) -> float:
 	flash = 0.15
 	Fx.number(game, global_position + Vector3(0, 2.4, 0), str(int(round(d))), o.get("color", Color.WHITE))
 	if not o.get("dot", false):
-		game.player.ult = minf(100.0, game.player.ult + d * 0.05)
+		game.player.ult = minf(100.0, game.player.ult + d * 0.05 * (1.0 + 0.06 * Game.card_lv(game.player, "vol")))
 	return d
 
 
