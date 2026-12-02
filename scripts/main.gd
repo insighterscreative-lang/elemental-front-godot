@@ -711,12 +711,37 @@ func _shots(dt: float) -> void:
 							if a.has_n:
 								na += 1
 						print("COOPTEST asedio ", _atk_el, " cargado=", siege.loaded, " invitado=", siege.guest, " t=", snappedf(siege.t, 0.1), " fase=", siege.phase, " sincronizados=", na, "/", siege.A.size(), " luz=", siege.alive_n[0], " lucifer=", siege.alive_n[1])
+			if siege and siege.loaded and _test_t > 8.0 and _test_t - dt <= 8.0 and "--fin" in OS.get_cmdline_user_args():
+				if not siege.cin.is_empty():
+					siege._cine_end()
+				siege.cin0 = true
+				siege.intro_done = true
+				if siege.intro_set:
+					siege.intro_set = false
+					siege._shield_mesh(false)
+					cam.fp_body = false
+					cam.zoom_t = CameraRig.CAM_DEF
+				# Prueba del circulo compartido: los dos junto a un orco con la batalla ya abierta
+				for a in siege.A:
+					if a.team == 1 and a.alive and a.type == "o_gue":
+						player.global_position = Vector3(a.x + (2.0 if _atk_el == "guest" else 0.0), 0.1, a.z + 4.0)
+						break
+				if _atk_el == "host":
+					siege.cin0 = true
+					siege.intro_done = true
+					siege.phase = 2
+					siege.hold_done = true
+					siege.endgame = true
+					siege.eg_t0 = siege.t
+			if siege and _test_t > 40.0 and _test_t - dt <= 40.0:
+				print("COOPTEST duelo ", _atk_el, " rival=", siege.duel_real != null, " circulo=", not siege.ring.is_empty(), " compartido=", siege._share, " reales=", enemies.size())
+				_shot("coop_duelo_" + _atk_el)
 			if siege and _atk_el == "guest" and int(_test_t * 2.0) != int((_test_t - dt) * 2.0):
 				for o in siege.each(player.global_position.x, player.global_position.z - 1.0, 4.0):
 					if o.team == 1 and o.alive:
 						siege.damage(o, 30.0, true)
 						break
-			if _test_t > 26.0:
+			if _test_t > (44.0 if "--fin" in OS.get_cmdline_user_args() else 26.0):
 				get_tree().quit()
 		return
 	if _test_step >= 110 and _test_step < 120:
