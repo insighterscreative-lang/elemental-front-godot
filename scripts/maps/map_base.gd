@@ -264,6 +264,16 @@ static func _nat_xf(n: Node3D) -> Transform3D:
 	return t
 
 
+static func _nat_xf_of(n: Node3D, root: Node) -> Transform3D:
+	var t := n.transform
+	var p := n.get_parent()
+	while p and p != root:
+		if p is Node3D:
+			t = (p as Node3D).transform * t
+		p = p.get_parent()
+	return t
+
+
 static func _all(n: Node) -> Array:
 	var out := [n]
 	for c in n.get_children():

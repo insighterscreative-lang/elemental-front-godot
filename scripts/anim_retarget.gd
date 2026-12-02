@@ -282,3 +282,10 @@ static func _cal(X: Dictionary, K: Dictionary, n: String) -> Quaternion:
 	if dx.length_squared() < 0.5 or dk.length_squared() < 0.5 or dk.dot(dx) > 0.99999:
 		return Quaternion.IDENTITY
 	return Quaternion(dk, dx)
+
+
+static func _all_nodes(n: Node) -> Array:
+	var out := [n]
+	for c in n.get_children():
+		out.append_array(_all_nodes(c))
+	return out

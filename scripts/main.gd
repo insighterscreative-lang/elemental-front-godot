@@ -16,9 +16,10 @@ var abil: Abilities
 var pause: PauseMenu
 var shop: Shop
 var powers: Powers
+var joust: Joust
 var _t := 0.0
 var menu_map_hook := false
-const MAP_SCRIPTS := {"santuario": "res://scripts/maps/map_santuario.gd", "elfo": "res://scripts/maps/map_elfo.gd", "camelot": "res://scripts/maps/map_camelot.gd"}
+const MAP_SCRIPTS := {"liza": "res://scripts/maps/map_liza.gd", "santuario": "res://scripts/maps/map_santuario.gd", "elfo": "res://scripts/maps/map_elfo.gd", "camelot": "res://scripts/maps/map_camelot.gd"}
 var enemies: Array = []
 var projs: Array[Projectile] = []
 var wave := 0
@@ -136,6 +137,13 @@ func _on_element(el: String) -> void:
 
 func show_menu() -> void:
 	_clear_enemies()
+	if joust:
+		joust.cleanup()
+		joust = null
+	player.visible = true
+	if map.get_script().resource_path != MAP_SCRIPTS.get(Game.sel_map, ""):
+		_load_map(Game.sel_map)
+	player.global_position = Vector3(0, 0.1, 6)
 	state = "menu"
 	menu.visible = true
 	hud.visible = false
@@ -171,6 +179,21 @@ func start_game() -> void:
 	powers.reset()
 	player.hp = player.max_hp
 	duel_round = 0
+	if joust:
+		joust.cleanup()
+		joust = null
+	player.visible = true
+	if Game.sel_mode == "justa":
+		_load_map("liza")
+		player.visible = false
+		player.input_enabled = false
+		cam.active = false
+		hud.visible = false
+		joust = Joust.new()
+		add_child(joust)
+		joust.start(self)
+		wave_state = "justa"
+		return
 	if Game.sel_mode == "oleadas":
 		var fm: String = Factions.FAC_MAP.get(Game.sel_fac, "santuario")
 		if map.get_script().resource_path != MAP_SCRIPTS.get(fm, ""):
@@ -199,6 +222,8 @@ func start_game() -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if state != "play":
 		return
+	if joust:
+		joust.input(e)
 	if e.is_action_pressed("ui_pause"):
 		_pause()
 	elif e is InputEventMouseButton and e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
@@ -311,6 +336,12 @@ func _autotest(dt: float) -> void:
 					_tick_play(1.0 / 60.0)
 					player._attack(cam.yaw)
 				print("AUTOTEST duelo vida_rival=", enemies[0].hp if enemies.size() > 0 else -1.0, " vida=", player.hp)
+				Game.sel_mode = "justa"
+				start_game()
+				for i in 900:
+					_tick_play(1.0 / 60.0)
+				print("AUTOTEST justa fase=", joust.ph if joust else "?", " pasada=", joust.pass_n if joust else -1)
+				show_menu()
 				Game.sel_mode = "oleadas"
 				print("AUTOTEST enemigos=", enemies.size(), " muertes=", kills, " vida=", player.hp, " oleada=", wave, " proyectiles=", projs.size())
 				player.sim_move = Vector2.ZERO
@@ -490,6 +521,27 @@ func _shots(dt: float) -> void:
 		41:
 			if _test_t > 0.5:
 				_shot("s_pausa")
+				pause.visible = false
+				Game.sel_mode = "justa"
+				start_game()
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				_test_t = 0.0
+				_test_step = 42
+		42:
+			if joust:
+				if _test_t > 4.5 and _test_t - get_process_delta_time() <= 4.5:
+					_shot("j_1_listos")
+				if _test_t > 7.0 and _test_t - get_process_delta_time() <= 7.0:
+					_shot("j_2_carga")
+				if joust.ph == "inst" and _atk_el != "inst":
+					_atk_el = "inst"
+					joust._choose(1)
+					_shot("j_3_postura")
+				if joust.ph == "imp" and _atk_el != "imp":
+					_atk_el = "imp"
+					_shot("j_4_impacto")
+			if _test_t > 16.0:
+				Game.sel_mode = "oleadas"
 				get_tree().quit()
 				_test_step = 99
 		22:
@@ -692,7 +744,18 @@ func on_player_dead() -> void:
 			hud.banner("HAS CAIDO", "OLEADA %d   PUNTOS %d" % [wave, score])
 
 
+func end_joust() -> void:
+	if joust:
+		joust.cleanup()
+		joust = null
+	player.visible = true
+	show_menu()
+
+
 func _tick_play(dt: float) -> void:
+	if joust:
+		joust.tick(dt)
+		return
 	var alive_n := 0
 	for i in range(enemies.size() - 1, -1, -1):
 		var e = enemies[i]

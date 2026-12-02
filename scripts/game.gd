@@ -19,6 +19,7 @@ const MODES := {
 	"oleadas": "Oleadas",
 	"duelo": "Duelos",
 	"jefes": "Jefes",
+	"justa": "Justa",
 	"entreno": "Entrenamiento",
 }
 
