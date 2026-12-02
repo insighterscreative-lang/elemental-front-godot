@@ -148,7 +148,11 @@ func _build_anims() -> void:
 			var nm: String = c[2]
 			if own and OWN.has(nm) and own.has_animation(OWN[nm]):
 				continue
-			var a := AnimRetarget.retarget(c[0], c[1], skel, sp, c[3], nm in ATK_CLIPS)
+			var a: Animation
+			if c[0] == SRC_FH:
+				a = AnimRetarget.retarget_local(c[0], c[1], skel, sp, SRC_BASE, c[3])
+			else:
+				a = AnimRetarget.retarget(c[0], c[1], skel, sp, c[3], nm in ATK_CLIPS)
 			if a:
 				lib.add_animation(nm, a)
 		if own:

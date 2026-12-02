@@ -204,3 +204,78 @@ static func retarget(src_path: String, clip: String, dst: Skeleton3D, dst_path: 
 				hp = a.position_track_interpolate(pos_tr[s_hips], tm)
 			out.position_track_insert_key(hip_tr, tm, hp * hk)
 	return out
+
+
+
+## Version fiel a kClip() de la web: rotaciones locales con calibracion por
+## direccion del hueso hijo, usando el reposo del esqueleto xbot como origen.
+## La cadera no se toca (la web filtra Hips en los clips de ataque).
+static func retarget_local(src_path: String, clip: String, dst: Skeleton3D, dst_path: String, rest_path: String, loop := false) -> Animation:
+	var S := source(src_path)
+	var R := source(rest_path)
+	if S.is_empty() or R.is_empty():
+		return null
+	var sap: AnimationPlayer = S["player"]
+	var ssk: Skeleton3D = S["skel"]
+	var xsk: Skeleton3D = R["skel"]
+	if not sap.has_animation(clip):
+		return null
+	var a: Animation = sap.get_animation(clip)
+	var X := _rest_info(xsk)
+	var K := _rest_info(dst)
+	var out := Animation.new()
+	out.length = a.length
+	out.loop_mode = Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
+	for t in a.get_track_count():
+		if a.track_get_type(t) != Animation.TYPE_ROTATION_3D:
+			continue
+		var p := a.track_get_path(t)
+		if p.get_subname_count() == 0:
+			continue
+		var n := norm(p.get_concatenated_subnames())
+		if n == "Hips" or not X.has(n) or not K.has(n):
+			continue
+		var x: Dictionary = X[n]
+		var k: Dictionary = K[n]
+		var xp: Quaternion = (X[x["par"]]["q"] as Quaternion) if x["par"] != "" and X.has(x["par"]) else Quaternion.IDENTITY
+		var kp: Quaternion = (K[k["par"]]["q"] as Quaternion) if k["par"] != "" and K.has(k["par"]) else Quaternion.IDENTITY
+		var A: Quaternion = kp.inverse() * _cal(X, K, k["par"]).inverse() * xp
+		var B: Quaternion = (x["q"] as Quaternion).inverse() * _cal(X, K, n) * (k["q"] as Quaternion)
+		var ti := out.add_track(Animation.TYPE_ROTATION_3D)
+		out.track_set_path(ti, NodePath(dst_path + ":" + str(k["name"])))
+		var nf := maxi(2, int(round(a.length * FPS)) + 1)
+		for f in nf:
+			var tm := minf(a.length, float(f) / FPS)
+			var q: Quaternion = a.rotation_track_interpolate(t, tm)
+			out.rotation_track_insert_key(ti, tm, (A * q * B).normalized())
+	return out
+
+
+static func _rest_info(sk: Skeleton3D) -> Dictionary:
+	var out := {}
+	for i in sk.get_bone_count():
+		var n := norm(sk.get_bone_name(i))
+		var par := sk.get_bone_parent(i)
+		var kids := sk.get_bone_children(i)
+		out[n] = {
+			"name": sk.get_bone_name(i),
+			"q": sk.get_bone_global_rest(i).basis.get_rotation_quaternion(),
+			"p": sk.get_bone_global_rest(i).origin,
+			"par": norm(sk.get_bone_name(par)) if par >= 0 else "",
+			"ch": norm(sk.get_bone_name(kids[0])) if kids.size() > 0 else "",
+		}
+	return out
+
+
+static func _cal(X: Dictionary, K: Dictionary, n: String) -> Quaternion:
+	if n == "" or n == "Hips" or not X.has(n) or not K.has(n):
+		return Quaternion.IDENTITY
+	var x: Dictionary = X[n]
+	var k: Dictionary = K[n]
+	if x["ch"] == "" or k["ch"] == "" or not X.has(x["ch"]) or not K.has(k["ch"]):
+		return Quaternion.IDENTITY
+	var dx: Vector3 = ((X[x["ch"]]["p"] as Vector3) - (x["p"] as Vector3)).normalized()
+	var dk: Vector3 = ((K[k["ch"]]["p"] as Vector3) - (k["p"] as Vector3)).normalized()
+	if dx.length_squared() < 0.5 or dk.length_squared() < 0.5 or dk.dot(dx) > 0.99999:
+		return Quaternion.IDENTITY
+	return Quaternion(dk, dx)
