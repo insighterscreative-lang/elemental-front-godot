@@ -39,7 +39,16 @@ func try_ability(k: String) -> void:
 	_run(p.el, k)
 
 
+const SND := {
+	"rayo": ["zap", "zap", "thunder"], "fuego": ["fire", "fire", "fire"], "tierra": ["rock", "rock", "quake"],
+	"aire": ["wind", "wind", "wind"], "luz": ["light", "chime", "light"], "oscuridad": ["dark", "dark", "dark"],
+}
+
+
 func _run(el: String, k: String) -> void:
+	var idx: int = {"q": 0, "e": 1, "r": 2}[k]
+	if SND.has(el):
+		Sfx.play(SND[el][idx])
 	var m := "_%s_%s" % [el, k]
 	if has_method(m):
 		call(m)
@@ -206,6 +215,7 @@ func blocked_at(p: Vector3, r: float) -> bool:
 
 
 func explode_at(p: Vector3, r: float, dmg: float, c: Color, o := {}) -> void:
+	Sfx.play("boom")
 	Fx.sphere(game, p, c, 0.5, r, 0.35, 0.7)
 	Fx.sphere(game, p, Color.WHITE, 0.3, r * 0.45, 0.22, 0.6)
 	Fx.ring(game, p, c, 0.4, r * 1.05, 0.45)

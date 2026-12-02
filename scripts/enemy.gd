@@ -152,6 +152,7 @@ func hit(amount: float, o: Dictionary) -> float:
 
 func _die() -> void:
 	alive = false
+	Sfx.play("die", -4.0)
 	death_t = 0.0
 	_bar.visible = false
 	_bar_bg.visible = false

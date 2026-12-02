@@ -79,7 +79,7 @@ func _ready() -> void:
 	music.stream = ms
 	music.volume_db = -10.0
 	add_child(music)
-	if not Game.autotest:
+	if not Game.autotest and Game.shots_dir == "":
 		music.play()
 
 	show_menu()
@@ -441,6 +441,7 @@ func next_wave() -> void:
 	spawn_cap = P["cap"]
 	wave_state = "inter"
 	wave_timer = 3.4
+	Sfx.play("wave")
 	if hud:
 		hud.banner(P["t"], P["s"])
 
@@ -491,6 +492,7 @@ func enemy_shoot(from: Vector3, dir: Vector3, speed: float, dmg: float, c: Color
 	var pr := Projectile.new()
 	add_child(pr)
 	pr.setup(self, from, dir, speed, dmg, c, r, true)
+	Sfx.play("shoot", -6.0)
 	projs.append(pr)
 
 

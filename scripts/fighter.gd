@@ -106,6 +106,7 @@ func hit(amount: float, o: Dictionary) -> float:
 		v.y = 0
 		if v.normalized().dot(fwd()) > 0.3:
 			d *= 0.25
+			Sfx.play("block")
 			Fx.burst(game, center() + fwd() * 0.5, Color(1, 0.9, 0.6), 10, 4.0, 0.25)
 			col = Color(0.8, 0.85, 0.9)
 	hp -= d
@@ -133,6 +134,7 @@ func hit(amount: float, o: Dictionary) -> float:
 	if hp <= 0.0:
 		hp = 0.0
 		alive = false
+		Sfx.play("die")
 		death_t = 0.0
 		_bar.visible = false
 		_bar_bg.visible = false
@@ -268,6 +270,7 @@ func _attack() -> void:
 	# Pausa entre combos como un luchador real
 	combo_t = float(st["t"]) + (randf_range(0.6, 1.4) if combo == 0 else 0.15)
 	atk = {"step": st, "t": 0.0, "done": false}
+	Sfx.swing(st.get("heavy", false), weapon)
 	_drive()
 
 

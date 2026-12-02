@@ -172,6 +172,7 @@ func _physics_process(dt: float) -> void:
 	if want_jump and dash.is_empty() and (on_ground or jumps < max_jumps):
 		vy = JUMP_V
 		on_ground = false
+		Sfx.play("jump")
 		jumps += 1
 		if model:
 			model.play("jump", 0.1)
@@ -233,6 +234,7 @@ func _start_dash(d: Vector3) -> void:
 	dash = {"dir": d.normalized(), "v": dist / dur, "t": dur}
 	dash_cd = p[2]
 	dash_max = p[2]
+	Sfx.play("dash")
 
 
 func _attack(cam_yaw: float) -> void:
@@ -255,6 +257,7 @@ func _attack(cam_yaw: float) -> void:
 	combo_t = float(st["t"]) + 0.6
 	yaw = cam_yaw
 	atk = {"step": st, "t": 0.0, "done": false, "queued": false}
+	Sfx.swing(st.get("heavy", false), weapon)
 	_drive_attack()
 
 
@@ -267,6 +270,7 @@ func _shoot(cam_yaw: float) -> void:
 	var from := global_position + Vector3(0, 1.45, 0) + fwd_of(yaw) * 0.6
 	var dir := Vector3(sin(cam.yaw) * cos(cam.pitch), -sin(cam.pitch) + 0.08, cos(cam.yaw) * cos(cam.pitch)) if cam else fwd_of(yaw)
 	game.player_shoot(from, dir, float(W["speed"]), float(W["dmg"]), Game.el_color(el))
+	Sfx.play("bow")
 	if model:
 		model.play("slash", 0.06, 2.0)
 
@@ -351,6 +355,7 @@ func _melee_hit(st: Dictionary) -> void:
 		if weapon == "martillo":
 			e.slow = maxf(e.slow, 0.8)
 		e.damage(float(st["dmg"]) * float(t["m"]), (t["v"] as Vector3) * (7.0 if heavy else 3.0), c)
+		Sfx.hit(heavy, weapon)
 		Fx.burst(game, e.center(), c, 10, 5.0, 0.3)
 	if heavy:
 		game.shake(0.08)
@@ -372,11 +377,13 @@ func hurt(amount: float, from: Vector3) -> void:
 		if v.dot(fwd_of(yaw)) > 0.3:
 			d *= 0.25
 			stam = maxf(0.0, stam - amount * 1.2)
+			Sfx.play("block")
 			Fx.burst(game, global_position + Vector3(0, 1.3, 0) + fwd_of(yaw) * 0.5, Color(1, 0.9, 0.6), 10, 4.0, 0.25)
 	if armor_t > 0.0:
 		d *= 0.5
 	hp -= d
 	hurt_t = 0.3
+	Sfx.play("hurt", -3.0)
 	if game:
 		game.shake(0.1)
 		Fx.number(game, global_position + Vector3(0, 2.2, 0), str(int(round(d))), Color8(0xff, 0x5a, 0x4a))
