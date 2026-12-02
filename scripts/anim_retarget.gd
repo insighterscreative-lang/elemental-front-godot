@@ -62,7 +62,7 @@ static func source(path: String) -> Dictionary:
 
 ## Devuelve una Animation lista para el esqueleto destino.
 ## dst_path: ruta del Skeleton3D relativa al root_node del AnimationPlayer destino.
-static func retarget(src_path: String, clip: String, dst: Skeleton3D, dst_path: String, loop := true) -> Animation:
+static func retarget(src_path: String, clip: String, dst: Skeleton3D, dst_path: String, loop := true, keep_hips := false) -> Animation:
 	var S := source(src_path)
 	if S.is_empty():
 		return null
@@ -136,7 +136,7 @@ static func retarget(src_path: String, clip: String, dst: Skeleton3D, dst_path: 
 		out.track_set_path(ti, NodePath(dst_path + ":" + dst.get_bone_name(i)))
 		otr[i] = ti
 	var hip_tr := -1
-	if t_hips >= 0:
+	if t_hips >= 0 and not keep_hips:
 		hip_tr = out.add_track(Animation.TYPE_POSITION_3D)
 		out.track_set_path(hip_tr, NodePath(dst_path + ":" + dst.get_bone_name(t_hips)))
 
@@ -182,7 +182,10 @@ static func retarget(src_path: String, clip: String, dst: Skeleton3D, dst_path: 
 			var pg: Quaternion = tg[par] if (par >= 0 and tg[par] != null) else Quaternion.IDENTITY
 			var si: int = tmap[i]
 			var want: Quaternion
-			if si >= 0:
+			if keep_hips and i == t_hips:
+				# Como en la web: los ataques no tocan la cadera (filtran Hips)
+				want = pg * dst.get_bone_rest(i).basis.get_rotation_quaternion()
+			elif si >= 0:
 				var d: Quaternion = sg[si] * (sgr[si] as Quaternion).inverse()
 				want = d * tgr[i]
 				if tchild.has(i):
@@ -195,7 +198,7 @@ static func retarget(src_path: String, clip: String, dst: Skeleton3D, dst_path: 
 			tg[i] = want.normalized()
 			var local: Quaternion = (pg.inverse() * want).normalized()
 			out.rotation_track_insert_key(otr[i], tm, local)
-		if hip_tr >= 0:
+		if hip_tr >= 0 and not keep_hips:
 			var hp := ssk.get_bone_rest(s_hips).origin
 			if pos_tr.has(s_hips):
 				hp = a.position_track_interpolate(pos_tr[s_hips], tm)

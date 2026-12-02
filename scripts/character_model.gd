@@ -6,6 +6,11 @@ extends Node3D
 const SRC_BASE := "res://assets/models/xbot.glb"
 const SRC_FH := "res://assets/models/xb_fh.glb"
 ## Clips que se preparan al cargar: [archivo, clip origen, nombre final, bucle]
+## Animaciones propias hechas en Blender (Rayo): nombre del juego -> nombre en el archivo
+const OWN := {"idle": "p_idle", "walk": "p_walk", "run": "p_run", "slash": "p_atk1", "slash3": "p_atk2", "slash5": "p_atk3", "block": "p_block", "dash": "p_dash", "hit": "p_hit", "death": "p_death"}
+const OWN_LOOP := ["idle", "walk", "run"]
+## Clips de ataque: la cadera queda como en la animacion base (igual que la web)
+const ATK_CLIPS := ["slash", "slash3", "slash5", "block", "jump"]
 const CLIPS := [
 	[SRC_BASE, "idle", "idle", true],
 	[SRC_BASE, "walk", "walk", true],
@@ -131,10 +136,29 @@ func _build_anims() -> void:
 	else:
 		lib = AnimationLibrary.new()
 		var sp := str(model.get_path_to(skel))
+		var own := AnimRetarget.find_player(model)
 		for c in CLIPS:
-			var a := AnimRetarget.retarget(c[0], c[1], skel, sp, c[3])
+			var nm: String = c[2]
+			if own and OWN.has(nm) and own.has_animation(OWN[nm]):
+				continue
+			var a := AnimRetarget.retarget(c[0], c[1], skel, sp, c[3], nm in ATK_CLIPS)
 			if a:
-				lib.add_animation(c[2], a)
+				lib.add_animation(nm, a)
+		if own:
+			for nm in OWN:
+				if own.has_animation(OWN[nm]):
+					var a: Animation = own.get_animation(OWN[nm]).duplicate()
+					# Rutas relativas al modelo (el reproductor propio cuelga del modelo)
+					var base := str(model.get_path_to(own.get_node(own.root_node)))
+					for t in a.get_track_count():
+						var tp := str(a.track_get_path(t))
+						if base != "." and base != "":
+							a.track_set_path(t, NodePath(base + "/" + tp))
+					a.loop_mode = Animation.LOOP_LINEAR if nm in OWN_LOOP else Animation.LOOP_NONE
+					if lib.has_animation(nm):
+						lib.remove_animation(nm)
+					lib.add_animation(nm, a)
+			own.stop()
 		_anim_cache[kind] = lib
 	player.add_animation_library("", lib)
 	play("idle")
@@ -150,6 +174,8 @@ func set_weapon(kind: String, el: String) -> void:
 	if skel == null or kind == "arco":
 		return
 	var file := "sw_" + el
+	if self.kind == "rayog":
+		file = "sw_rayog"
 	var node := ""
 	var both := false
 	if WEAPONS.has(kind):

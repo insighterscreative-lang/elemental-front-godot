@@ -28,6 +28,9 @@ var dead_t := 0.0
 const PORTALS := [Vector3(0, 0, 26.5), Vector3(26.5, 0, 0), Vector3(0, 0, -26.5), Vector3(-26.5, 0, 0)]
 var _test_t := 0.0
 var _test_step := 0
+var _atk_list: Array = []
+var _atk_el := ""
+var _atk_n := 0
 
 
 func _ready() -> void:
@@ -333,8 +336,43 @@ func _shots(dt: float) -> void:
 		7:
 			if _test_t > 0.6:
 				_shot("07_frente")
+				_clear_enemies()
+				wave_state = "idle"
+				cam.zoom_t = 0.55
+				cam.zoom = 0.55
+				cam.pitch = 0.15
+				_atk_list = ["luz", "rayo"]
+				_test_t = 0.0
+				_test_step = 20
+		20:
+			if _atk_list.is_empty():
 				get_tree().quit()
-				_test_step = 8
+				_test_step = 99
+				return
+			var el: String = _atk_list.pop_front()
+			player.set_element(el)
+			player.model.set_weapon("espada", el)
+			player.yaw = cam.yaw + PI * 0.5
+			_atk_el = el
+			_atk_n = 0
+			_test_t = 0.0
+			_test_step = 21
+		21:
+			if _test_t > 0.6:
+				player.atk = {}
+				player.combo_t = 0.0 if _atk_n == 0 else 1.0
+				player._attack(player.yaw)
+				player.yaw = cam.yaw + PI * 0.5
+				_test_t = 0.0
+				_test_step = 22
+		22:
+			for k in [0.12, 0.3]:
+				if _test_t >= k and _test_t - get_process_delta_time() < k:
+					_shot("g_%s_golpe%d_%d" % [_atk_el, _atk_n + 1, int(k * 100)])
+			if _test_t > 0.45:
+				_atk_n += 1
+				_test_t = 0.0
+				_test_step = 21 if _atk_n < 3 else 20
 
 
 # ------------------------------------------------------------------

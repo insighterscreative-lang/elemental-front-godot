@@ -97,7 +97,7 @@ func set_element(e: String) -> void:
 		model.queue_free()
 	model = CharacterModel.new()
 	add_child(model)
-	model.setup(e)
+	model.setup("rayog" if e == "rayo" else e)
 	model.rotation.y = yaw
 	model.set_weapon(weapon, e)
 
