@@ -994,14 +994,23 @@ func _shots(dt: float) -> void:
 					_shot("j_1_listos")
 				if _test_t > 7.0 and _test_t - get_process_delta_time() <= 7.0:
 					_shot("j_2_carga")
-				if joust.ph == "inst" and _atk_el != "inst":
-					_atk_el = "inst"
-					joust._choose(1)
+				if joust.ph == "ready" and _atk_el != "ready" and joust.t > 1.0:
+					_atk_el = "ready"
+					joust._choose(0)
+					joust._choose(2)
 					_shot("j_3_postura")
+				if joust.ph == "inst":
+					joust.lmb = true
 				if joust.ph == "imp" and _atk_el != "imp":
 					_atk_el = "imp"
 					_shot("j_4_impacto")
-			if _test_t > 7.5 and "--justa" in OS.get_cmdline_user_args():
+				if joust.ph == "after" and _atk_el == "imp" and joust.after > 1.5:
+					_atk_el = "after"
+					_shot("j_5_despues")
+				if joust.ph == "ready" and joust.pass_n == 2 and _atk_el == "after":
+					_atk_el = "p2"
+					_shot("j_6_pasada2")
+			if _test_t > 30.0 and "--justa" in OS.get_cmdline_user_args():
 				get_tree().quit()
 			if _test_t > 24.0 and Game.shots_part2:
 				Game.sel_mode = "oleadas"
@@ -1418,6 +1427,12 @@ func _end_siege() -> void:
 	if cam:
 		cam.arena_r = Game.arena_r
 		cam.far = 600.0
+
+
+## Fin de la justa (jsFinish): VICTORIA o DERROTA con pasadas y puntos
+func joust_over(win: bool, lab: String, val: String, how: String, pts: String) -> void:
+	wave_state = "over"
+	over.show_result("VICTORIA" if win else "DERROTA", win, lab, val, 0, 0, [[val, lab], [how, "VICTORIA POR"], [pts, "PUNTOS"]])
 
 
 func end_joust() -> void:

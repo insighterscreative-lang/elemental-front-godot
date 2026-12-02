@@ -21,7 +21,7 @@ func _ready() -> void:
 	visible = false
 
 
-func show_result(title: String, win: bool, lab: String, val: String, kills: int, score: int) -> void:
+func show_result(title: String, win: bool, lab: String, val: String, kills: int, score: int, stats := []) -> void:
 	if _box:
 		_box.queue_free()
 	var center := CenterContainer.new()
@@ -41,7 +41,7 @@ func show_result(title: String, win: bool, lab: String, val: String, kills: int,
 	var st := HBoxContainer.new()
 	st.add_theme_constant_override("separation", 8)
 	var sw := floorf((BW - 60 - 16) / 3.0)
-	for p in [[val, lab], [str(kills), "BAJAS"], [str(score), "PUNTOS"]]:
+	for p in (stats if stats.size() == 3 else [[val, lab], [str(kills), "BAJAS"], [str(score), "PUNTOS"]]):
 		var c := Panel.new()
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = Color(1, 1, 1, 0.05)
