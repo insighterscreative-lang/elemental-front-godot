@@ -35,7 +35,7 @@ func try_ability(k: String) -> void:
 		return
 	if float(p.cds[k]) > 0.0:
 		return
-	p.cds[k] = cd_of(p.el, k)
+	p.cds[k] = cd_of(p.el, k) * (1.0 - minf(0.5, float(game.shop.m["cd"])) if Game.sel_mode == "oleadas" else 1.0)
 	_run(p.el, k)
 
 

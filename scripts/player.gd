@@ -280,7 +280,8 @@ func _tick_attack(dt: float) -> void:
 	if atk.is_empty():
 		return
 	var st: Dictionary = atk["step"]
-	atk["t"] = float(atk["t"]) + dt
+	var asp := 1.0 + (float(game.shop.m["as"]) if game and game.shop else 0.0)
+	atk["t"] = float(atk["t"]) + dt * asp
 	_drive_attack()
 	if not atk["done"] and float(atk["t"]) >= float(st["hit"]):
 		atk["done"] = true
@@ -354,7 +355,7 @@ func _melee_hit(st: Dictionary) -> void:
 		var e = t["e"]
 		if weapon == "martillo":
 			e.slow = maxf(e.slow, 0.8)
-		e.damage(float(st["dmg"]) * float(t["m"]), (t["v"] as Vector3) * (7.0 if heavy else 3.0), c)
+		e.hit(float(st["dmg"]) * float(t["m"]), {"knock": (t["v"] as Vector3) * (7.0 if heavy else 3.0), "color": c, "src": "melee"})
 		Sfx.hit(heavy, weapon)
 		Fx.burst(game, e.center(), c, 10, 5.0, 0.3)
 	if heavy:
@@ -381,6 +382,10 @@ func hurt(amount: float, from: Vector3) -> void:
 			Fx.burst(game, global_position + Vector3(0, 1.3, 0) + fwd_of(yaw) * 0.5, Color(1, 0.9, 0.6), 10, 4.0, 0.25)
 	if armor_t > 0.0:
 		d *= 0.5
+	if game and game.shop:
+		d *= maxf(0.2, 1.0 - float(game.shop.m["def"]))
+		if game.shop.bl.has("muro"):
+			d *= 0.8
 	hp -= d
 	hurt_t = 0.3
 	Sfx.play("hurt", -3.0)

@@ -14,6 +14,7 @@ var hud: HUD
 var music: AudioStreamPlayer
 var abil: Abilities
 var pause: PauseMenu
+var shop: Shop
 var _t := 0.0
 var menu_map_hook := false
 const MAP_SCRIPTS := {"santuario": "res://scripts/maps/map_santuario.gd", "elfo": "res://scripts/maps/map_elfo.gd", "camelot": "res://scripts/maps/map_camelot.gd"}
@@ -75,6 +76,14 @@ func _ready() -> void:
 	hud = HUD.new()
 	ui.add_child(hud)
 	hud.visible = false
+	shop = Shop.new()
+	shop.game = self
+	ui.add_child(shop)
+	shop.visible = false
+	shop.closed.connect(func():
+		if state == "play" and not Game.autotest:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		next_wave())
 	pause = PauseMenu.new()
 	ui.add_child(pause)
 	pause.visible = false
@@ -152,7 +161,9 @@ func start_game() -> void:
 	wave = 0
 	dead_t = 0.0
 	wave_state = "idle"
-	player.max_hp = Fighter.DUEL_HP if Game.sel_mode == "duelo" else 200.0
+	player.max_hp = Fighter.DUEL_HP
+	shop.reset()
+	shop.visible = false
 	player.hp = player.max_hp
 	duel_round = 0
 	if Game.sel_mode == "oleadas":
@@ -535,6 +546,9 @@ func spawn_enemy(kind: String, at = null) -> Node3D:
 		var f := Fighter.new()
 		add_child(f)
 		f.setup_troop(self, kind, maxi(1, wave), p)
+		if shop.bl.has("deb"):
+			f.hp *= 0.85
+			f.max_hp = f.hp
 		enemies.append(f)
 		if f.is_boss and hud:
 			hud.banner(f.unit_name, "JEFE")
@@ -585,18 +599,45 @@ func player_shoot(from: Vector3, dir: Vector3, speed: float, dmg: float, c: Colo
 	projs.append(pr)
 
 
+## Multiplicador de dano del jugador con las mejoras de la tienda.
+func dmg_k(o: Dictionary) -> float:
+	if o.get("dot", false) or o.get("from_enemy", false):
+		return 1.0
+	var k := 1.0
+	var mm: Dictionary = shop.m
+	if o.get("src", "") == "melee":
+		k *= 1.0 + float(mm["dmg"])
+	else:
+		k *= 1.0 + float(mm["ab"])
+	if shop.bl.has("fur"):
+		k *= 1.25
+	if player.hp < player.max_hp * 0.4:
+		k *= 1.0 + float(mm["low"])
+	return k
+
+
 func shake(v: float) -> void:
 	cam.shake = maxf(cam.shake, v)
 
 
 func on_enemy_killed(e) -> void:
 	kills += 1
+	shop.orbs += maxi(1, int(e.def["score"]) / 5)
 	score += int(e.def["score"])
 	Fx.burst(self, e.center(), e.def["glow"], 24, 6.0, 0.6)
 
 
 func on_player_dead() -> void:
 	dead_t = 0.0
+	if shop.rev > 0 and Game.sel_mode == "oleadas":
+		shop.rev -= 1
+		player.dead = false
+		player.hp = player.max_hp * 0.35
+		player.inv = 2.0
+		Fx.pillar(self, player.global_position, Color8(0xff, 0xe2, 0x7a), 1.4, 10.0, 0.8)
+		if hud:
+			hud.banner("SEGUNDA OPORTUNIDAD", "")
+		return
 	if hud:
 		if Game.sel_mode == "duelo":
 			hud.banner("DERROTA", "RONDA %d" % duel_round)
@@ -649,13 +690,18 @@ func _tick_play(dt: float) -> void:
 		if spawn_q.is_empty() and alive_n == 0:
 			wave_state = "clear"
 			wave_timer = 2.5
+			var wb := 5 + int(round(wave * 1.6))
+			shop.orbs += wb
 			if hud:
-				hud.banner("OLEADA SUPERADA", "")
-			player.hp = minf(player.max_hp, player.hp + player.max_hp * 0.25)
+				hud.banner("OLEADA SUPERADA", "+%d ORBES" % wb)
 	elif wave_state == "clear":
 		wave_timer -= dt
 		if wave_timer <= 0.0:
-			next_wave()
+			if Game.sel_mode == "oleadas" and not Game.autotest and Game.shots_dir == "":
+				wave_state = "shop"
+				shop.open()
+			else:
+				next_wave()
 	if hud:
 		if Game.sel_mode in ["duelo", "entreno"]:
 			var tt := "ENTRENAMIENTO"
@@ -663,7 +709,7 @@ func _tick_play(dt: float) -> void:
 				tt = "DUELO  RONDA %d" % duel_round
 			hud.set_wave(tt, "")
 		else:
-			hud.set_wave("OLEADA %d" % wave if wave > 0 else "", "%d PTS" % score)
+			hud.set_wave("OLEADA %d" % wave if wave > 0 else "", "%d ORBES" % shop.orbs if Game.sel_mode == "oleadas" else "%d PTS" % score)
 	if player.dead:
 		dead_t += dt
 		if dead_t > 3.5:

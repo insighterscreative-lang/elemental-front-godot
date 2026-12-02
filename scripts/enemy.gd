@@ -118,6 +118,8 @@ func hit(amount: float, o: Dictionary) -> float:
 	if not alive:
 		return 0.0
 	var d := amount * (1.3 if mark > 0.0 else 1.0)
+	if game and game.has_method("dmg_k"):
+		d *= game.dmg_k(o)
 	hp -= d
 	if o.has("knock"):
 		var k: Vector3 = o["knock"]
@@ -144,7 +146,7 @@ func hit(amount: float, o: Dictionary) -> float:
 	var col: Color = o.get("color", Color.WHITE)
 	Fx.number(game, global_position + Vector3(0, float(def["height"]) + 0.8, 0), str(int(round(d))), col)
 	if not o.get("dot", false) and game and game.player:
-		game.player.ult = minf(100.0, game.player.ult + d * 0.05)
+		game.player.ult = minf(100.0, game.player.ult + d * 0.05 * (1.0 + float(game.shop.m["ult"])))
 	if hp <= 0.0:
 		_die()
 	return d

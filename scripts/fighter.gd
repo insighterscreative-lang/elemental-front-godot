@@ -138,6 +138,8 @@ func hit(amount: float, o: Dictionary) -> float:
 	if not alive:
 		return 0.0
 	var d := amount * (1.3 if mark > 0.0 else 1.0)
+	if game and game.has_method("dmg_k"):
+		d *= game.dmg_k(o)
 	var col: Color = o.get("color", Color.WHITE)
 	# Bloqueo de frente: reduce el dano como en la web
 	if guard_t > 0.0 and not o.get("dot", false) and game and game.player:
@@ -169,7 +171,7 @@ func hit(amount: float, o: Dictionary) -> float:
 	flash = 0.15
 	Fx.number(game, global_position + Vector3(0, 2.4, 0), str(int(round(d))), col)
 	if not o.get("dot", false) and game and game.player:
-		game.player.ult = minf(100.0, game.player.ult + d * 0.05)
+		game.player.ult = minf(100.0, game.player.ult + d * 0.05 * (1.0 + float(game.shop.m["ult"])))
 	if hp <= 0.0:
 		hp = 0.0
 		alive = false
