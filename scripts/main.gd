@@ -79,6 +79,9 @@ func _ready() -> void:
 	net = Net.new()
 	net.game = self
 	add_child(net)
+	if "--nettest" in OS.get_cmdline_user_args():
+		add_child(load("res://scripts/net_probe.gd").new())
+		return
 
 	ui = CanvasLayer.new()
 	add_child(ui)

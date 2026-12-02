@@ -1,4 +1,4 @@
-extends SceneTree
+extends Node
 ## Prueba del juego en linea: dos clientes en la misma sala del servidor.
 var a: Net
 var b: Net
@@ -8,15 +8,16 @@ var sent := false
 var player = null
 
 
-func _init() -> void:
+func _ready() -> void:
 	var code := "t" + str(randi() % 100000)
 	a = Net.new()
 	b = Net.new()
-	root.add_child(a)
-	root.add_child(b)
+	add_child(a)
+	add_child(b)
 	b.game = self
 	a.join(code, true)
 	b.join(code, false)
+	print("NETTEST iniciado ", code)
 
 
 func net_event(e: Dictionary) -> void:
@@ -29,7 +30,9 @@ func net_start(_m: String) -> void:
 	b.in_game = true
 
 
-func _process(dt: float) -> bool:
+func _process(dt: float) -> void:
+	if int(t) != int(t + dt):
+		print("NETTEST t=", int(t), " a=", a.state, " b=", b.state)
 	t += dt
 	if not sent and a.has_opp() and b.has_opp():
 		print("NETTEST conectados a=", a.state, " b=", b.state)
@@ -39,5 +42,4 @@ func _process(dt: float) -> bool:
 		sent = true
 	if got or t > 20.0:
 		print("NETTEST ", "OK" if got else "FALLO", " estado a=", a.state, " ", a.err, " b=", b.state, " ", b.err)
-		quit()
-	return false
+		get_tree().quit()
