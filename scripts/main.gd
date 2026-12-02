@@ -26,7 +26,7 @@ var joust: Joust
 var siege: Siege
 var _t := 0.0
 var menu_map_hook := false
-const MAP_SCRIPTS := {"asedio": "res://scripts/maps/map_asedio.gd", "liza": "res://scripts/maps/map_liza.gd", "santuario": "res://scripts/maps/map_santuario.gd", "elfo": "res://scripts/maps/map_elfo.gd", "camelot": "res://scripts/maps/map_camelot.gd"}
+const MAP_SCRIPTS := {"asedio": "res://scripts/maps/map_asedio.gd", "liza": "res://scripts/maps/map_liza.gd", "santuario": "res://scripts/maps/map_santuario.gd", "elfo": "res://scripts/maps/map_elfo.gd", "camelot": "res://scripts/maps/map_camelot.gd", "bastion": "res://scripts/maps/map_bastion.gd"}
 var enemies: Array = []
 var projs: Array[Projectile] = []
 var wave := 0
@@ -174,8 +174,11 @@ func _load_map(k: String) -> void:
 	map.name = "Map"
 	add_child(map)
 	map.call("build", world_env, sun)
+	var ar = map.get("arena_r")
+	Game.arena_r = float(ar) if ar != null else 29.5
 	if cam:
 		cam.colliders = map.get("colliders")
+		cam.arena_r = Game.arena_r
 
 
 func _on_map(k: String) -> void:
@@ -638,6 +641,10 @@ func _shots(dt: float) -> void:
 				for a in OS.get_cmdline_user_args():
 					if a in ["santuario", "elfo", "camelot"]:
 						Game.sel_map = a
+					if a == "oleadas":
+						Game.sel_mode = "oleadas"
+					if Factions.FAC_MAP.has(a):
+						Game.sel_fac = a
 				start_game()
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 				_atk_n = 0
@@ -907,7 +914,12 @@ func next_wave() -> void:
 
 func spawn_enemy(kind: String, at = null) -> Node3D:
 	var p: Vector3
-	if at == null:
+	var sp_l = map.get("spawn_pts") if is_instance_valid(map) else null
+	if at == null and sp_l is Array and not sp_l.is_empty():
+		p = sp_l[randi() % sp_l.size()]
+		p.x += randf_range(-2.0, 2.0)
+		p.z += randf_range(-2.0, 2.0)
+	elif at == null:
 		var ps := PORTALS.duplicate()
 		var pp := player.global_position
 		ps.sort_custom(func(a, b): return Vector2(b.x - pp.x, b.z - pp.z).length() < Vector2(a.x - pp.x, a.z - pp.z).length())
@@ -1173,7 +1185,7 @@ func _end_siege() -> void:
 		siege.cleanup()
 		siege = null
 	if cam:
-		cam.arena_r = 29.5
+		cam.arena_r = Game.arena_r
 		cam.far = 600.0
 
 

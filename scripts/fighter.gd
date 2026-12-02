@@ -382,6 +382,12 @@ func tick(dt: float, target: Player, _others: Array) -> void:
 	var to_t := Vector3(tp.x - position.x, 0, tp.z - position.z)
 	var d := to_t.length()
 	var dir := to_t / d if d > 0.0 else Vector3(0, 0, 1)
+	# Mapas con muros (bastion): camino por las puertas
+	if game and is_instance_valid(game.map) and game.map.has_method("nav"):
+		var nt: Vector3 = game.map.nav(position, tp)
+		var to_n := Vector3(nt.x - position.x, 0, nt.z - position.z)
+		if to_n.length() > 0.01:
+			dir = to_n.normalized()
 	if stun > 0.0 or air or target.dead or launch_t > 0.0:
 		vel *= 0.85
 		atk = {}
@@ -613,9 +619,10 @@ func _ability(target: Player, d: float, dir: Vector3) -> void:
 
 func _keep_in_arena() -> void:
 	var r := Vector2(position.x, position.z).length()
-	if r > 29.0:
-		position.x *= 29.0 / r
-		position.z *= 29.0 / r
+	var lim := Game.arena_r - 0.5
+	if r > lim and not (game and game.siege):
+		position.x *= lim / r
+		position.z *= lim / r
 
 
 func _sync(_dt: float) -> void:

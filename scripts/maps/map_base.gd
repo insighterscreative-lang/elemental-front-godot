@@ -361,6 +361,13 @@ func web_build(k: String, we: WorldEnvironment, sun: DirectionalLight3D) -> bool
 			m.queue_free()
 			continue
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		# Colores por vertice (terreno, rocas): la web los usa siempre que existen
+		if m.mesh:
+			for si in m.mesh.get_surface_count():
+				if m.mesh.surface_get_format(si) & Mesh.ARRAY_FORMAT_COLOR:
+					var mt := m.mesh.surface_get_material(si) as StandardMaterial3D
+					if mt and not mt.vertex_color_use_as_albedo:
+						mt.vertex_color_use_as_albedo = true
 	var env: Dictionary = info.get("env", {})
 	web_environment(k, we, sun, env)
 	var R: float = float(info.get("R", 29.5))

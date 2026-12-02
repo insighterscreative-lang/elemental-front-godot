@@ -240,6 +240,11 @@ func tick(dt: float, target: Player, others: Array) -> void:
 	var to_p := Vector3(target.global_position.x - position.x, 0, target.global_position.z - position.z)
 	var dist := to_p.length()
 	var dir_p := to_p / dist if dist > 0.0 else Vector3(0, 0, 1)
+	if game and is_instance_valid(game.map) and game.map.has_method("nav"):
+		var nt: Vector3 = game.map.nav(position, target.global_position)
+		var to_n := Vector3(nt.x - position.x, 0, nt.z - position.z)
+		if to_n.length() > 0.01:
+			dir_p = to_n.normalized()
 	var kind: String = def["kind"]
 	if stun > 0.0 or air or launch_t > 0.0 or float(sx.get("hold", 0.0)) > 0.0:
 		vel *= 0.85
@@ -303,7 +308,7 @@ func tick(dt: float, target: Player, others: Array) -> void:
 
 func _keep_in_arena() -> void:
 	var r := Vector2(position.x, position.z).length()
-	var lim := 29.5 - float(def["radius"])
+	var lim := Game.arena_r - float(def["radius"])
 	if r > lim:
 		position.x *= lim / r
 		position.z *= lim / r

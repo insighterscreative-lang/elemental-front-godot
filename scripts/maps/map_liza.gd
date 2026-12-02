@@ -9,10 +9,15 @@ const ENV := {
 	"ex": 0.95,
 }
 var spawn := Vector3(40, 0.1, -1.75)
+var arena_r := 46.0
 
 
 func build(we: WorldEnvironment, sun: DirectionalLight3D) -> void:
 	rng.seed = 31
+	# Escenario exportado de la web; el publico se pone aparte
+	if web_build("liza", we, sun):
+		_crowd()
+		return
 	environment(we, sun, ENV)
 	disc(400.0, tex_mat("h_pasto", Vector3(0.6, 0.6, 1), Color(0.9, 1.0, 0.85), 1.0), -0.02, 48)
 	ground_body(120.0)

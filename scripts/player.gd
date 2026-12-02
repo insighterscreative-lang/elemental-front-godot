@@ -263,6 +263,11 @@ func _physics_process(dt: float) -> void:
 	vy -= GRAVITY * dt
 	velocity = Vector3(hv.x, vy, hv.z)
 	move_and_slide()
+	# Dentro del escenario (resolveCircle de la web)
+	var hr := Vector2(global_position.x, global_position.z).length()
+	if hr > Game.arena_r and not (game and game.siege):
+		global_position.x *= Game.arena_r / hr
+		global_position.z *= Game.arena_r / hr
 	if is_on_floor():
 		if not on_ground and vy < -2.0 and model:
 			model.play("idle", 0.15)

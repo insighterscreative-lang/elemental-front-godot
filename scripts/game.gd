@@ -119,6 +119,8 @@ func deck_pts(D: Dictionary) -> int:
 var sel_wp := "espada"
 var sel_mode := "oleadas"
 var sel_map := "santuario"
+## Radio del escenario (ARENA_R de la web): todos quedan dentro
+var arena_r := 29.5
 var sel_fac := "horda"
 var autotest := false
 var shots_dir := ""
