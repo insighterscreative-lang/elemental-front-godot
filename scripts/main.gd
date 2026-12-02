@@ -178,11 +178,26 @@ func _autotest(dt: float) -> void:
 					var n := player.model.player.get_animation_list().size() if player.model.player else 0
 					print("AUTOTEST modelo ", e, " animaciones ", n, " altura ", player.model.height)
 				print("AUTOTEST modelos cargados")
+				player.set_element("luz")
+				_test_step = 10
+				_test_t = 0.0
+				return
 				print("AUTOTEST retarget ", AnimRetarget.debug)
 				var m := player.model
 				if m.player:
 					print("AUTOTEST anim actual=", m.player.current_animation, " reproduciendo=", m.player.is_playing(), " root=", m.player.root_node, " pista0=", m.player.get_animation("idle").track_get_path(0))
 					print("AUTOTEST nodo pista ok=", m.player.get_node_or_null(m.player.root_node) != null)
+				_test_step = 1
+		10:
+			if _test_t > 0.8:
+				var sk := player.model.skel
+				var y := player.model.rotation.y
+				var rv := Vector3(-cos(y), 0, sin(y))
+				var fv := Vector3(sin(y), 0, cos(y))
+				for hn in ["RightHand", "LeftHand", "Head", "RightFoot"]:
+					var hb := player.model._bone(hn)
+					var hp := sk.global_transform * sk.get_bone_global_pose(hb).origin - player.global_position
+					print("AUTOTEST reposo ", hn, " derecha=%.2f adelante=%.2f altura=%.2f anim=%s" % [hp.dot(rv), hp.dot(fv), hp.y, player.model.cur])
 				_test_step = 1
 		1:
 			start_game()
