@@ -17,10 +17,8 @@ const WP_NAMES := {"espada": "Espada", "lanza": "Lanza", "martillo": "Martillo",
 const MAPS := {"santuario": "Santuario", "elfo": "Bosque Elfico", "camelot": "Camelot"}
 const MODES := {
 	"oleadas": "Oleadas",
-	"duelo": "Duelo",
+	"duelo": "Duelos",
 	"jefes": "Jefes",
-	"horda": "Horda",
-	"asedio": "Asedio",
 	"entreno": "Entrenamiento",
 }
 

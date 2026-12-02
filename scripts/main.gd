@@ -174,6 +174,8 @@ func start_game() -> void:
 		_load_map(Game.sel_map)
 	if Game.sel_mode in ["duelo", "entreno"]:
 		_next_duel()
+	elif Game.sel_mode == "jefes":
+		_start_jefes()
 	else:
 		next_wave()
 	var sp = map.get("spawn")
@@ -575,6 +577,19 @@ func spawn_enemy(kind: String, at = null) -> Node3D:
 	return e
 
 
+func _start_jefes() -> void:
+	_clear_enemies()
+	player.global_position = Vector3(0, 0.1, 11)
+	var f := Fighter.new()
+	add_child(f)
+	f.setup_general(self, Vector3(0, 0, -11))
+	enemies.append(f)
+	wave = 1
+	wave_state = "boss"
+	if hud:
+		hud.banner("EL GENERAL DEL NORTE", "SENOR DEL NORTE")
+
+
 func _next_duel() -> void:
 	duel_round += 1
 	_clear_enemies()
@@ -680,7 +695,17 @@ func _tick_play(dt: float) -> void:
 			if is_instance_valid(p):
 				p.queue_free()
 			projs.remove_at(i)
-	if wave_state == "duel":
+	if wave_state == "boss":
+		if alive_n == 0 and not player.dead:
+			wave_state = "boss_won"
+			duel_t = 4.0
+			if hud:
+				hud.banner("VICTORIA", "EL GENERAL HA CAIDO")
+	elif wave_state == "boss_won":
+		duel_t -= dt
+		if duel_t <= 0.0:
+			show_menu()
+	elif wave_state == "duel":
 		if alive_n == 0 and not player.dead:
 			wave_state = "duel_won"
 			duel_t = 3.0
@@ -718,8 +743,17 @@ func _tick_play(dt: float) -> void:
 			else:
 				next_wave()
 	if hud:
-		if Game.sel_mode in ["duelo", "entreno"]:
+		var bn := ""
+		var bf := 0.0
+		for e in enemies:
+			if is_instance_valid(e) and e is Fighter and e.is_boss and e.alive:
+				bn = e.unit_name
+				bf = e.hp / e.max_hp
+		hud.set_boss(bn, bf)
+		if Game.sel_mode in ["duelo", "entreno", "jefes"]:
 			var tt := "ENTRENAMIENTO"
+			if Game.sel_mode == "jefes":
+				tt = "JEFE"
 			if Game.sel_mode == "duelo":
 				tt = "DUELO  RONDA %d" % duel_round
 			hud.set_wave(tt, "")

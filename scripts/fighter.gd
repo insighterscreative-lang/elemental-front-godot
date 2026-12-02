@@ -91,6 +91,47 @@ func setup_troop(g, key: String, wave: int, at: Vector3) -> void:
 	_finish_setup()
 
 
+## Jefe: El General del Norte (startJefes de la web), 4 fases.
+const GEN_HP := 5200.0
+const GEN_DK := [0.85, 0.95, 1.05, 1.15]
+const GEN_SP := [1.0, 1.04, 1.12, 1.2]
+var phase := -1
+
+
+func setup_general(g, at: Vector3) -> void:
+	game = g
+	el = "rayo"
+	weapon = "espada"
+	is_boss = true
+	unit_name = "EL GENERAL DEL NORTE"
+	hp = GEN_HP
+	max_hp = GEN_HP
+	def["score"] = 1500
+	def["glow"] = Color8(0x6f, 0xc7, 0xff)
+	position = at
+	yaw = 0.0
+	model = CharacterModel.new()
+	add_child(model)
+	model.setup("general")
+	model.set_weapon("espada", "rayo")
+	_finish_setup()
+	abil_cd = 3.0
+	_phase_check()
+
+
+func _phase_check() -> void:
+	if not is_boss or unit_name != "EL GENERAL DEL NORTE":
+		return
+	var ph := clampi(int((1.0 - hp / max_hp) * 4.0), 0, 3)
+	if ph != phase:
+		phase = ph
+		dmg_k = GEN_DK[ph]
+		def["speed"] = 6.4 * float(GEN_SP[ph])
+		if ph > 0 and game and game.hud:
+			game.hud.banner("FASE %d" % (ph + 1), unit_name)
+			Fx.ring(game, global_position, Color8(0x6f, 0xc7, 0xff), 1.0, 9.0, 0.6)
+
+
 func _finish_setup() -> void:
 	strafe = 1.0 if randf() < 0.5 else -1.0
 	abil_cd = randf_range(2.5, 5.0) * (1.0 if game.player.max_hp > 1000.0 or is_boss else 2.5)
@@ -151,8 +192,9 @@ func hit(amount: float, o: Dictionary) -> float:
 			Fx.burst(game, center() + fwd() * 0.5, Color(1, 0.9, 0.6), 10, 4.0, 0.25)
 			col = Color(0.8, 0.85, 0.9)
 	hp -= d
+	_phase_check()
 	if o.has("knock"):
-		kb += (o["knock"] as Vector3) * 0.6
+		kb += (o["knock"] as Vector3) * (0.15 if is_boss else 0.6)
 	if o.has("stun"):
 		stun = maxf(stun, float(o["stun"]))
 		atk = {}

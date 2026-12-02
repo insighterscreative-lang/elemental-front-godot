@@ -19,6 +19,10 @@ var _ban: VBoxContainer
 var _ban_t: Label
 var _ban_s: Label
 var _ban_time := 0.0
+var _boss: VBoxContainer
+var _boss_n: Label
+var _boss_fg: ColorRect
+const BOSS_W := 620.0
 var _row: HBoxContainer
 
 
@@ -79,6 +83,23 @@ func _ready() -> void:
 	_ban.modulate.a = 0.0
 	add_child(_ban)
 
+	_boss = VBoxContainer.new()
+	_boss.add_theme_constant_override("separation", 4)
+	_boss_n = UIStyle.label("", 16, UIStyle.TEXT, UIStyle.title_font())
+	_boss_n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_boss.add_child(_boss_n)
+	var bbg := Panel.new()
+	bbg.custom_minimum_size = Vector2(BOSS_W, 12)
+	bbg.add_theme_stylebox_override("panel", UIStyle.box(Color(0, 0, 0, 0.6), Color(1, 1, 1, 0.12), 1, 3))
+	_boss.add_child(bbg)
+	_boss_fg = ColorRect.new()
+	_boss_fg.color = Color("d94a3d")
+	_boss_fg.position = Vector2(1, 1)
+	_boss_fg.size = Vector2(BOSS_W - 2, 10)
+	bbg.add_child(_boss_fg)
+	_boss.visible = false
+	add_child(_boss)
+
 	_cross = Control.new()
 	_cross.draw.connect(_draw_cross)
 	_cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -123,9 +144,17 @@ func _layout() -> void:
 	_wave.position = Vector2((vs.x - 400) * 0.5, 22)
 	_score.size = Vector2(400, 22)
 	_score.position = Vector2((vs.x - 400) * 0.5, 56)
+	_boss.reset_size()
+	_boss.position = Vector2((vs.x - BOSS_W) * 0.5, 84)
 	_ban.size = Vector2(vs.x, 120)
 	_ban.position = Vector2(0, vs.y * 0.26)
 	_cross.queue_redraw()
+
+
+func set_boss(n: String, frac: float) -> void:
+	_boss.visible = n != ""
+	_boss_n.text = n
+	_boss_fg.size.x = (BOSS_W - 2) * clampf(frac, 0.0, 1.0)
 
 
 func set_wave(w: String, sc: String) -> void:
