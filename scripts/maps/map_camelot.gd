@@ -10,6 +10,7 @@ const ENV := {
 	"ex": 0.88,
 }
 const GAPS := [0.0, PI * 0.5, PI, PI * 1.5]
+var spawn := Vector3(0, 0.1, 12)
 
 
 func build(we: WorldEnvironment, sun: DirectionalLight3D) -> void:

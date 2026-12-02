@@ -88,11 +88,15 @@ func _section(title: String, content: Control) -> VBoxContainer:
 
 func _row(keys: Array, store: Dictionary, name_of: Callable, col_of: Callable, cb: Callable) -> GridContainer:
 	var grid := GridContainer.new()
-	grid.columns = 6
 	grid.add_theme_constant_override("h_separation", GAP)
 	grid.add_theme_constant_override("v_separation", GAP)
+	# Todas las filas ocupan el mismo ancho: las fichas se reparten igual
+	var n := keys.size()
+	grid.columns = n
+	var w := floorf((_row_w(6) - GAP * (n - 1)) / n)
 	for k in keys:
-		var b := UIStyle.tile(str(name_of.call(k)).to_upper(), col_of.call(k), TILE, 13)
+		var b := UIStyle.tile(str(name_of.call(k)).to_upper(), col_of.call(k), Vector2(w, TILE.y), 13 if n <= 6 else 11)
+		b.clip_text = true
 		b.pressed.connect(cb.bind(k))
 		store[k] = b
 		grid.add_child(b)

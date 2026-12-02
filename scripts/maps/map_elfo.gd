@@ -20,7 +20,7 @@ func build(we: WorldEnvironment, sun: DirectionalLight3D) -> void:
 	var grass := tex_mat("h_pasto", Vector3(0.6, 0.6, 1), Color(0.85, 0.95, 0.8), 1.0)
 	disc(400.0, grass, -0.03, 64)
 	# Piso de la arena
-	var fm := tex_mat("plaza", Vector3(0.5, 0.5, 1), Color8(0xe4, 0xe0, 0xd8))
+	var fm := tex_mat("plaza", Vector3(0.6, 0.6, 1), Color8(0xd8, 0xd4, 0xcc))
 	var top := disc(AP + 1.4, fm, 0.0, 96)
 	top.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var edge := cyl(AP + 1.4, AP + 1.8, 1.2, tex_mat("bloque", Vector3(30, 1, 1), Color8(0xe8, 0xe4, 0xda)), Vector3(0, -0.6, 0), 96)
@@ -39,8 +39,8 @@ func build(we: WorldEnvironment, sun: DirectionalLight3D) -> void:
 	# Emblema central
 	var emb := emissive(Color8(0x9f, 0xf5, 0xdc), Color8(0x2a, 0x7a, 0x5a), 0.6)
 	emb.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	emb.albedo_color.a = 0.35
-	disc(6.3, emb, 0.01, 64)
+	emb.albedo_color.a = 0.12
+	ring(5.6, 6.3, emb, 0.01, 64)
 	# Baranda alrededor
 	var bal := tex_mat("bloque", Vector3(1, 1, 1), Color8(0xee, 0xea, 0xe0))
 	for i in 96:

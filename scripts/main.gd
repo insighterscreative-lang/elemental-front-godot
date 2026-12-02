@@ -154,7 +154,8 @@ func start_game() -> void:
 		_next_duel()
 	else:
 		next_wave()
-	player.global_position = Vector3(0, 0.1, 6)
+	var sp = map.get("spawn")
+	player.global_position = sp if sp is Vector3 else Vector3(0, 0.1, 6)
 	player.yaw = PI
 	cam.yaw = PI
 	cam.pitch = 0.28
