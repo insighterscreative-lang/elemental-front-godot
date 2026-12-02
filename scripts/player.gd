@@ -19,25 +19,35 @@ const DASH := {
 }
 
 ## Combos de cada arma (WP de la web): t=duracion, hit=momento del golpe.
+## Combos de cada arma (WP de la web): t=duracion, hit=momento del golpe, pose=clip a usar.
 const WP := {
 	"espada": {"mode": "falloff", "combo": [
-		{"t": 0.36, "hit": 0.14, "dmg": 24.0, "range": 2.75, "arc": 2.4, "clip": "slash"},
-		{"t": 0.36, "hit": 0.14, "dmg": 24.0, "range": 2.75, "arc": 2.4, "clip": "slash3"},
-		{"t": 0.6, "hit": 0.28, "dmg": 44.0, "range": 3.0, "arc": 1.7, "clip": "slash5", "heavy": true}]},
+		{"t": 0.36, "hit": 0.14, "dmg": 24.0, "range": 2.75, "arc": 2.4, "pose": "fhA"},
+		{"t": 0.36, "hit": 0.14, "dmg": 24.0, "range": 2.75, "arc": 2.4, "pose": "fhB"},
+		{"t": 0.6, "hit": 0.28, "dmg": 44.0, "range": 3.0, "arc": 1.7, "pose": "fhC", "heavy": true}]},
 	"lanza": {"mode": "single", "combo": [
-		{"t": 0.26, "hit": 0.09, "dmg": 24.0, "range": 5.0, "arc": 0.55, "clip": "slash"},
-		{"t": 0.26, "hit": 0.09, "dmg": 24.0, "range": 5.0, "arc": 0.55, "clip": "slash3"},
-		{"t": 0.42, "hit": 0.17, "dmg": 48.0, "range": 5.6, "arc": 0.6, "clip": "slash5", "heavy": true}]},
+		{"t": 0.26, "hit": 0.09, "dmg": 24.0, "range": 5.0, "arc": 0.55, "pose": "t1"},
+		{"t": 0.26, "hit": 0.09, "dmg": 24.0, "range": 5.0, "arc": 0.55, "pose": "t2"},
+		{"t": 0.42, "hit": 0.17, "dmg": 48.0, "range": 5.6, "arc": 0.6, "pose": "t3", "heavy": true}]},
 	"martillo": {"mode": "aoe", "combo": [
-		{"t": 0.7, "hit": 0.36, "dmg": 34.0, "range": 3.0, "arc": 1.7, "clip": "slash5"},
-		{"t": 0.66, "hit": 0.32, "dmg": 30.0, "range": 2.9, "arc": 2.2, "clip": "slash3"}]},
+		{"t": 0.7, "hit": 0.36, "dmg": 34.0, "range": 3.0, "arc": 1.7, "pose": "mA"},
+		{"t": 0.66, "hit": 0.32, "dmg": 30.0, "range": 2.9, "arc": 2.2, "pose": "mB"}]},
 	"dagas": {"mode": "single", "combo": [
-		{"t": 0.16, "hit": 0.06, "dmg": 9.0, "range": 1.85, "arc": 1.2, "clip": "slash"},
-		{"t": 0.16, "hit": 0.06, "dmg": 9.0, "range": 1.85, "arc": 1.2, "clip": "slash3"},
-		{"t": 0.16, "hit": 0.06, "dmg": 9.0, "range": 1.85, "arc": 1.2, "clip": "slash"},
-		{"t": 0.28, "hit": 0.12, "dmg": 18.0, "range": 1.95, "arc": 1.4, "clip": "slash5", "heavy": true}]},
+		{"t": 0.16, "hit": 0.06, "dmg": 9.0, "range": 1.85, "arc": 1.2, "pose": "d1"},
+		{"t": 0.16, "hit": 0.06, "dmg": 9.0, "range": 1.85, "arc": 1.2, "pose": "d2"},
+		{"t": 0.16, "hit": 0.06, "dmg": 9.0, "range": 1.85, "arc": 1.2, "pose": "d3"},
+		{"t": 0.28, "hit": 0.12, "dmg": 18.0, "range": 1.95, "arc": 1.4, "pose": "d4", "heavy": true}]},
 	"arco": {"mode": "ranged", "cd": 0.9, "dmg": 24.7, "speed": 55.0},
 }
+## Pose -> [clip, escala de tiempo] (XB_FH.map de la web)
+const POSE := {
+	"fhA": ["slash", 1.45], "fhB": ["slash5", 1.45], "fhC": ["slash3", 1.25],
+	"t1": ["thrust", 1.5], "t2": ["thrust", 1.6], "t3": ["thrust", 1.15],
+	"mA": ["slash3", 1.05], "mB": ["spin", 1.0], "m3": ["slam", 1.3],
+	"d1": ["slash5", 2.3], "d2": ["slash", 2.3], "d3": ["slash5", 2.5], "d4": ["slash3", 1.75],
+}
+## Rayo usa sus propios ataques de Blender en el mismo orden que la web
+const POSE_RAYO := {"fhA": ["slash", 1.45], "fhB": ["slash5", 1.45], "fhC": ["slash3", 1.25]}
 
 var el := "luz"
 var weapon := "espada"
@@ -243,11 +253,7 @@ func _attack(cam_yaw: float) -> void:
 	combo_t = float(st["t"]) + 0.6
 	yaw = cam_yaw
 	atk = {"step": st, "t": 0.0, "done": false, "queued": false}
-	var clip: String = st["clip"]
-	var spd := 1.4
-	if model.player and model.player.has_animation(clip):
-		spd = clampf(model.player.get_animation(clip).length * 0.55 / (float(st["t"]) + 0.25), 1.0, 3.0)
-	model.play(clip, 0.06, spd)
+	_drive_attack()
 
 
 func _shoot(cam_yaw: float) -> void:
@@ -269,14 +275,33 @@ func _tick_attack(dt: float) -> void:
 		return
 	var st: Dictionary = atk["step"]
 	atk["t"] = float(atk["t"]) + dt
+	_drive_attack()
 	if not atk["done"] and float(atk["t"]) >= float(st["hit"]):
 		atk["done"] = true
 		_melee_hit(st)
 	if float(atk["t"]) >= float(st["t"]) + 0.08:
 		var q: bool = atk.get("queued", false)
 		atk = {}
+		if model:
+			model.cur = ""
 		if q:
 			_attack(cam.yaw if cam else yaw)
+
+
+## Mueve el clip del ataque para que su impacto coincida con el golpe (fhDrive).
+func _drive_attack() -> void:
+	if model == null or atk.is_empty():
+		return
+	var st: Dictionary = atk["step"]
+	var pk: String = st.get("pose", "fhA")
+	var pm: Dictionary = POSE_RAYO if model.kind == "rayog" and POSE_RAYO.has(pk) else POSE
+	var e: Array = pm.get(pk, POSE["fhA"])
+	var clip: String = e[0]
+	var ts: float = e[1]
+	if not on_ground and model.has_anim("jatk"):
+		clip = "jatk"
+	var hc := model.hit_time(clip)
+	model.drive(clip, maxf(0.0, hc - float(st["hit"]) * ts) + float(atk["t"]) * ts)
 
 
 ## Golpe cuerpo a cuerpo: misma logica que meleeHit() (rango, angulo y modo).

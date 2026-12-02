@@ -7,10 +7,13 @@ const SRC_BASE := "res://assets/models/xbot.glb"
 const SRC_FH := "res://assets/models/xb_fh.glb"
 ## Clips que se preparan al cargar: [archivo, clip origen, nombre final, bucle]
 ## Animaciones propias hechas en Blender (Rayo): nombre del juego -> nombre en el archivo
-const OWN := {"idle": "p_idle", "walk": "p_walk", "run": "p_run", "slash": "p_atk1", "slash3": "p_atk2", "slash5": "p_atk3", "block": "p_block", "dash": "p_dash", "hit": "p_hit", "death": "p_death"}
+const OWN := {"idle": "p_idle", "walk": "p_walk", "run": "p_run", "slash": "p_atk1", "slash5": "p_atk2", "slash3": "p_atk3", "block": "p_block", "dash": "p_dash", "hit": "p_hit", "death": "p_death"}
 const OWN_LOOP := ["idle", "walk", "run"]
 ## Clips de ataque: la cadera queda como en la animacion base (igual que la web)
-const ATK_CLIPS := ["slash", "slash3", "slash5", "block", "jump"]
+const ATK_CLIPS := ["slash", "slash3", "slash5", "block", "jump", "thrust", "spin", "slam", "jatk"]
+## Momento del impacto dentro de cada clip (XB_FH.map y RG_HIT de la web)
+const HIT_T := {"slash": 0.57, "slash5": 0.4, "slash3": 1.17, "thrust": 0.43, "spin": 0.5, "slam": 1.4, "jatk": 1.2}
+const HIT_T_RAYO := {"slash": 0.42, "slash5": 0.42, "slash3": 0.6}
 const CLIPS := [
 	[SRC_BASE, "idle", "idle", true],
 	[SRC_BASE, "walk", "walk", true],
@@ -23,6 +26,10 @@ const CLIPS := [
 	[SRC_FH, "slash3", "slash3", false],
 	[SRC_FH, "slash5", "slash5", false],
 	[SRC_FH, "block", "block", false],
+	[SRC_FH, "thrust", "thrust", false],
+	[SRC_FH, "spin", "spin", false],
+	[SRC_FH, "slam", "slam", false],
+	[SRC_FH, "jatk", "jatk", false],
 ]
 
 static var _anim_cache := {}
@@ -275,6 +282,24 @@ func _process(_dt: float) -> void:
 		skel.set_bone_pose_rotation(bi, skel.get_bone_rest(bi).basis.get_rotation_quaternion() * (_grip_bones[bi] as Quaternion))
 
 
+func hit_time(clip: String) -> float:
+	if kind == "rayog" and HIT_T_RAYO.has(clip):
+		return HIT_T_RAYO[clip]
+	return HIT_T.get(clip, 0.4)
+
+
+## Lleva un clip de ataque a un momento exacto (como fhDrive en la web).
+func drive(n: String, t: float) -> void:
+	if player == null or not player.has_animation(n):
+		return
+	if cur != n:
+		cur = n
+		player.play(n, 0.06)
+	player.speed_scale = 0.0
+	var ln := player.get_animation(n).length
+	player.seek(clampf(t, 0.0, ln - 0.01), true)
+
+
 func has_anim(n: String) -> bool:
 	return player != null and player.has_animation(n)
 
@@ -284,6 +309,8 @@ func play(n: String, blend := 0.2, speed := 1.0) -> void:
 		return
 	if cur == n:
 		player.speed_scale = speed
+		if not player.is_playing():
+			player.play(n, blend)
 		return
 	cur = n
 	player.play(n, blend)
