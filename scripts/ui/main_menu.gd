@@ -110,9 +110,19 @@ func _row(keys: Array, store: Dictionary, name_of: Callable, col_of: Callable, c
 	var n := keys.size()
 	grid.columns = n
 	var w := floorf((_row_w(6) - GAP * (n - 1)) / n)
+	var longest := 0
 	for k in keys:
-		var b := UIStyle.tile(str(name_of.call(k)).to_upper(), col_of.call(k), Vector2(w, TILE.y), 13 if n <= 6 else 11)
+		longest = maxi(longest, str(name_of.call(k)).length())
+	var fs := 13 if n <= 6 and longest <= 10 else 11
+	for k in keys:
+		var b := UIStyle.tile(str(name_of.call(k)).to_upper(), col_of.call(k), Vector2(w, TILE.y), fs)
 		b.clip_text = true
+		if longest > 10:
+			for sn in ["normal", "hover", "pressed", "hover_pressed"]:
+				var sb := b.get_theme_stylebox(sn).duplicate() as StyleBoxFlat
+				sb.content_margin_left = 2
+				sb.content_margin_right = 2
+				b.add_theme_stylebox_override(sn, sb)
 		b.pressed.connect(cb.bind(k))
 		store[k] = b
 		grid.add_child(b)
