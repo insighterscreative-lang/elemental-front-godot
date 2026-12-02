@@ -83,7 +83,7 @@ static func bow_race(type: String) -> String:
 
 const VIS_SC := {"race_enano_asedio": 0.82}
 const NPOSE := 7
-const POSE_SRC := [0, 1, 6, 2, 7, 4, 5]  # idle, cuatro cuadros de paso, golpe, escudo
+const POSE_SRC := [0, 2, 3, 4, 5, 8, 10]  # lejos: quieto, cuatro pasos, golpe, escudo (de los 12 cuadros)
 
 
 class Agent:
@@ -416,7 +416,21 @@ func _prepare() -> void:
 			return
 		var poses: Array = SiegeCrowd.poses_for(self, vk[0], vk[1], vk[2])
 		var mms := []
-		for lod in 2:
+		# Cerca: una sola malla animada por vertices que mezcla cuadros (como la web)
+		var vm := MultiMesh.new()
+		vm.transform_format = MultiMesh.TRANSFORM_3D
+		vm.use_custom_data = true
+		vm.mesh = SiegeCrowd.vat_mesh("%s|%s|%s" % [vk[0], vk[1], vk[2]], poses)
+		vm.instance_count = int(caps[i])
+		vm.visible_instance_count = 0
+		var vmi := MultiMeshInstance3D.new()
+		vmi.multimesh = vm
+		vmi.custom_aabb = AABB(Vector3(-400, -10, -500), Vector3(800, 40, 900))
+		add_child(vmi)
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
+		for lod in [1]:
 			for p in NPOSE:
 				var mesh: Mesh = poses[POSE_SRC[p]]
 				if lod == 1:
@@ -432,7 +446,7 @@ func _prepare() -> void:
 				mi.custom_aabb = AABB(Vector3(-400, -10, -500), Vector3(800, 40, 900))
 				add_child(mi)
 				mms.append(mi)
-		visuals.append({"mms": mms, "cap": int(caps[i])})
+		visuals.append({"mms": mms, "vat": vmi, "cap": int(caps[i])})
 	_load.visible = false
 	# Flechas (arrowGeo de la web): claras para la Luz, oscuras para Lucifer, y rocas de los ogros
 	arrow_mms = []
@@ -1236,23 +1250,40 @@ func cav_volley(c: Vector2) -> void:
 # Dibujo de la multitud
 # ------------------------------------------------------------------
 
+## Que par de cuadros mostrar y cuanto mezclarlos (crFrame de la web)
+func _frame(a: Agent) -> Vector3:
+	if a.flying:
+		return Vector3(8, 8, 0)
+	if a.blk > 0.0:
+		return Vector3(10, 10, 0)
+	if a.shield and a.team == 0 and t > inbound and t < inbound + 4.2:
+		return Vector3(11, 11, 0)
+	if a.role == "arch":
+		if a.sw > 0.0:
+			var p := 1.0 - a.sw
+			return Vector3(6, 7, p * 2.0) if p < 0.5 else Vector3(7, 8, (p - 0.5) * 2.0)
+	elif a.sw > 0.0:
+		var p := 1.0 - a.sw
+		if p < 0.25:
+			return Vector3(6, 7, p / 0.25)
+		if p < 0.45:
+			return Vector3(7, 8, (p - 0.25) / 0.2)
+		if p < 0.8:
+			return Vector3(8, 9, (p - 0.45) / 0.35)
+		return Vector3(9, 6, (p - 0.8) / 0.2)
+	if a.mv > 0.4:
+		var c := fposmod(t * a.mv * 0.42 + a.bob, 1.0) * 4.0
+		var i := int(c) % 4
+		return Vector3(2 + i, 2 + (i + 1) % 4, c - floorf(c))
+	if a.eng:
+		return Vector3(6, 6, 0)
+	return Vector3(0, 1, (sin(t * 1.2 + a.bob) + 1.0) * 0.5)
+
+
 func _render() -> void:
 	var cam: Camera3D = game.cam
 	var cp := cam.global_position
 	var nv := visuals.size()
-	var bufs := []
-	var cnts := []
-	var caps := []
-	for v in nv:
-		var cap: int = visuals[v]["cap"]
-		caps.append(cap)
-		var b := PackedFloat32Array()
-		b.resize(cap * 12 * NPOSE * 2)
-		bufs.append(b)
-		var c := PackedInt32Array()
-		c.resize(NPOSE * 2)
-		cnts.append(c)
-	# Se agrupa por visual para escribir cada buffer en una variable local
 	var by_vis := []
 	by_vis.resize(nv)
 	for v in nv:
@@ -1261,53 +1292,69 @@ func _render() -> void:
 		if a.vis >= 0 and a.real == null and not a.hid and (a.alive or a.dead_t < 60.0):
 			(by_vis[a.vis] as Array).append(a)
 	for v in nv:
-		var b: PackedFloat32Array = bufs[v]
-		bufs[v] = null
-		var c: PackedInt32Array = cnts[v]
-		var cap: int = caps[v]
+		var cap: int = visuals[v]["cap"]
+		if cap == 0:
+			continue
+		var b := PackedFloat32Array()
+		b.resize(cap * 12 * NPOSE)
+		var c := PackedInt32Array()
+		c.resize(NPOSE)
+		var vb := PackedFloat32Array()
+		vb.resize(cap * 16)
+		var vn := 0
 		for a: Agent in by_vis[v]:
-			var pose := 0
-			var lying := false
+			var s := a.sc
+			var bs: Basis
+			var x := a.x
+			var y := a.fy
+			var z := a.z
+			var fr := Vector3.ZERO
 			if not a.alive:
-				lying = true
-			elif a.flying:
-				pose = 5
-			elif a.sw > 0.55:
-				pose = 5
-			elif a.blk > 0.0 or (a.shield and a.team == 0 and t > inbound and t < inbound + 4.2):
-				pose = 6
-			elif a.mv > 0.3:
-				pose = 1 + int(fmod(t * 1.7 * a.spd / 3.4 + a.bob, 1.0) * 4.0) % 4
+				bs = Basis(Vector3.UP, a.yaw + a.fall) * Basis(Vector3.RIGHT, -PI * 0.5 * minf(1.0, a.dead_t * 2.5))
+				y = 0.15
+			else:
+				bs = Basis(Vector3.UP, a.yaw)
+				fr = _frame(a)
+			bs = bs.scaled(Vector3(s, s, s))
 			var dx := a.x - cp.x
 			var dz := a.z - cp.z
-			var lod := 0 if dx * dx + dz * dz < 1600.0 else 1
-			var slot := lod * NPOSE + pose
-			var i := c[slot]
+			var o := 0
+			if dx * dx + dz * dz < 1600.0:
+				if vn >= cap:
+					continue
+				o = vn * 16
+				vn += 1
+				vb[o] = bs.x.x; vb[o + 1] = bs.y.x; vb[o + 2] = bs.z.x; vb[o + 3] = x
+				vb[o + 4] = bs.x.y; vb[o + 5] = bs.y.y; vb[o + 6] = bs.z.y; vb[o + 7] = y
+				vb[o + 8] = bs.x.z; vb[o + 9] = bs.y.z; vb[o + 10] = bs.z.z; vb[o + 11] = z
+				vb[o + 12] = fr.x; vb[o + 13] = fr.y; vb[o + 14] = fr.z; vb[o + 15] = 0.0
+				continue
+			# Lejos: pose fija mas cercana del cuadro elegido
+			var f := int(fr.x if fr.z < 0.5 else fr.y)
+			var pose := 0
+			match f:
+				2, 3, 4, 5:
+					pose = f - 1
+				6, 7, 8, 9:
+					pose = 5
+				10, 11:
+					pose = 6
+			var i := c[pose]
 			if i >= cap:
 				continue
-			c[slot] = i + 1
-			var o := (slot * cap + i) * 12
-			var s := a.sc
-			var y := a.fy
-			if lying:
-				var bs := Basis(Vector3.UP, a.yaw + a.fall) * Basis(Vector3.RIGHT, -PI * 0.5 * minf(1.0, a.dead_t * 2.5))
-				bs = bs.scaled(Vector3(s, s, s))
-				b[o] = bs.x.x; b[o + 1] = bs.y.x; b[o + 2] = bs.z.x; b[o + 3] = a.x
-				b[o + 4] = bs.x.y; b[o + 5] = bs.y.y; b[o + 6] = bs.z.y; b[o + 7] = 0.15
-				b[o + 8] = bs.x.z; b[o + 9] = bs.y.z; b[o + 10] = bs.z.z; b[o + 11] = a.z
-			else:
-				var cy := cos(a.yaw) * s
-				var sy := sin(a.yaw) * s
-				b[o] = cy; b[o + 1] = 0.0; b[o + 2] = sy; b[o + 3] = a.x
-				b[o + 4] = 0.0; b[o + 5] = s; b[o + 6] = 0.0; b[o + 7] = y
-				b[o + 8] = -sy; b[o + 9] = 0.0; b[o + 10] = cy; b[o + 11] = a.z
+			c[pose] = i + 1
+			o = (pose * cap + i) * 12
+			b[o] = bs.x.x; b[o + 1] = bs.y.x; b[o + 2] = bs.z.x; b[o + 3] = x
+			b[o + 4] = bs.x.y; b[o + 5] = bs.y.y; b[o + 6] = bs.z.y; b[o + 7] = y
+			b[o + 8] = bs.x.z; b[o + 9] = bs.y.z; b[o + 10] = bs.z.z; b[o + 11] = z
 		var mms: Array = visuals[v]["mms"]
-		for slot in NPOSE * 2:
+		for slot in NPOSE:
 			var mm: MultiMesh = (mms[slot] as MultiMeshInstance3D).multimesh
-			if cap == 0:
-				continue
 			RenderingServer.multimesh_set_buffer(mm.get_rid(), b.slice(slot * cap * 12, (slot + 1) * cap * 12))
 			mm.visible_instance_count = c[slot]
+		var vm: MultiMesh = (visuals[v]["vat"] as MultiMeshInstance3D).multimesh
+		RenderingServer.multimesh_set_buffer(vm.get_rid(), vb)
+		vm.visible_instance_count = vn
 
 
 # ------------------------------------------------------------------
@@ -1892,6 +1939,7 @@ func _ring_tick(dt: float) -> void:
 		_promote_tick(dt)
 		_foes_tick(dt)
 		_help_tick(dt)
+		_pairs_tick(dt)
 	var on: bool = endgame and not pl.dead and hold <= 0.0 and not over
 	var D := duel_real
 	if guest:
@@ -2176,7 +2224,7 @@ static func _enc(b: PackedByteArray, o: int, a: Agent) -> void:
 		fl |= 8
 	if a.mv > 0.4:
 		fl |= 128
-	if a.real != null or a.hid:
+	if (a.real != null and a.team == 1) or a.hid:
 		fl |= 32
 	b.encode_s16(o, clampi(int(round(a.x * 20.0)), -32767, 32767))
 	b.encode_s16(o + 2, clampi(int(round(a.z * 20.0)), -32767, 32767))
@@ -2453,6 +2501,8 @@ func _promote_tick(dt: float) -> void:
 		var R: Dictionary = reals[i]
 		var a: Agent = R["a"]
 		var f: Fighter = R["f"]
+		if R.get("pair", false):
+			continue
 		if not is_instance_valid(f) or not f.alive:
 			a.real = null
 			a.alive = false
@@ -2460,6 +2510,10 @@ func _promote_tick(dt: float) -> void:
 			a.dead_t = 999.0
 			if a.team == 1:
 				kills += 1
+			elif is_instance_valid(f):
+				get_tree().create_timer(4.0).timeout.connect(func():
+					if is_instance_valid(f):
+						f.queue_free())
 			reals.remove_at(i)
 			continue
 		var keep: bool = f == duel_real or f == duel_help
@@ -2469,7 +2523,7 @@ func _promote_tick(dt: float) -> void:
 				near = true
 		var n_team := 0
 		for R2 in reals:
-			if R2["a"].team == a.team:
+			if R2["a"].team == a.team and not R2.get("pair", false):
 				n_team += 1
 		var cap := c1 if a.team == 1 else int(POL["c"][0])
 		if (not near or n_team > cap) and not (keep and cap > 0):
@@ -2480,11 +2534,11 @@ func _promote_tick(dt: float) -> void:
 		var pp: Vector3 = P.global_position
 		var n := 0
 		for R in reals:
-			if R["a"].team == 1 and (R["f"] as Fighter).global_position.distance_to(pp) <= RZ + 4.0:
+			if R["a"].team == 1 and not R.get("pair", false) and (R["f"] as Fighter).global_position.distance_to(pp) <= RZ + 4.0:
 				n += 1
 		var tot := 0
 		for R in reals:
-			if R["a"].team == 1:
+			if R["a"].team == 1 and not R.get("pair", false):
 				tot += 1
 		if n >= 1 or tot >= c1:
 			continue
@@ -2515,7 +2569,7 @@ func _promote_tick(dt: float) -> void:
 			duel_help = _make_real(bh, bh.yaw)
 
 
-func _make_real(a: Agent, yaw0: float) -> Fighter:
+func _make_real(a: Agent, yaw0: float, pair := false) -> Fighter:
 	var ti := _tier_i()
 	var big: bool = a.big
 	var hp0: float = game.player.max_hp * (0.4 if (a.team == 1 and not big) else float(SG_RH[ti]))
@@ -2527,7 +2581,8 @@ func _make_real(a: Agent, yaw0: float) -> Fighter:
 	if a.team == 1:
 		game.enemies.append(f)
 	a.real = f
-	reals.append({"a": a, "f": f})
+	f.ext_ai = pair
+	reals.append({"a": a, "f": f, "pair": pair})
 	return f
 
 
@@ -2551,6 +2606,7 @@ func _demote(i: int) -> void:
 
 
 func reals_clear() -> void:
+	pairs.clear()
 	for i in range(reals.size() - 1, -1, -1):
 		_demote(i)
 	duel_real = null
@@ -2562,7 +2618,11 @@ func _help_tick(dt: float) -> void:
 	var H := duel_help
 	if H == null or not is_instance_valid(H) or not H.alive:
 		return
-	var D := duel_real
+	_duel_ai(H, duel_real, dt, 0.6)
+
+
+## Pelea simple de un luchador contra otro (para el aliado y las parejas)
+func _duel_ai(H: Fighter, D: Fighter, dt: float, k: float) -> void:
 	H._bar.scale.x = maxf(0.001, H.hp / H.max_hp)
 	if D == null or not is_instance_valid(D) or not D.alive:
 		H.vel = H.vel.lerp(Vector3.ZERO, minf(1.0, dt * 6.0))
@@ -2581,7 +2641,7 @@ func _help_tick(dt: float) -> void:
 		if not H.atk["done"] and float(H.atk["t"]) >= float(st["hit"]):
 			H.atk["done"] = true
 			if d <= float(st["range"]) + 0.6:
-				D.hit(float(st["dmg"]) * 0.6, {"color": Game.el_color(H.el)})
+				D.hit(float(st["dmg"]) * k * H.dmg_k, {"color": Game.el_color(H.el)})
 				Fx.burst(game, D.position + Vector3(0, 1.4, 0), Color8(0xff, 0xd8, 0x90), 6, 3.0, 0.3)
 		if float(H.atk["t"]) >= float(st["t"]) + 0.3:
 			H.atk = {}
@@ -2599,6 +2659,13 @@ func _help_tick(dt: float) -> void:
 			H.combo += 1
 	H.position += H.vel * dt
 	H._sync(dt)
+	# El soldado de la multitud sigue al luchador (el invitado lo ve ahi)
+	for R in reals:
+		if R["f"] == H:
+			R["a"].x = H.position.x
+			R["a"].z = H.position.z
+			R["a"].yaw = H.yaw
+			break
 
 
 ## A quien enfrenta cada jugador (sgPlayerFoes): el rival del circulo
@@ -2618,10 +2685,136 @@ func _foes_tick(dt: float) -> void:
 		var bd := 14.0
 		for R in reals:
 			var f: Fighter = R["f"]
-			if R["a"].team != 1 or not is_instance_valid(f) or not f.alive:
+			if R["a"].team != 1 or R.get("pair", false) or not is_instance_valid(f) or not f.alive:
 				continue
 			var d := f.position.distance_to(pp)
 			if d < bd:
 				bd = d
 				D = f
 		duel_real = D
+
+
+# ------------------------------------------------------------------
+# Parejas de soldados en su propio circulo (sgPairTick)
+# ------------------------------------------------------------------
+
+var pairs: Array = []
+var _pair_t := 0.0
+
+
+func _pairs_tick(dt: float) -> void:
+	if guest:
+		return
+	var on: bool = endgame and not cav.on and not sky.on and not over
+	# Avanzar y cerrar las parejas
+	for i in range(pairs.size() - 1, -1, -1):
+		var q: Dictionary = pairs[i]
+		var fa: Fighter = q["a"]
+		var fe: Fighter = q["e"]
+		var aa: bool = is_instance_valid(fa) and fa.alive
+		var ae: bool = is_instance_valid(fe) and fe.alive
+		if not on or not aa or not ae:
+			q["end"] = float(q.get("end", 0.0)) + dt
+			if aa and ae:
+				q["end"] = 99.0
+			if float(q["end"]) > 1.0:
+				_pair_close(q)
+				pairs.remove_at(i)
+				continue
+		if aa and ae:
+			_duel_ai(fa, fe, dt, 0.5)
+			_duel_ai(fe, fa, dt, 0.5)
+		elif aa:
+			fa._sync(dt)
+		elif ae:
+			fe._sync(dt)
+		_pair_ring(q, dt)
+	if not on:
+		return
+	_pair_t -= dt
+	if _pair_t > 0.0 or pairs.size() >= 4:
+		return
+	_pair_t = 0.8
+	var pp: Vector3 = game.player.global_position
+	var rr: Dictionary = ring
+	var best: Agent = null
+	var bd := 30.0
+	for o in each(pp.x, pp.z, 30.0):
+		if o.team != 0 or not o.alive or o.real != null or o.role == "arch" or o.flying or o.tgt == null:
+			continue
+		var e: Agent = o.tgt
+		if not e.alive or e.real != null or e.role == "arch" or e.flying or Vector2(e.x - o.x, e.z - o.z).length() > 3.5:
+			continue
+		var d := Vector2(o.x - pp.x, o.z - pp.z).length()
+		if d < 7.0:
+			continue
+		if not rr.is_empty() and Vector2(o.x - float(rr["x"]), o.z - float(rr["z"])).length() < float(rr["r"]) + 4.0:
+			continue
+		var clash := false
+		for q in pairs:
+			if Vector2(o.x - float(q["x"]), o.z - float(q["z"])).length() < 7.0:
+				clash = true
+		if clash:
+			continue
+		if d < bd:
+			bd = d
+			best = o
+	if best == null:
+		return
+	var ea: Agent = best.tgt
+	var fa := _make_real(best, atan2(ea.x - best.x, ea.z - best.z), true)
+	var fe := _make_real(ea, atan2(best.x - ea.x, best.z - ea.z), true)
+	fe.hp = fe.max_hp * 0.6
+	pairs.append({"a": fa, "e": fe, "x": (best.x + ea.x) * 0.5, "z": (best.z + ea.z) * 0.5, "r": 3.4 if ea.big else 2.2})
+
+
+func _pair_ring(q: Dictionary, dt: float) -> void:
+	var rx: float = q["x"]
+	var rz: float = q["z"]
+	var r: float = q["r"]
+	for f in [q["a"], q["e"]]:
+		if not is_instance_valid(f) or not f.alive:
+			continue
+		var p: Vector3 = f.position
+		var dx := p.x - rx
+		var dz := p.z - rz
+		var d := sqrt(dx * dx + dz * dz)
+		if d > r - 0.3:
+			f.position = Vector3(rx + dx / d * (r - 0.3), p.y, rz + dz / d * (r - 0.3))
+	var lim := r + 0.4
+	for o in each(rx, rz, lim):
+		if not o.alive or o.real != null:
+			continue
+		var ox: float = o.x - rx
+		var oz: float = o.z - rz
+		var od := maxf(0.001, sqrt(ox * ox + oz * oz))
+		if od < lim:
+			var k := minf(1.0, dt * 8.0)
+			o.x += (rx + ox / od * lim - o.x) * k
+			o.z += (rz + oz / od * lim - o.z) * k
+
+
+## Al terminar la pareja el que queda vuelve a la multitud y el caido queda en el suelo
+func _pair_close(q: Dictionary) -> void:
+	for f in [q["a"], q["e"]]:
+		for i in range(reals.size() - 1, -1, -1):
+			var R: Dictionary = reals[i]
+			if R["f"] != f:
+				continue
+			var a: Agent = R["a"]
+			if is_instance_valid(f) and f.alive:
+				_demote(i)
+			else:
+				a.real = null
+				a.alive = false
+				a.hid = true
+				a.dead_t = 999.0
+				if a.team == 1:
+					kills += 1
+				game.enemies.erase(f)
+				if is_instance_valid(f) and f.is_ally:
+					get_tree().create_timer(4.0).timeout.connect(func():
+						if is_instance_valid(f):
+							f.queue_free())
+				reals.remove_at(i)
+			break

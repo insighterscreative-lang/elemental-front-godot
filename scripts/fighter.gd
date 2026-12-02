@@ -141,6 +141,7 @@ func setup_troop(g, key: String, wave: int, at: Vector3, force := {}) -> void:
 
 ## Soldado del asedio que se vuelve luchador completo al acercarse (sgPromote, spawnTroop, sgSimple)
 var sg_type := ""
+var ext_ai := false  # el asedio maneja su pelea (parejas en su circulo)
 var no_ab := false
 const SG_WP := {"sw": "espada", "sp": "lanza", "ax": "hacha", "cl": "martillo", "bow": "arco", "st": "arco"}
 
@@ -423,7 +424,7 @@ func _die_now() -> void:
 	_mx_death()
 	if mx_d <= 0.0 and model and model.has_anim("death"):
 		model.play("death", 0.1)
-	if not rem and game.has_method("on_enemy_killed"):
+	if not rem and not is_ally and game.has_method("on_enemy_killed"):
 		game.on_enemy_killed(self)
 
 
@@ -563,6 +564,8 @@ func _ghost_tick(dt: float) -> void:
 
 func tick(dt: float, target: Player, _others: Array) -> void:
 	ring_tick()
+	if ext_ai:
+		return
 	if net_ghost and alive:
 		_ghost_tick(dt)
 		return

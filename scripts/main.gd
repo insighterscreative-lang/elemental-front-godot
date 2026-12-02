@@ -1343,7 +1343,7 @@ func _sg_test3(_dt: float) -> void:
 		cam.yaw = PI
 		cam.pitch = 0.3
 	if at.call(3.0):
-		print("SGTEST3 reales=", siege.reals.size(), " duelo=", siege.duel_real != null, " ring=", not siege.ring.is_empty())
+		print("SGTEST3 reales=", siege.reals.size(), " duelo=", siege.duel_real != null, " ring=", not siege.ring.is_empty(), " parejas=", siege.pairs.size())
 		_shot("d1_duelo")
 	if at.call(3.5):
 		if siege.duel_real:
@@ -1363,6 +1363,44 @@ func _sg_test3(_dt: float) -> void:
 				a.z = player.global_position.z + 3.0
 				break
 	if at.call(8.0):
+		print("SGTEST3 parejas=", siege.pairs.size())
+	if at.call(9.0):
+		# Esperar a que los ejercitos choquen y pararse cerca de una pelea
+		var n := 0
+		var eng := 0
+		while n < 2400:
+			siege.tick(1.0 / 30.0)
+			n += 1
+			if n % 150 == 0:
+				eng = 0
+				for a in siege.A:
+					if a.team == 0 and a.alive and a.tgt != null:
+						eng += 1
+				if eng > 40:
+					break
+		for a in siege.A:
+			if a.team == 0 and a.alive and a.tgt != null and a.role != "arch":
+				player.global_position = Vector3(a.x + 12.0, 0.1, a.z + 6.0)
+				break
+		print("SGTEST3 trabados=", eng, " ticks=", n)
+	if at.call(13.0):
+		print("SGTEST3 parejas tras choque=", siege.pairs.size())
+		var pp := player.global_position
+		var c0 := 0
+		var c1 := 0
+		var c2 := 0
+		for o in siege.each(pp.x, pp.z, 30.0):
+			if o.team != 0 or not o.alive:
+				continue
+			c0 += 1
+			if o.tgt != null:
+				c1 += 1
+				if Vector2(o.tgt.x - o.x, o.tgt.z - o.z).length() <= 3.5:
+					c2 += 1
+		print("SGTEST3 cerca luz=", c0, " con objetivo=", c1, " pegados=", c2, " endgame=", siege.endgame, " jugador=", pp)
+		_shot("d3_parejas")
+		cam.pitch = 0.75
+		cam.zoom_t = 1.0
 		print("SGTEST3 ogro duelo=", siege.duel_real.sg_type if siege.duel_real else "ninguno", " ayuda=", siege.duel_help != null, " reales=", siege.reals.size())
 		_shot("d2_ogro")
 		for n in AnimRetarget._all_nodes(self):
@@ -1371,7 +1409,7 @@ func _sg_test3(_dt: float) -> void:
 				var sz: Vector3 = ab.size * (n as Node3D).global_basis.get_scale()
 				if sz.x > 4.0 and sz.z > 4.0:
 					print("SGTEST3 grande ", n.get_path(), " ", n.get_class(), " ", sz)
-	if at.call(9.0):
+	if at.call(13.5):
 		get_tree().quit()
 
 

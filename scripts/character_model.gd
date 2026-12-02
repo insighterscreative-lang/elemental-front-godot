@@ -441,18 +441,26 @@ static func wpk_mesh(file: String, name: String) -> MeshInstance3D:
 	if not _wpk.has(key):
 		var ps: PackedScene = load("res://assets/models/%s.glb" % file)
 		var mesh: Mesh = null
+		var mats := []
 		if ps:
 			var inst: Node = ps.instantiate()
 			for n in AnimRetarget._all_nodes(inst):
-				if n is MeshInstance3D and (str(n.name) == name or str(n.get_parent().name) == name):
+				if n is MeshInstance3D and (str(n.name) == name or str(n.name).ends_with("|" + name) or str(n.get_parent().name) == name):
 					mesh = (n as MeshInstance3D).mesh
+					# El material puede venir en el nodo y no en la malla
+					for si in mesh.get_surface_count():
+						mats.append((n as MeshInstance3D).get_active_material(si))
 					break
 			inst.free()
-		_wpk[key] = mesh
+		_wpk[key] = [mesh, mats] if mesh else null
 	if _wpk[key] == null:
 		return null
 	var mi := MeshInstance3D.new()
-	mi.mesh = _wpk[key]
+	mi.mesh = _wpk[key][0]
+	var ms: Array = _wpk[key][1]
+	for si in ms.size():
+		if ms[si]:
+			mi.set_surface_override_material(si, ms[si])
 	return mi
 
 
@@ -560,7 +568,8 @@ func set_shield(luc: bool) -> void:
 	if m == null:
 		return
 	shield_n = Node3D.new()
-	m.scale = Vector3.ONE * 0.8
+	# La geometria del paquete viene normalizada a 2 m de alto: queda de unos 0.9 m
+	m.scale = Vector3.ONE * 0.8 * 0.55
 	shield_n.add_child(m)
 	add_child(shield_n)
 	_shield_sync()

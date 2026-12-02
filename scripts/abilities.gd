@@ -251,7 +251,8 @@ func add_area(a: Dictionary) -> Dictionary:
 	a["t"] = 0.0
 	a["tt"] = 0.0
 	if a.has("obj"):
-		game.add_child(a["obj"])
+		if (a["obj"] as Node).get_parent() == null:
+			game.add_child(a["obj"])
 		if a.has("pos"):
 			(a["obj"] as Node3D).global_position = a["pos"]
 	_areas.append(a)

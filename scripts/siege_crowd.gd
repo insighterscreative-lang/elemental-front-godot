@@ -4,7 +4,10 @@ extends RefCounted
 ## en unas pocas poses estaticas (quieto, paso A, paso B, preparar, golpe,
 ## escudo) y se dibuja con MultiMesh, asi caben miles en pantalla.
 
-const POSES := [["idle", 0.0], ["walk", 0.12], ["walk", 0.45], ["slash", 0.25], ["slash", -1.0], ["block", 0.35], ["walk", 0.29], ["walk", 0.62]]
+## 12 cuadros como CR_FR de la web: 0 y 1 quieto, 2 a 5 paso, 6 a 9 golpe (o tensar el arco),
+## 10 escudo y 11 escudo arriba. Modo: "s" segundos, "f" fraccion del clip, "h" fraccion del golpe, "r" recuperacion.
+const POSES := [["idle", 0.0, "s"], ["idle", 0.5, "f"], ["walk", 0.0, "f"], ["walk", 0.25, "f"], ["walk", 0.5, "f"], ["walk", 0.75, "f"],
+	["slash", 0.0, "h"], ["slash", 0.5, "h"], ["slash", 1.0, "h"], ["slash", 0.6, "r"], ["block", 0.35, "s"], ["block", 0.6, "s"]]
 const P_IDLE := 0
 const P_WALK_A := 1
 const P_WALK_B := 2
@@ -36,20 +39,28 @@ static func poses_for(host: Node, model_name: String, weapon: String, el: String
 	var out := []
 	for p in POSES:
 		var clip: String = p[0]
-		var t: float = p[1]
+		var v: float = p[1]
+		var mode: String = p[2]
 		m.shield_blk = clip == "block"
+		var hit := 0.0
 		# La horda con clips Mixamo usa su propio tajo (RMX de la web)
 		if clip == "slash" and m.player and m.player.has_animation("mx_mHoriz"):
 			clip = "mx_mHoriz"
-			if t < 0.0:
-				t = 0.6
-			else:
-				t = 0.3
+			hit = 0.6
+		elif clip == "slash":
+			hit = m.hit_time("slash") + 0.05
 		if m.player and m.player.has_animation(clip):
-			if t < 0.0:
-				t = m.hit_time(clip) + 0.05
+			var ln := m.player.get_animation(clip).length
+			var t := v
+			match mode:
+				"f":
+					t = v * ln
+				"h":
+					t = v * hit
+				"r":
+					t = hit + v * maxf(0.0, ln - hit)
 			m.player.play(clip, 0.0)
-			m.player.seek(t, true)
+			m.player.seek(minf(t, ln), true)
 			m._process(0.0)
 		elif m.player and m.player.has_animation("idle"):
 			m.player.play("idle", 0.0)
@@ -58,6 +69,64 @@ static func poses_for(host: Node, model_name: String, weapon: String, el: String
 	host.remove_child(m)
 	m.queue_free()
 	cache[key] = out
+	return out
+
+
+## Malla animada por vertices a partir de los 12 cuadros horneados (crBake de la web)
+static var vat_cache := {}
+
+
+static func vat_mesh(key: String, frames: Array) -> ArrayMesh:
+	if vat_cache.has(key):
+		return vat_cache[key]
+	var base: ArrayMesh = frames[0]
+	var out := ArrayMesh.new()
+	var sh: Shader = load("res://shaders/crowd_vat.gdshader")
+	var nf := frames.size()
+	for si in base.get_surface_count():
+		var a0 := base.surface_get_arrays(si)
+		var n: int = (a0[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		var rows := maxi(1, ceili(n / 1024.0))
+		var pf := PackedFloat32Array()
+		pf.resize(1024 * rows * nf * 4)
+		var nfa := PackedFloat32Array()
+		nfa.resize(1024 * rows * nf * 4)
+		for f in nf:
+			var af: Array = (frames[f] as ArrayMesh).surface_get_arrays(si)
+			var vv: PackedVector3Array = af[Mesh.ARRAY_VERTEX]
+			var nn = af[Mesh.ARRAY_NORMAL]
+			for i in mini(n, vv.size()):
+				var o := ((f * rows + i / 1024) * 1024 + i % 1024) * 4
+				pf[o] = vv[i].x
+				pf[o + 1] = vv[i].y
+				pf[o + 2] = vv[i].z
+				pf[o + 3] = 1.0
+				if nn is PackedVector3Array and i < nn.size():
+					nfa[o] = nn[i].x
+					nfa[o + 1] = nn[i].y
+					nfa[o + 2] = nn[i].z
+				else:
+					nfa[o + 1] = 1.0
+		var ip := Image.create_from_data(1024, rows * nf, false, Image.FORMAT_RGBAF, pf.to_byte_array())
+		var inn := Image.create_from_data(1024, rows * nf, false, Image.FORMAT_RGBAF, nfa.to_byte_array())
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a0)
+		var mat := ShaderMaterial.new()
+		mat.shader = sh
+		mat.set_shader_parameter("tPos", ImageTexture.create_from_image(ip))
+		mat.set_shader_parameter("tNor", ImageTexture.create_from_image(inn))
+		mat.set_shader_parameter("rows", rows)
+		var om := base.surface_get_material(si)
+		if om is BaseMaterial3D:
+			var bm := om as BaseMaterial3D
+			mat.set_shader_parameter("albedo", bm.albedo_color)
+			if bm.albedo_texture:
+				mat.set_shader_parameter("tex", bm.albedo_texture)
+				mat.set_shader_parameter("has_tex", true)
+			mat.set_shader_parameter("rough", bm.roughness)
+			mat.set_shader_parameter("metal", bm.metallic)
+		out.surface_set_material(si, mat)
+	# La caja tiene que abarcar todos los cuadros (si no, se recorta al animar)
+	vat_cache[key] = out
 	return out
 
 
