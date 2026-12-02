@@ -353,6 +353,7 @@ func _shots(dt: float) -> void:
 			player.set_element(el)
 			player.model.set_weapon("espada", el)
 			player.yaw = cam.yaw + PI * 0.5
+			player.lock_yaw = true
 			_atk_el = el
 			_atk_n = 0
 			_test_t = 0.0
@@ -361,12 +362,13 @@ func _shots(dt: float) -> void:
 			if _test_t > 0.6:
 				player.atk = {}
 				player.combo_t = 0.0 if _atk_n == 0 else 1.0
-				player._attack(player.yaw)
-				player.yaw = cam.yaw + PI * 0.5
+				var y0 := player.yaw
+				player._attack(y0)
+				player.yaw = y0
 				_test_t = 0.0
 				_test_step = 22
 		22:
-			for k in [0.12, 0.3]:
+			for k in [0.08, 0.16, 0.3]:
 				if _test_t >= k and _test_t - get_process_delta_time() < k:
 					_shot("g_%s_golpe%d_%d" % [_atk_el, _atk_n + 1, int(k * 100)])
 			if _test_t > 0.45:

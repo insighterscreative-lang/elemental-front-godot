@@ -294,8 +294,8 @@ func drive(n: String, t: float) -> void:
 		return
 	if cur != n:
 		cur = n
-		player.play(n, 0.06)
-	player.speed_scale = 0.0
+		player.play(n, 0.08)
+	player.speed_scale = 1.0
 	var ln := player.get_animation(n).length
 	player.seek(clampf(t, 0.0, ln - 0.01), true)
 

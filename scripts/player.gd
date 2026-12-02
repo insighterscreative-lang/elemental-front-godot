@@ -83,6 +83,7 @@ var combo_t := 0.0
 var cam: CameraRig
 var model: CharacterModel
 var input_enabled := true
+var lock_yaw := false  # solo para capturas de prueba
 ## Entrada simulada (para la prueba automatica)
 var sim_move := Vector2.ZERO
 var sim_jump := false
@@ -215,7 +216,8 @@ func _physics_process(dt: float) -> void:
 		ty = cam_yaw
 	elif move.length_squared() > 0.01:
 		ty = atan2(move.x, move.z)
-	yaw = lerp_angle(yaw, ty, 1.0 - exp(-dt * (25.0 if aiming else 12.0)))
+	if not lock_yaw:
+		yaw = lerp_angle(yaw, ty, 1.0 - exp(-dt * (25.0 if aiming else 12.0)))
 	if model:
 		model.rotation.y = yaw
 	_tick_attack(dt)
