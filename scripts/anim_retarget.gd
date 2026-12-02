@@ -140,6 +140,26 @@ static func retarget(src_path: String, clip: String, dst: Skeleton3D, dst_path: 
 		hip_tr = out.add_track(Animation.TYPE_POSITION_3D)
 		out.track_set_path(hip_tr, NodePath(dst_path + ":" + dst.get_bone_name(t_hips)))
 
+	# Hijo de cada hueso (para corregir la direccion como hacia la web)
+	var tchild := {}
+	var schild := {}
+	for i in dst.get_bone_count():
+		var si: int = tmap[i]
+		if si < 0 or norm(dst.get_bone_name(i)) == "Hips":
+			continue
+		var kids := dst.get_bone_children(i)
+		if kids.is_empty():
+			continue
+		var tc: int = kids[0]
+		var sc: int = tmap[tc]
+		if sc < 0 or ssk.get_bone_parent(sc) != si:
+			continue
+		tchild[i] = dst.get_bone_rest(tc).origin
+		schild[i] = ssk.get_bone_rest(sc).origin
+		if tchild[i].length() < 1e-5 or schild[i].length() < 1e-5:
+			tchild.erase(i)
+			schild.erase(i)
+
 	var nf := maxi(2, int(round(a.length * FPS)) + 1)
 	var sg := []
 	sg.resize(ssk.get_bone_count())
@@ -165,6 +185,11 @@ static func retarget(src_path: String, clip: String, dst: Skeleton3D, dst_path: 
 			if si >= 0:
 				var d: Quaternion = sg[si] * (sgr[si] as Quaternion).inverse()
 				want = d * tgr[i]
+				if tchild.has(i):
+					var kd: Vector3 = (want * (tchild[i] as Vector3)).normalized()
+					var xd: Vector3 = ((sg[si] as Quaternion) * (schild[i] as Vector3)).normalized()
+					if kd.dot(xd) < 0.9999:
+						want = Quaternion(kd, xd) * want
 			else:
 				want = pg * dst.get_bone_rest(i).basis.get_rotation_quaternion()
 			tg[i] = want.normalized()
