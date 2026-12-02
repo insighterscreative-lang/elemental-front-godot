@@ -83,10 +83,65 @@ func setup(model_name: String) -> void:
 	model = ps.instantiate()
 	add_child(model)
 	_strip(model)
+	if model_name in ["rayog", "fuego", "tierra", "aire", "luz", "oscuridad"]:
+		_armorize(model)
 	skel = AnimRetarget.find_skeleton(model)
 	_measure()
 	if skel:
 		_build_anims()
+
+
+const _ARMOR_SH := preload("res://shaders/armor_env.gdshader")
+static var _armor_env: ImageTexture
+
+
+## Cielo que se refleja en la armadura (armorEnv de la web: degradado y luces).
+static func armor_env() -> ImageTexture:
+	if _armor_env:
+		return _armor_env
+	var w := 512
+	var h := 256
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var st := [[0.0, Color("9db0d0")], [0.45, Color("e8d0a8")], [0.52, Color("8a7a66")], [1.0, Color("1c1814")]]
+	for y in h:
+		var t := (float(y) + 0.5) / float(h)
+		var c: Color = st[0][1]
+		for i in st.size() - 1:
+			var a: float = st[i][0]
+			var b: float = st[i + 1][0]
+			if t >= a and t <= b:
+				c = (st[i][1] as Color).lerp(st[i + 1][1], (t - a) / (b - a))
+		for x in w:
+			img.set_pixel(x, y, c)
+	for r in [[60, 40, 90, 26], [300, 70, 40, 50], [420, 30, 60, 20]]:
+		img.fill_rect(Rect2i(r[0], r[1], r[2], r[3]), Color(1, 0.98, 0.94, 0.95))
+	img.generate_mipmaps()
+	_armor_env = ImageTexture.create_from_image(img)
+	return _armor_env
+
+
+## Material de armadura de la web (armorize): metal 0.5, rugosidad 0.48.
+func _armorize(n: Node) -> void:
+	for c in n.get_children():
+		_armorize(c)
+	if n is MeshInstance3D and (n as MeshInstance3D).mesh:
+		var mi := n as MeshInstance3D
+		for s in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(s) as StandardMaterial3D
+			if m == null:
+				continue
+			m = m.duplicate()
+			m.metallic = 0.5
+			m.roughness = 0.48
+			m.metallic_texture = null
+			m.roughness_texture = null
+			var nx := ShaderMaterial.new()
+			nx.shader = _ARMOR_SH
+			nx.set_shader_parameter("albedo_tex", m.albedo_texture)
+			nx.set_shader_parameter("albedo", m.albedo_color)
+			nx.set_shader_parameter("env_tex", armor_env())
+			m.next_pass = nx
+			mi.set_surface_override_material(s, m)
 
 
 ## Quita mallas sobrantes (igual que la web quitaba "soldado_blue").
@@ -171,9 +226,39 @@ func _build_anims() -> void:
 						lib.remove_animation(nm)
 					lib.add_animation(nm, a)
 			own.stop()
+		if kind == "rayog":
+			_rg_clips(lib)
 		_anim_cache[kind] = lib
 	player.add_animation_library("", lib)
 	play("idle")
+
+
+## Rayo usa los clips hechos para su esqueleto (rg_fh, rg_blk, rg_jr), como RG_FH en la web.
+const RG_SRC := [
+	["rg_fh", {"slash": "slash", "slash5": "slash5", "slash3": "slash3", "jatk": "jatk", "jump": "jump", "runB": "runB", "strL": "strL", "strR": "strR", "run": "runF", "walk": "walkF"}],
+	["rg_blk", {"block": "block"}],
+]
+const RG_LOOP := ["run", "walk", "runB", "strL", "strR"]
+
+
+func _rg_clips(lib: AnimationLibrary) -> void:
+	for src in RG_SRC:
+		var ps: PackedScene = load("res://assets/models/%s.glb" % src[0])
+		if ps == null:
+			continue
+		var inst: Node = ps.instantiate()
+		var ap := AnimRetarget.find_player(inst)
+		if ap:
+			var mp: Dictionary = src[1]
+			for nm in mp:
+				if not ap.has_animation(mp[nm]):
+					continue
+				var a: Animation = ap.get_animation(mp[nm]).duplicate()
+				a.loop_mode = Animation.LOOP_LINEAR if nm in RG_LOOP else Animation.LOOP_NONE
+				if lib.has_animation(nm):
+					lib.remove_animation(nm)
+				lib.add_animation(nm, a)
+		inst.free()
 
 
 ## Arma en la mano derecha (y en la izquierda para las dagas).
@@ -326,8 +411,6 @@ func _hips_from_idle(lib: AnimationLibrary, sp: String) -> void:
 
 
 func hit_time(clip: String) -> float:
-	if kind == "rayog" and HIT_T_RAYO.has(clip):
-		return HIT_T_RAYO[clip]
 	return HIT_T.get(clip, 0.4)
 
 

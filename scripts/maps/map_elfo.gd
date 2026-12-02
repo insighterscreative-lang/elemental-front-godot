@@ -13,6 +13,8 @@ const GAPS := [0.0, PI * 0.5, PI, PI * 1.5]
 
 
 func build(we: WorldEnvironment, sun: DirectionalLight3D) -> void:
+	if web_build("elfo", we, sun):
+		return
 	rng.seed = 11
 	environment(we, sun, ENV)
 	var gm := gold()

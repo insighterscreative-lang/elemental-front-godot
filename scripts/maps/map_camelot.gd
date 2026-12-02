@@ -14,6 +14,8 @@ var spawn := Vector3(0, 0.1, 12)
 
 
 func build(we: WorldEnvironment, sun: DirectionalLight3D) -> void:
+	if web_build("camelot", we, sun):
+		return
 	rng.seed = 23
 	environment(we, sun, ENV)
 	var gm := gold()

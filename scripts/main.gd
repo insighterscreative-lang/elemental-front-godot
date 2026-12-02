@@ -9,7 +9,7 @@ var map: Node3D
 var player: Player
 var cam: CameraRig
 var ui: CanvasLayer
-var menu: MainMenu
+var menu: WebMenu
 var hud: HUD
 var music: AudioStreamPlayer
 var abil: Abilities
@@ -85,7 +85,7 @@ func _ready() -> void:
 
 	ui = CanvasLayer.new()
 	add_child(ui)
-	menu = MainMenu.new()
+	menu = WebMenu.new()
 	ui.add_child(menu)
 	cust = Customize.new()
 	cust.visible = false
@@ -190,6 +190,7 @@ func show_menu() -> void:
 	player.global_position = Vector3(0, 0.1, 6)
 	state = "menu"
 	menu.visible = true
+	menu.show_home()
 	hud.visible = false
 	cam.active = false
 	player.input_enabled = false
@@ -279,9 +280,12 @@ func start_game() -> void:
 	else:
 		next_wave()
 	var sp = map.get("spawn")
-	player.global_position = sp if sp is Vector3 else Vector3(0, 0.1, 6)
-	player.yaw = PI
-	cam.yaw = PI
+	if Game.sel_mode in ["duelo", "entreno"]:
+		pass
+	else:
+		player.global_position = sp if sp is Vector3 else Vector3(0, 0.1, 6)
+		player.yaw = PI
+		cam.yaw = PI
 	cam.pitch = 0.28
 	cam.pivot = player.global_position + Vector3(0, 1.48, 0)
 	cam.active = true
@@ -510,10 +514,69 @@ func _face_nearest() -> void:
 		player.yaw = cam.yaw
 
 
+const _MSHOTS := ["duelos", "asedio", "justa", "entreno", "oleadas", "jefes"]
+
+
+func _menu_shots() -> void:
+	var i := _test_step - 90
+	if _test_t < 1.5:
+		return
+	_test_t = 0.0
+	if i > 0:
+		_shot("m%d_%s" % [i, _MSHOTS[i - 1]])
+	if i >= _MSHOTS.size():
+		get_tree().quit()
+		return
+	menu.open_mode(_MSHOTS[i])
+	_test_step += 1
+
+
 func _shots(dt: float) -> void:
+	if _test_step == 80 or _test_step == 81:
+		_test_t += dt
+		if _test_step == 80 and _test_t > (4.0 if _atk_n == 0 else 0.15):
+			if _atk_n == 0:
+				_shot("ga_0")
+			player._attack(cam.yaw)
+			_test_t = 0.0
+			_test_step = 81
+		elif _test_step == 81:
+			for k in [0.06, 0.14, 0.22, 0.32]:
+				if _test_t >= k and _test_t - dt < k:
+					_shot("ga_%d_%d" % [_atk_n + 1, int(k * 100)])
+			if _test_t > 0.34:
+				_atk_n += 1
+				_test_t = 0.0
+				_test_step = 80
+				if _atk_n >= 3:
+					get_tree().quit()
+		return
+	if _test_step >= 90 and _test_step < 100:
+		_test_t += dt
+		_menu_shots()
+		return
 	_test_t += dt
 	match _test_step:
 		0:
+			if _test_t > 2.0 and "--atk" in OS.get_cmdline_user_args():
+				Game.sel_mode = "entreno"
+				Game.sel_el = "rayo"
+				Game.sel_wp = OS.get_cmdline_user_args()[-1] if OS.get_cmdline_user_args()[-1] in Game.WP_ORDER else "espada"
+				Game.sel_map = "santuario"
+				for a in OS.get_cmdline_user_args():
+					if a in ["santuario", "elfo", "camelot"]:
+						Game.sel_map = a
+				start_game()
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				_atk_n = 0
+				_test_t = 0.0
+				_test_step = 80
+				return
+			if _test_t > 4.0 and "--menus" in OS.get_cmdline_user_args():
+				_shot("m0_home")
+				_test_t = 0.0
+				_test_step = 90
+				return
 			if _test_t > 4.0 and Game.shots_siege:
 				Game.sel_mode = "asedio"
 				start_game()
@@ -889,9 +952,10 @@ func _next_duel() -> void:
 		var g := Fighter.new()
 		add_child(g)
 		g.net_ghost = true
-		g.setup(self, gel, gwp, Vector3(0, 0, -7 if net.host else 7))
-		player.global_position = Vector3(0, 0.1, 7 if net.host else -7)
-		player.yaw = PI if net.host else 0.0
+		var sd := -1.0 if net.host else 1.0
+		g.setup(self, gel, gwp, Vector3(-sd * 13.0, 0, 0))
+		player.global_position = Vector3(sd * 13.0, 0.1, 0)
+		player.yaw = PI * 0.5 if sd < 0.0 else -PI * 0.5
 		cam.yaw = player.yaw
 		enemies.append(g)
 		wave_state = "duel"
@@ -905,10 +969,11 @@ func _next_duel() -> void:
 	var wp: String = wps[randi() % wps.size()]
 	var f := Fighter.new()
 	add_child(f)
-	var pp := player.global_position
-	var at := Vector3(-pp.x, 0, -pp.z)
-	if at.length() < 6.0:
-		at = Vector3(0, 0, -8)
+	# Como la web: tu en (-13, 0, 0) mirando al rival en (13, 0, 0)
+	player.global_position = Vector3(-13, 0.1, 0)
+	player.yaw = PI * 0.5
+	cam.yaw = PI * 0.5
+	var at := Vector3(13, 0, 0)
 	f.setup(self, el, wp, at)
 	f.passive = Game.sel_mode == "entreno"
 	if f.passive:

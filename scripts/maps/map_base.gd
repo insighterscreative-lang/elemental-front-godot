@@ -307,6 +307,208 @@ func plant(kind: String, spots: Array) -> void:
 
 func tick(dt: float) -> void:
 	_t += dt
+	fires_tick()
 	for i in lights.size():
 		if lights[i].has_meta("flicker"):
 			lights[i].light_energy = float(lights[i].get_meta("flicker")) + sin(_t * 9.0 + i * 1.7) * 0.2 + sin(_t * 23.0 + i) * 0.1
+
+
+# ------------------------------------------------------------------
+# Escenario exportado tal cual desde la web (assets/maps/<k>.glb)
+# ------------------------------------------------------------------
+
+const WEB_SKY := {
+	"santuario": "float h=d.y;vec3 top=vec3(.04,.06,.13);vec3 mid=vec3(.20,.22,.32);vec3 hor=vec3(.72,.42,.26);vec3 c=mix(hor,mid,smoothstep(0.,.2,h));c=mix(c,top,smoothstep(.2,.75,h));if(h<0.)c=mix(hor,vec3(.16,.15,.18),smoothstep(0.,-.15,h));return c;",
+	"elfo": "float h=d.y;vec3 top=vec3(.08,.16,.26);vec3 hor=vec3(.46,.52,.44);vec3 c=mix(hor,top,smoothstep(0.,.55,h));if(h<0.)c=mix(hor,vec3(.12,.18,.12),smoothstep(0.,-.2,h));return c;",
+	"camelot": "float y=d.y;vec3 c=mix(vec3(.66,.56,.48),vec3(.24,.28,.36),smoothstep(0.,.6,y));vec2 q=d.xz/(y+.25)*2.;float cl=nz(q)*.6+nz(q*2.3)*.4;c=mix(c,vec3(.42,.43,.47),smoothstep(.3,.7,cl)*smoothstep(.02,.25,y)*.9);if(y<0.)c=vec3(.2,.21,.2);return c;",
+}
+var web_fires: Array = []  # [Sprite3D, base escala, fase]
+static var _fire_tex: Texture2D
+
+
+static func fire_tex() -> Texture2D:
+	if _fire_tex:
+		return _fire_tex
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.25, 0.6, 1.0])
+	g.colors = PackedColorArray([Color(1, 0.98, 0.86, 1), Color(1, 0.75, 0.31, 0.95), Color(1, 0.35, 0.08, 0.45), Color(1, 0.16, 0, 0)])
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.62)
+	gt.fill_to = Vector2(0.5, 0.12)
+	gt.width = 128
+	gt.height = 128
+	_fire_tex = gt
+	return gt
+
+
+func web_build(k: String, we: WorldEnvironment, sun: DirectionalLight3D) -> bool:
+	var gp := "res://assets/maps/%s.glb" % k
+	if not ResourceLoader.exists(gp):
+		return false
+	var info: Dictionary = {}
+	var f := FileAccess.open("res://assets/maps/%s.json" % k, FileAccess.READ)
+	if f:
+		var j = JSON.parse_string(f.get_as_text())
+		if j is Dictionary:
+			info = j
+	var sc: Node3D = (load(gp) as PackedScene).instantiate()
+	add_child(sc)
+	for mi in sc.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if m.get_aabb().size.length() > 1200.0:
+			m.queue_free()
+			continue
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var env: Dictionary = info.get("env", {})
+	web_environment(k, we, sun, env)
+	var R: float = float(info.get("R", 29.5))
+	ground_body(maxf(R, 40.0) * 2.0)
+	for c in info.get("col", []):
+		collider(Vector3(float(c["x"]), 0, float(c["z"])), float(c["r"]), float(c["h"]))
+	for l in info.get("lights", []):
+		if str(l["t"]) != "PointLight":
+			continue
+		var p: Array = l["p"]
+		var o := lamp(Vector3(p[0], p[1], p[2]), Color.hex((int(l["c"]) << 8) | 0xff).linear_to_srgb(), float(l["i"]), maxf(float(l["d"]), 1.0) if float(l["d"]) > 0.0 else 40.0)
+		o.omni_attenuation = 0.4
+		o.set_meta("flicker", float(l["i"]))
+	var i := 0
+	for s in info.get("sprites", []):
+		var p: Array = s["p"]
+		var sp := Sprite3D.new()
+		sp.texture = fire_tex()
+		sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		sp.shaded = false
+		sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+		sp.modulate = Color.hex((int(s["c"]) << 8) | 0xff)
+		var sz: Array = s["s"]
+		sp.pixel_size = 1.0 / 128.0
+		sp.scale = Vector3(float(sz[0]), float(sz[1]), 1)
+		sp.position = Vector3(p[0], p[1], p[2])
+		if s.get("add", false):
+			var mt := StandardMaterial3D.new()
+			mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mt.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mt.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+			mt.albedo_texture = fire_tex()
+			mt.albedo_color = sp.modulate
+			mt.no_depth_test = false
+			mt.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+			sp.material_override = mt
+		add_child(sp)
+		web_fires.append([sp, sp.scale, float(i) * 1.37])
+		i += 1
+	return true
+
+
+func web_environment(k: String, we: WorldEnvironment, sun: DirectionalLight3D, e: Dictionary) -> void:
+	var hs := Color.hex((int(e.get("hs", 0x8a94b8)) << 8) | 0xff)
+	var hg := Color.hex((int(e.get("hg", 0x2a1e16)) << 8) | 0xff)
+	var hi: float = float(e.get("hi", 0.42)) * 1.7
+	var sh := Shader.new()
+	sh.code = """shader_type sky;
+uniform vec3 hs; uniform vec3 hg; uniform float hi; uniform float ex = 1.0; uniform bool srgb_in = false;
+// La web dibuja el cielo sin tonemap: se deshace el ACES de Godot para que se vea igual
+vec3 untone(vec3 raw){
+	vec3 y = pow(clamp(raw, 0.0, 0.98), vec3(2.2));
+	vec3 a = 1.0 - y * 0.983729; vec3 b = 0.0245786 - y * 0.432951; vec3 c = -(0.000090537 + y * 0.238081);
+	vec3 x = (-b + sqrt(b * b - 4.0 * a * c)) / (2.0 * a);
+	vec3 l = x / (1.8 * ex);
+	// En Compatibilidad el color del cielo entra como sRGB
+	return srgb_in ? mix(12.92 * l, 1.055 * pow(l, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), l)) : l;
+}
+float hh(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);}
+float nz(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hh(i),hh(i+vec2(1,0)),f.x),mix(hh(i+vec2(0,1)),hh(i+vec2(1,1)),f.x),f.y);}
+vec3 bg(vec3 d){%s}
+void sky(){
+	if (AT_CUBEMAP_PASS) {
+		COLOR = mix(hg, hs, EYEDIR.y * 0.5 + 0.5) * hi;
+	} else {
+		COLOR = untone(bg(EYEDIR));
+	}
+}
+""" % WEB_SKY.get(k, WEB_SKY["santuario"] if k == "santuario" else "return vec3(0.0);")
+	var sm := ShaderMaterial.new()
+	sm.shader = sh
+	sm.set_shader_parameter("hs", Vector3(hs.r, hs.g, hs.b))
+	sm.set_shader_parameter("hg", Vector3(hg.r, hg.g, hg.b))
+	sm.set_shader_parameter("hi", hi)
+	var sky := Sky.new()
+	sky.sky_material = sm
+	sky.radiance_size = Sky.RADIANCE_SIZE_64
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	# HemisphereLight de la web: ambiente con el promedio y una luz desde arriba con la mitad de la diferencia
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(((hs + hg) * 0.5 * hi).r, ((hs + hg) * 0.5 * hi).g, ((hs + hg) * 0.5 * hi).b).linear_to_srgb()
+	env.ambient_light_energy = 1.0
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	var up := DirectionalLight3D.new()
+	var dc := (hs - hg) * 0.5 * hi
+	up.light_color = Color(maxf(dc.r, 0.0), maxf(dc.g, 0.0), maxf(dc.b, 0.0)).linear_to_srgb()
+	up.light_energy = 1.0
+	up.light_specular = 0.0
+	up.shadow_enabled = false
+	add_child(up)
+	up.rotation_degrees = Vector3(-90, 0, 0)
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	# Mismo ACES que la web: exposicion * 1.15 / 0.6 (Godot ya multiplica por 1.8)
+	var exg: float = float(e.get("ex", 0.9)) * 1.15 / (0.6 * 1.8)
+	env.tonemap_exposure = exg
+	env.tonemap_white = 16.0
+	sm.set_shader_parameter("ex", exg)
+	sm.set_shader_parameter("srgb_in", RenderingServer.get_current_rendering_method() == "gl_compatibility")
+	var fc := untone_color(Color.hex((int(e.get("fog", 0x3c3a44)) << 8) | 0xff), exg)
+	var fd: float = float(e.get("fd", 0.0068))
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_light_color = fc
+	env.fog_light_energy = 1.0
+	env.fog_density = 1.0
+	env.fog_depth_begin = 0.0
+	env.fog_depth_end = 2.2 / fd
+	env.fog_depth_curve = 1.8
+	env.fog_sky_affect = 0.0
+	env.glow_enabled = true
+	env.glow_intensity = 0.5
+	env.glow_bloom = 0.03
+	env.glow_hdr_threshold = 1.2
+	we.environment = env
+	var sp: Array = e.get("sp", [-40, 15, -20])
+	sun.light_color = Color.hex((int(e.get("sc", 0xff9e60)) << 8) | 0xff).linear_to_srgb()
+	sun.light_energy = float(e.get("si", 1.4)) * 1.2
+	sun.shadow_enabled = true
+	sun.shadow_bias = 0.03
+	sun.directional_shadow_max_distance = 90.0
+	sun.look_at_from_position(Vector3(sp[0], sp[1], sp[2]), Vector3.ZERO, Vector3.UP)
+	var warm := DirectionalLight3D.new()
+	warm.light_color = Color.hex((int(e.get("wc", 0x6a7fc8)) << 8) | 0xff).linear_to_srgb()
+	warm.light_energy = float(e.get("wi", 0.34)) * 1.3
+	add_child(warm)
+	warm.look_at_from_position(Vector3(25, 14, 20), Vector3.ZERO, Vector3.UP)
+
+
+## Color que, despues del ACES de Godot, se ve igual al color plano de la web.
+static func untone_color(raw: Color, exg: float) -> Color:
+	var out := []
+	for ch in [raw.r, raw.g, raw.b]:
+		var y: float = pow(clampf(ch, 0.0, 0.98), 2.2)
+		var a := 1.0 - y * 0.983729
+		var b := 0.0245786 - y * 0.432951
+		var c := -(0.000090537 + y * 0.238081)
+		var x := (-b + sqrt(b * b - 4.0 * a * c)) / (2.0 * a)
+		out.append(x / (1.8 * exg))
+	return Color(out[0], out[1], out[2]).linear_to_srgb()
+
+
+func fires_tick() -> void:
+	for x in web_fires:
+		var sp: Sprite3D = x[0]
+		var b: Vector3 = x[1]
+		var ph: float = x[2]
+		var k := 1.0 + 0.18 * sin(_t * 9.0 + ph) + 0.1 * sin(_t * 23.0 + ph)
+		sp.scale = Vector3(b.x * k, b.y * k, 1)
