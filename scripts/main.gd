@@ -144,6 +144,12 @@ func start_game() -> void:
 	player.max_hp = Fighter.DUEL_HP if Game.sel_mode == "duelo" else 200.0
 	player.hp = player.max_hp
 	duel_round = 0
+	if Game.sel_mode == "oleadas":
+		var fm: String = Factions.FAC_MAP.get(Game.sel_fac, "santuario")
+		if map.get_script().resource_path != MAP_SCRIPTS.get(fm, ""):
+			_load_map(fm)
+	elif map.get_script().resource_path != MAP_SCRIPTS.get(Game.sel_map, ""):
+		_load_map(Game.sel_map)
 	if Game.sel_mode in ["duelo", "entreno"]:
 		_next_duel()
 	else:
@@ -479,7 +485,7 @@ func plan_wave(n: int) -> Dictionary:
 
 func next_wave() -> void:
 	wave += 1
-	var P := plan_wave(wave)
+	var P := Factions.plan(Game.sel_fac, wave) if Game.sel_mode == "oleadas" else plan_wave(wave)
 	spawn_q = P["q"]
 	spawn_cap = P["cap"]
 	wave_state = "inter"
@@ -489,7 +495,7 @@ func next_wave() -> void:
 		hud.banner(P["t"], P["s"])
 
 
-func spawn_enemy(kind: String, at = null) -> Enemy:
+func spawn_enemy(kind: String, at = null) -> Node3D:
 	var p: Vector3
 	if at == null:
 		var ps := PORTALS.duplicate()
@@ -500,6 +506,14 @@ func spawn_enemy(kind: String, at = null) -> Enemy:
 		p.z += randf_range(-1.5, 1.5)
 	else:
 		p = at
+	if "." in kind:
+		var f := Fighter.new()
+		add_child(f)
+		f.setup_troop(self, kind, maxi(1, wave), p)
+		enemies.append(f)
+		if f.is_boss and hud:
+			hud.banner(f.unit_name, "JEFE")
+		return f
 	var e := Enemy.new()
 	add_child(e)
 	e.setup(kind, maxi(1, wave), self, p)
@@ -606,7 +620,7 @@ func _tick_play(dt: float) -> void:
 		if spawn_q.size() > 0 and spawn_t <= 0.0 and alive_n < spawn_cap:
 			var k: String = spawn_q.pop_front()
 			spawn_enemy(k)
-			spawn_t = 1.5 if k == "boss" else 0.55
+			spawn_t = 1.5 if k == "boss" or k.ends_with("jefe") or k.ends_with("jefe2") else 0.7
 		if spawn_q.is_empty() and alive_n == 0:
 			wave_state = "clear"
 			wave_timer = 2.5

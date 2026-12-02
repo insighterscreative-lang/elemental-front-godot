@@ -15,6 +15,10 @@ var max_hp := DUEL_HP
 var alive := true
 var done := false
 var passive := false  # entrenamiento: no ataca
+var dmg_k := 1.0
+var wp_model := ""
+var unit_name := ""
+var is_boss := false
 var yaw := 0.0
 var vel := Vector3.ZERO
 var kb := Vector3.ZERO
@@ -53,8 +57,43 @@ func setup(g, element: String, wp: String, at: Vector3) -> void:
 	add_child(model)
 	model.setup("rayog" if el == "rayo" else el)
 	model.set_weapon(weapon, el)
+	_finish_setup()
+
+
+## Tropa de una faccion (spawnTroop de la web).
+func setup_troop(g, key: String, wave: int, at: Vector3) -> void:
+	game = g
+	var u := Factions.unit(key)
+	var els: Array = u["els"]
+	el = str(els[randi() % els.size()]) if els.size() > 0 else str(u["el"])
+	if el == "magia":
+		el = "luz"
+	var wps: Array = u["wp"]
+	var w := str(wps[randi() % wps.size()])
+	wp_model = w
+	weapon = {"hacha": "espada", "baculo": "arco"}.get(w, w)
+	var r: String = u["r"]
+	is_boss = r == "jefe"
+	unit_name = str(u["n"])
+	hp = float(u["hp"]) * (1.0 + (wave - 1) * 0.08)
+	max_hp = hp
+	dmg_k = {"tropa": 0.45, "arquero": 0.5, "apoyo": 0.5, "elite": 0.7, "jefe": 0.9}.get(r, 0.5)
+	def["speed"] = 5.2 if r != "elite" else 4.6
+	def["score"] = {"tropa": 10, "arquero": 12, "apoyo": 15, "elite": 35, "jefe": 300}.get(r, 10)
+	def["glow"] = Game.el_color(el)
+	position = at
+	model = CharacterModel.new()
+	add_child(model)
+	model.setup("race_" + str(u["mk"]))
+	model.scale = Vector3.ONE * float(u["sc"])
+	if weapon != "arco":
+		model.set_weapon({"hacha": "hacha", "espada": "hacha", "martillo": "martillo_ena", "lanza": "lanza_orco", "dagas": "dagas"}.get(w, "hacha"), el)
+	_finish_setup()
+
+
+func _finish_setup() -> void:
 	strafe = 1.0 if randf() < 0.5 else -1.0
-	abil_cd = randf_range(2.5, 5.0)
+	abil_cd = randf_range(2.5, 5.0) * (1.0 if game.player.max_hp > 1000.0 or is_boss else 2.5)
 	dash_cd = randf_range(1.0, 3.0)
 	var h := 2.3
 	_bar_bg = _quad(Color(0, 0, 0, 0.6), Vector2(0.07, 0.007))
@@ -301,7 +340,7 @@ func _tick_attack(dt: float, target: Player) -> void:
 		if dd <= rng and absf(target.global_position.y - position.y) < 2.6:
 			if dd <= 0.5 or acos(clampf(v.normalized().dot(fwd()), -1.0, 1.0)) <= float(st["arc"]) / 2.0:
 				var heavy: bool = st.get("heavy", false)
-				target.hurt(float(st["dmg"]), global_position)
+				target.hurt(float(st["dmg"]) * dmg_k, global_position)
 				target.velocity += v.normalized() * (7.0 if heavy else 3.0)
 	if float(atk["t"]) >= float(st["t"]) + 0.08:
 		atk = {}
@@ -314,7 +353,7 @@ func _shoot(target: Player) -> void:
 	combo_t = float(W["cd"]) * randf_range(1.0, 1.6)
 	var from := global_position + Vector3(0, 1.45, 0) + fwd() * 0.6
 	var tg := target.global_position + Vector3(0, 1.1, 0) + target.velocity * 0.2
-	game.enemy_shoot(from, tg - from, float(W["speed"]), float(W["dmg"]), Game.el_color(el), 0.22)
+	game.enemy_shoot(from, tg - from, float(W["speed"]), float(W["dmg"]) * dmg_k, Game.el_color(el), 0.22)
 	if model:
 		model.play("slash", 0.06, 2.0)
 

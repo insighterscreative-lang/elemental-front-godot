@@ -45,6 +45,7 @@ var sel_el := "luz"
 var sel_wp := "espada"
 var sel_mode := "oleadas"
 var sel_map := "santuario"
+var sel_fac := "horda"
 var autotest := false
 var shots_dir := ""
 
@@ -76,6 +77,7 @@ func load_cfg() -> void:
 				sel_wp = str(d.get("sel_wp", sel_wp))
 				sel_mode = str(d.get("sel_mode", sel_mode))
 				sel_map = str(d.get("sel_map", sel_map))
+				sel_fac = str(d.get("sel_fac", sel_fac))
 	if not EL_ORDER.has(sel_el):
 		sel_el = "luz"
 	if not WP_ORDER.has(sel_wp):
@@ -92,6 +94,7 @@ func save_cfg() -> void:
 	d["sel_wp"] = sel_wp
 	d["sel_mode"] = sel_mode
 	d["sel_map"] = sel_map
+	d["sel_fac"] = sel_fac
 	var f := FileAccess.open(CFG_PATH, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(d))

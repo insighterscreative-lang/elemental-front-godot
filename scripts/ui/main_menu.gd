@@ -13,6 +13,7 @@ var _el_btns := {}
 var _wp_btns := {}
 var _md_btns := {}
 var _mp_btns := {}
+var _fc_btns := {}
 
 
 func _ready() -> void:
@@ -53,6 +54,7 @@ func _ready() -> void:
 	root.add_child(_section("ELEMENTO", _row(Game.EL_ORDER, _el_btns, func(k): return Game.EL[k]["n"], func(k): return Game.el_color(k), _on_el)))
 	root.add_child(_section("ARMA", _row(Game.WP_ORDER, _wp_btns, func(k): return Game.WP_NAMES[k], func(_k): return UIStyle.GOLD, _on_wp)))
 	root.add_child(_section("MAPA", _row(Game.MAPS.keys(), _mp_btns, func(k): return Game.MAPS[k], func(_k): return UIStyle.GOLD, _on_mp)))
+	root.add_child(_section("FACCION EN OLEADAS", _row(Factions.ORDER, _fc_btns, func(k): return str(Factions.FAC[k]["n"]).replace("EJERCITO ", "").replace("DE ", ""), func(_k): return UIStyle.GOLD, _on_fc)))
 	root.add_child(_section("MODO", _row(Game.MODES.keys(), _md_btns, func(k): return Game.MODES[k], func(_k): return UIStyle.GOLD, _on_md)))
 
 	var btns := VBoxContainer.new()
@@ -117,6 +119,12 @@ func _on_mp(k: String) -> void:
 	map_changed.emit(k)
 
 
+func _on_fc(k: String) -> void:
+	Game.sel_fac = k
+	Game.save_cfg()
+	_refresh()
+
+
 func _on_md(k: String) -> void:
 	Game.sel_mode = k
 	Game.save_cfg()
@@ -130,5 +138,7 @@ func _refresh() -> void:
 		(_wp_btns[k] as Button).set_pressed_no_signal(k == Game.sel_wp)
 	for k in _mp_btns:
 		(_mp_btns[k] as Button).set_pressed_no_signal(k == Game.sel_map)
+	for k in _fc_btns:
+		(_fc_btns[k] as Button).set_pressed_no_signal(k == Game.sel_fac)
 	for k in _md_btns:
 		(_md_btns[k] as Button).set_pressed_no_signal(k == Game.sel_mode)
