@@ -394,7 +394,7 @@ func _autotest(dt: float) -> void:
 				_test_t = 0.0
 				_test_step = 60
 		60:
-			if siege and siege.ready:
+			if siege and siege.loaded:
 				var t0 := Time.get_ticks_msec()
 				for i in 600:
 					_tick_play(1.0 / 30.0)
@@ -583,7 +583,7 @@ func _shots(dt: float) -> void:
 				_test_t = 0.0
 				_test_step = 43
 		43:
-			if siege and siege.ready:
+			if siege and siege.loaded:
 				if _atk_el != "sg":
 					_atk_el = "sg"
 					_test_t = 0.0

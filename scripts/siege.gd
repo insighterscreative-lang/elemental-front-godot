@@ -146,7 +146,7 @@ var arrows: Array = []
 var init_n := [1, 1]
 var alive_n := [0, 0]
 var kills := 0
-var ready := false
+var loaded := false
 var X := 110.0
 var visuals: Array = []  # {key, mms:[MultiMeshInstance3D x NPOSE*2], cap}
 var arrow_mm: MultiMeshInstance3D
@@ -191,7 +191,7 @@ func start(g) -> void:
 	await _prepare()
 	if not is_inside_tree():
 		return
-	ready = true
+	loaded = true
 	game.player.input_enabled = true
 	_phase_txt("LOS EJERCITOS AVANZAN")
 	if game.hud:
@@ -669,7 +669,7 @@ func _arrows_tick(dt: float) -> void:
 # ------------------------------------------------------------------
 
 func tick(dt: float) -> void:
-	if not ready:
+	if not loaded:
 		return
 	t += dt
 	_fr += 1
