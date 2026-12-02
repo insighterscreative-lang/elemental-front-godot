@@ -12,6 +12,8 @@ var ui: CanvasLayer
 var menu: WebMenu
 var hud: HUD
 var music: AudioStreamPlayer
+var _mus_ok := false
+var _mus_k := 1.0
 var abil: Abilities
 var abk: AbKit
 var cust: Customize
@@ -186,6 +188,7 @@ func _ready() -> void:
 		var intro := IntroVideo.new()
 		add_child(intro)
 		intro.finished.connect(func():
+			_mus_ok = true
 			music.play()
 			if str(Game.cfg.get("nick", "")) == "":
 				open_nick())
@@ -394,7 +397,23 @@ func _resume() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
+## Musica solo en el menu (mvTick de la web): se apaga suave al jugar y vuelve al menu
+func _music_tick(dt: float) -> void:
+	if music == null or not _mus_ok:
+		return
+	var tv := 1.0 if state == "menu" else 0.0
+	_mus_k += (tv - _mus_k) * minf(1.0, dt * 1.2)
+	if absf(_mus_k - tv) < 0.005:
+		_mus_k = tv
+	music.volume_db = -10.0 + linear_to_db(maxf(0.0001, _mus_k))
+	if _mus_k <= 0.0 and state != "menu" and music.playing:
+		music.stream_paused = true
+	if state == "menu" and music.stream_paused:
+		music.stream_paused = false
+
+
 func _process(dt: float) -> void:
+	_music_tick(dt)
 	_t += dt
 	if net and menu:
 		net.nav = menu._mode if state == "menu" and menu._mode in ["duelos", "oleadas", "jefes", "asedio"] else ""
