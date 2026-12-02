@@ -19,6 +19,7 @@ var sett: Settings
 var net: Net
 var netp: NetPanel
 var pause: PauseMenu
+var over: OverScreen
 var shop: Shop
 var powers: Powers
 var joust: Joust
@@ -131,10 +132,18 @@ func _ready() -> void:
 		if state == "play" and not Game.autotest:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		next_wave())
+	over = OverScreen.new()
+	ui.add_child(over)
+	over.retry.connect(func(): start_game())
+	over.to_menu.connect(func(): show_menu())
 	pause = PauseMenu.new()
 	ui.add_child(pause)
 	pause.visible = false
 	pause.resume.connect(_resume)
+	pause.settings.connect(func():
+		pause.visible = false
+		menu.open_cfg_overlay())
+	menu.overlay_closed.connect(func(): pause.visible = true)
 	pause.quit_to_menu.connect(func():
 		_resume()
 		show_menu())
@@ -178,6 +187,8 @@ func _on_element(el: String) -> void:
 
 
 func show_menu() -> void:
+	if over:
+		over.visible = false
 	if net and net.in_game:
 		net.in_game = false
 		net.ready_next = false
@@ -200,6 +211,8 @@ func show_menu() -> void:
 
 
 func start_game() -> void:
+	if over:
+		over.visible = false
 	state = "play"
 	menu.visible = false
 	hud.visible = true
@@ -311,6 +324,7 @@ func _unhandled_input(e: InputEvent) -> void:
 
 
 func _pause() -> void:
+	pause.refresh()
 	pause.visible = true
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -518,21 +532,43 @@ func _face_nearest() -> void:
 		player.yaw = cam.yaw
 
 
-const _MSHOTS := ["duelos", "asedio", "justa", "entreno", "oleadas", "jefes"]
+const _MSHOTS := ["duelos", "asedio", "justa", "entreno", "oleadas", "jefes", "cust", "cust_w", "cust_d", "cust_ed", "cust_pk", "cfg", "cfg_c", "cfg_s"]
+var _ms_i := 0
 
 
 func _menu_shots() -> void:
-	var i := _test_step - 90
 	if _test_t < 1.5:
 		return
 	_test_t = 0.0
-	if i > 0:
-		_shot("m%d_%s" % [i, _MSHOTS[i - 1]])
-	if i >= _MSHOTS.size():
+	if _ms_i > 0:
+		_shot("m%02d_%s" % [_ms_i, _MSHOTS[_ms_i - 1]])
+	if _ms_i >= _MSHOTS.size():
 		get_tree().quit()
 		return
-	menu.open_mode(_MSHOTS[i])
-	_test_step += 1
+	var k: String = _MSHOTS[_ms_i]
+	match k:
+		"cust_w":
+			menu._cu_tab = "w"
+			menu._build_panel()
+		"cust_d":
+			menu._cu_tab = "d"
+			menu._build_panel()
+		"cust_ed":
+			menu._dk_ed = 0
+			menu._build_panel()
+		"cust_pk":
+			menu._open_picker(0)
+		"cfg_c":
+			menu._close_picker()
+			menu._cfg_tab = "c"
+			menu._build_panel()
+		"cfg_s":
+			menu._cfg_tab = "s"
+			menu._build_panel()
+		_:
+			menu._close_picker()
+			menu.open_mode(k)
+	_ms_i += 1
 
 
 func _shots(dt: float) -> void:
@@ -555,13 +591,40 @@ func _shots(dt: float) -> void:
 				if _atk_n >= 3:
 					get_tree().quit()
 		return
-	if _test_step >= 90 and _test_step < 100:
+	if _test_step == 90:
 		_test_t += dt
 		_menu_shots()
+		return
+	if _test_step >= 70 and _test_step <= 72:
+		_test_t += dt
+		if _test_step == 70 and _test_t > 3.0:
+			_shot("p0_juego")
+			process_mode = Node.PROCESS_MODE_ALWAYS
+			_pause()
+			_test_t = 0.0
+			_test_step = 71
+		elif _test_step == 71 and _test_t > 0.6:
+			_shot("p1_pausa")
+			_resume()
+			process_mode = Node.PROCESS_MODE_INHERIT
+			duel_a = 3
+			_game_over(true)
+			_test_t = 0.0
+			_test_step = 72
+		elif _test_step == 72 and _test_t > 0.6:
+			_shot("p2_fin")
+			get_tree().quit()
 		return
 	_test_t += dt
 	match _test_step:
 		0:
+			if _test_t > 2.0 and "--pause" in OS.get_cmdline_user_args():
+				Game.sel_mode = "entreno"
+				start_game()
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				_test_t = 0.0
+				_test_step = 70
+				return
 			if _test_t > 2.0 and "--atk" in OS.get_cmdline_user_args():
 				Game.sel_mode = "entreno"
 				Game.sel_el = "rayo"
@@ -884,6 +947,40 @@ func _start_jefes() -> void:
 		hud.banner("EL GENERAL DEL NORTE", "SENOR DEL NORTE")
 
 
+func _wins_needed() -> int:
+	var r := int(menu.opts.get("rounds", 3)) if menu else 3
+	return r if r > 0 else 1 << 30
+
+
+func _revive_player() -> void:
+	player.hp = player.max_hp
+	player.dead = false
+	player.stam = 100.0
+	player.guard = 100.0
+	player.guard_broken_t = 0.0
+	player.cds = {"q": 0.0, "e": 0.0}
+	player.sx = {}
+	if player.model:
+		player.model.cur = ""
+		player.model.play("idle", 0.1)
+	dead_t = 0.0
+
+
+## Fin de partida (gameOver y duelOver de la web)
+func _game_over(win: bool) -> void:
+	wave_state = "over"
+	player.input_enabled = false
+	var lab := "OLEADA"
+	var val := str(maxi(1, wave))
+	if Game.sel_mode in ["duelo", "entreno"]:
+		lab = "RONDAS"
+		val = "%d : %d" % [duel_a, duel_b]
+	elif Game.sel_mode == "jefes":
+		lab = "FASE"
+		val = "1"
+	over.show_result("VICTORIA" if win else "DERROTA", win, lab, val, kills, score)
+
+
 func _net_round_wait() -> void:
 	wave_state = "net_wait"
 	net.ready_next = true
@@ -1124,7 +1221,7 @@ func _tick_play(dt: float) -> void:
 	elif wave_state == "boss_won":
 		duel_t -= dt
 		if duel_t <= 0.0:
-			show_menu()
+			_game_over(true)
 	elif wave_state == "duel":
 		if alive_n == 0 and not player.dead:
 			wave_state = "duel_won"
@@ -1137,8 +1234,10 @@ func _tick_play(dt: float) -> void:
 		if duel_t <= 0.0:
 			if net.in_game:
 				_net_round_wait()
+			elif duel_a >= _wins_needed():
+				_game_over(true)
 			else:
-				player.hp = player.max_hp
+				_revive_player()
 				_next_duel()
 	elif wave_state == "net_wait":
 		var P := net.opp()
@@ -1204,5 +1303,13 @@ func _tick_play(dt: float) -> void:
 		dead_t += dt
 		if net.in_game and wave_state == "duel" and dead_t > 3.0:
 			_net_round_wait()
-		elif dead_t > 3.5 and not net.in_game:
-			show_menu()
+		elif not net.in_game and Game.sel_mode in ["duelo", "entreno"] and wave_state != "over":
+			# Como la web: se pierde la ronda y sigue la siguiente hasta llegar a las rondas elegidas
+			if dead_t > 2.2:
+				if duel_b >= _wins_needed():
+					_game_over(false)
+				else:
+					_revive_player()
+					_next_duel()
+		elif dead_t > 2.2 and not net.in_game and wave_state != "over":
+			_game_over(false)

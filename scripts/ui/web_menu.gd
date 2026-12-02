@@ -11,6 +11,7 @@ signal settings_pressed
 signal online_pressed
 signal element_changed(el: String)
 signal map_changed(m: String)
+signal overlay_closed
 
 const VIDS := ["b1", "b2", "b3", "b4", "b5"]
 const SEC := 16.0
@@ -51,6 +52,7 @@ var opts := {"rounds": 3, "ult": true, "size": 1, "who": 0, "view": 0,
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_home()
 	_build_sel()
 	_build_online()
@@ -244,8 +246,8 @@ func _fill_nav() -> void:
 	_nav.add_child(_nav_item("nav_navModos.svg", "Modos de juego", func():
 		_modos = true
 		_fill_nav()))
-	_nav.add_child(_nav_item("nav_cust.svg", "Personalizar", func(): customize_pressed.emit()))
-	_nav.add_child(_nav_item("nav_cfg.svg", "Configuración", func(): settings_pressed.emit()))
+	_nav.add_child(_nav_item("nav_cust.svg", "Personalizar", open_mode.bind("cust")))
+	_nav.add_child(_nav_item("nav_cfg.svg", "Configuración", open_mode.bind("cfg")))
 	_nav.add_child(_nav_item("nav_exitBtn.svg", "Salir", func(): get_tree().quit()))
 
 
@@ -398,7 +400,32 @@ func _build_sel() -> void:
 		_start.position.y = h - 92)
 
 
+var overlay := false
+
+
+## Configuracion abierta desde la pausa
+func open_cfg_overlay() -> void:
+	overlay = true
+	visible = true
+	open_mode("cfg")
+	_online.visible = false
+
+
 func _back() -> void:
+	if overlay:
+		overlay = false
+		visible = false
+		Game.save_cfg()
+		overlay_closed.emit()
+		return
+	if _picker:
+		_close_picker()
+		return
+	if _mode == "cust" and _dk_ed >= 0:
+		_dk_ed = -1
+		_pick_pil = ""
+		_build_panel()
+		return
 	if (_mode == "oleadas" or _mode == "jefes") and _step == "play":
 		_step = "pick"
 		_build_panel()
@@ -412,7 +439,8 @@ func open_mode(m: String) -> void:
 	home.visible = false
 	sel.visible = true
 	_online.visible = true
-	Game.sel_mode = {"duelos": "duelo"}.get(m, m)
+	if not m in ["cust", "cfg"]:
+		Game.sel_mode = {"duelos": "duelo"}.get(m, m)
 	Game.save_cfg()
 	_build_panel()
 
@@ -428,12 +456,21 @@ func _build_panel() -> void:
 		c.queue_free()
 	_scroll.scroll_vertical = 0
 	var el := _el()
+	if _mode == "cust":
+		_build_cust(el)
+		_center_later()
+		return
+	if _mode == "cfg":
+		_build_cfg(el)
+		_center_later()
+		return
 	if _step == "pick":
 		_panel.add_child(_ttl("OLEADAS" if _mode == "oleadas" else "JEFES", el))
 		if _mode == "oleadas":
 			_panel.add_child(_fac_grid())
 		else:
 			_panel.add_child(_boss_grid())
+		_center_later()
 		return
 	var t := ""
 	match _mode:
@@ -478,6 +515,7 @@ func _build_panel() -> void:
 	sp.custom_minimum_size = Vector2(PW, 20)
 	_panel.add_child(sp)
 	_start.add_child(_start_btn(el))
+	_center_later()
 
 
 func _opt(k: String, v) -> void:
@@ -491,7 +529,7 @@ func _ttl(t: String, el: Color) -> Control:
 	l.add_theme_constant_override("shadow_offset_y", 0)
 	l.add_theme_constant_override("shadow_outline_size", 22)
 	var c := MarginContainer.new()
-	c.add_theme_constant_override("margin_top", 128)
+	c.add_theme_constant_override("margin_top", 0)
 	c.add_child(l)
 	return c
 
@@ -685,7 +723,7 @@ func _deck_row(el: Color) -> Control:
 		_build_panel())
 
 
-func _abil_list(el: Color) -> Control:
+func _abil_list(el: Color, with_card := true) -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	var ab := AbKit.deck_ab(Game.sel_el)
@@ -700,7 +738,7 @@ func _abil_list(el: Color) -> Control:
 		v.add_child(_prow(["E", "F", "R"][i], at, str(AbKit.OPT[Game.sel_el][i][j]).to_upper(), str(d[0]), str(d[1]), el))
 	var cards: Dictionary = Game.deck_of(Game.sel_el).get("cards", {})
 	var ce: Array = cards.get("el", [])
-	if ce.size() >= 2:
+	if with_card and ce.size() >= 2:
 		for c in Game.CARDS_EL.get(Game.sel_el, []):
 			if str(c[0]) == str(ce[0]):
 				v.add_child(_prow("C", load(M + "rn_%s.webp" % Game.sel_el), str(c[1]).to_upper(), "NIVEL %d" % int(ce[1]), Game.card_text(c, int(ce[1])), el))
@@ -708,8 +746,16 @@ func _abil_list(el: Color) -> Control:
 
 
 func _prow(key: String, icon: Texture2D, name: String, typ: String, desc: String, el: Color) -> Control:
+	var b := _prow_base(key, icon, name, typ, desc, el, PW)
+	if key in ["E", "F", "R"]:
+		var slot := ["E", "F", "R"].find(key)
+		b.pressed.connect(func(): _open_picker(slot))
+	return b
+
+
+func _prow_base(key: String, icon: Texture2D, name: String, typ: String, desc: String, el: Color, RW: float) -> WUI.Btn:
 	var b := WUI.Btn.new()
-	b.custom_minimum_size = Vector2(PW, 80)
+	b.custom_minimum_size = Vector2(RW, 80)
 	b.shape.cut = 10.0
 	b.shape.bw = 0.0
 	b.on_change = func(x: WUI.Btn):
@@ -750,15 +796,14 @@ func _prow(key: String, icon: Texture2D, name: String, typ: String, desc: String
 	b.add_child(nl)
 	var tl := WUI.lbl(typ, 11, el, WUI.inter(true), 1)
 	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	tl.position = Vector2(PW - 214, 12)
+	tl.position = Vector2(RW - 214, 12)
 	tl.size = Vector2(200, 16)
 	b.add_child(tl)
 	var dl := WUI.lbl(desc, 13, Color("d3d9e6"), WUI.inter(false))
 	dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dl.position = Vector2(120, 32)
-	dl.size = Vector2(PW - 134, 40)
+	dl.size = Vector2(RW - 134, 40)
 	b.add_child(dl)
-	b.pressed.connect(func(): customize_pressed.emit())
 	return b
 
 
@@ -936,3 +981,721 @@ func _pv_tick(dt: float) -> void:
 		_pv_model.rotation.y = -0.35
 	if _pv_model:
 		_pv_model.rotation.y = lerp_angle(_pv_model.rotation.y, -0.35 + sin(Time.get_ticks_msec() * 0.0004) * 0.08, minf(1.0, dt * 2.0))
+
+
+
+# ------------------------------------------------------------------
+# Centrado vertical del panel (#content con align-items:center en la web)
+# ------------------------------------------------------------------
+
+var _pad: Control
+
+
+func _center_later() -> void:
+	if _pad == null or not is_instance_valid(_pad):
+		_pad = Control.new()
+	if _pad.get_parent():
+		_pad.get_parent().remove_child(_pad)
+	_panel.add_child(_pad)
+	_panel.move_child(_pad, 0)
+	_pad.custom_minimum_size = Vector2(PW, 0)
+	(func():
+		await get_tree().process_frame
+		if not is_instance_valid(_pad):
+			return
+		var h := 0.0
+		var n := 0
+		for c in _panel.get_children():
+			if c == _pad or c.is_queued_for_deletion():
+				continue
+			h += (c as Control).get_combined_minimum_size().y
+			n += 1
+		h += 14.0 * maxi(0, n - 1)
+		var avail := _scroll.size.y
+		_pad.custom_minimum_size.y = maxf(0.0, (avail - h) * 0.5 - 14.0)).call()
+
+
+# ------------------------------------------------------------------
+# PERSONALIZAR (pCust)
+# ------------------------------------------------------------------
+
+var _cu_tab := "a"
+var _dk_ed := -1
+var _pick_pil := ""
+const PIL_IC := {"mov": "M4 12h11M11 7l5 5-5 5M18 6v12", "atk": "M5 19L17 7M14 4h6v6M4 15l5 5M7 21l-3-3", "def": "M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z", "ctl": "M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9"}
+static var _pil_tex := {}
+
+
+static func pil_tex(pi: String, el: String) -> Texture2D:
+	if pi == "el":
+		return load("res://assets/ui/hud/ic_%s.svg" % el)
+	if _pil_tex.has(pi):
+		return _pil_tex[pi]
+	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="%s"/></svg>' % PIL_IC[pi]
+	var img := Image.new()
+	img.load_svg_from_string(svg, 1.0)
+	var t := ImageTexture.create_from_image(img)
+	_pil_tex[pi] = t
+	return t
+
+
+func _ttl_plain(t: String, el: Color) -> Control:
+	return _ttl(t, el)
+
+
+func _build_cust(el: Color) -> void:
+	_panel.add_child(_ttl_plain("PERSONALIZAR", el))
+	_panel.add_child(_el_row())
+	_panel.add_child(WUI.seg(["ASPECTO", "ARMAS", "BARAJAS"], ["a", "w", "d"].find(_cu_tab), PW, el, func(i):
+		_cu_tab = ["a", "w", "d"][i]
+		_dk_ed = -1
+		_pick_pil = ""
+		_build_panel()))
+	match _cu_tab:
+		"a":
+			var g := _grid(4)
+			var w := floorf((PW - 30) / 4.0)
+			g.add_child(_cu_card(w, 96, el, load(M + "rn_%s.webp" % Game.sel_el), "ORIGINAL", true))
+			for i in 3:
+				g.add_child(_cu_lock(w, 96))
+			_panel.add_child(g)
+		"w":
+			var C := Game.cust_of(Game.sel_el)
+			for wk in ["espada", "lanza", "martillo", "dagas", "arco"]:
+				var h := HBoxContainer.new()
+				h.add_theme_constant_override("separation", 10)
+				var l := WUI.lbl(WP_N[wk], 10, Color(1, 1, 1, 0.75), WUI.inter(true), 3)
+				l.custom_minimum_size = Vector2(100, 70)
+				l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+				h.add_child(l)
+				var w := floorf((PW - 110 - 30) / 4.0)
+				var tex: Texture2D = load(M + "wm_%s.webp" % wk)
+				if wk == "espada":
+					var cur := str(C.get("sw", "el"))
+					for o in [["el", "ELEMENTAL"], ["cl", "CLÁSICA"], ["sl", "SABLE DE LUZ"]]:
+						var b := _cu_card(w, 70, el, tex, o[1], cur == o[0] or (o[0] == "el" and not cur in ["cl", "sl"]))
+						b.pressed.connect(func():
+							C["sw"] = o[0]
+							Game.save_cfg()
+							Sfx.swing(false, "espada")
+							_build_panel())
+						h.add_child(b)
+					h.add_child(_cu_lock(w, 70))
+				else:
+					h.add_child(_cu_card(w, 70, el, tex, "CLÁSICA", true))
+					for i in 3:
+						h.add_child(_cu_lock(w, 70))
+				_panel.add_child(h)
+		"d":
+			if _dk_ed >= 0:
+				_build_deck_editor(el)
+			else:
+				_build_deck_grid(el)
+
+
+func _cu_card(w: float, h: float, el: Color, tex: Texture2D, name: String, on: bool) -> WUI.Btn:
+	var b := _card(w, h, el)
+	var ic := TextureRect.new()
+	ic.texture = tex
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	var isz := minf(h * 0.42, 34.0)
+	ic.size = Vector2(isz, isz)
+	ic.position = Vector2(w * 0.5 - isz * 0.5, h * 0.5 - isz * 0.5 - 9)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ic.modulate = el
+	b.add_child(ic)
+	var l := WUI.lbl(name, 10, WUI.MUT, WUI.inter(true), 1)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.position = Vector2(0, h * 0.5 + 12)
+	l.size = Vector2(w, 14)
+	b.add_child(l)
+	var base: Callable = b.on_change
+	b.on_change = func(x: WUI.Btn):
+		base.call(x)
+		l.add_theme_color_override("font_color", Color.WHITE if x.on else (WUI.TXT if x.hover else WUI.MUT))
+	b.set_on(on)
+	return b
+
+
+func _cu_lock(w: float, h: float) -> Control:
+	var b := Control.new()
+	b.custom_minimum_size = Vector2(w, h)
+	var sh := WUI.Shape.new()
+	sh.cut = 10.0
+	sh.bw = 0.0
+	sh.top = Color(1, 1, 1, 0.04)
+	sh.bottom = Color(1, 1, 1, 0.015)
+	sh.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	b.add_child(sh)
+	var lk := TextureRect.new()
+	lk.texture = load(M + "lock.svg")
+	lk.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	lk.size = Vector2(16, 16)
+	lk.position = Vector2(w * 0.5 - 8, h * 0.5 - 16)
+	lk.modulate = Color(1, 1, 1, 0.3)
+	b.add_child(lk)
+	var l := WUI.lbl("???", 10, Color(1, 1, 1, 0.3), WUI.inter(true), 1)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.position = Vector2(0, h * 0.5 + 6)
+	l.size = Vector2(w, 14)
+	b.add_child(l)
+	return b
+
+
+func _deck_tile(w: float, D: Dictionary, pi: String, el: Color) -> Control:
+	var t := Control.new()
+	t.custom_minimum_size = Vector2(w, 86)
+	var s: Array = (D.get("cards", {}) as Dictionary).get(pi, [])
+	var nm := ""
+	if s.size() >= 2:
+		for c in Game.cards_of(pi, Game.sel_el):
+			if str(c[0]) == str(s[0]):
+				nm = str(c[1]).to_upper()
+	var bg := WUI.Shape.new()
+	bg.cut = 4.0
+	bg.bw = 1.0
+	bg.top = Color(el.r, el.g, el.b, 0.16) if nm != "" else Color(1, 1, 1, 0.03)
+	bg.bottom = Color(el.r, el.g, el.b, 0.05) if nm != "" else Color(1, 1, 1, 0.01)
+	bg.btop = Color(el.r, el.g, el.b, 0.3) if nm != "" else Color(1, 1, 1, 0.05)
+	bg.bbot = Color(1, 1, 1, 0.03)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	t.add_child(bg)
+	var ic := TextureRect.new()
+	ic.texture = pil_tex(pi, Game.sel_el)
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.size = Vector2(18, 18)
+	ic.position = Vector2(w * 0.5 - 9, 10)
+	ic.modulate = el if nm != "" else Color(1, 1, 1, 0.25)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	t.add_child(ic)
+	if nm != "":
+		var l := WUI.lbl(nm, 8, Color.WHITE, WUI.inter(true), 0)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.position = Vector2(0, 34)
+		l.size = Vector2(w, 12)
+		l.clip_text = true
+		t.add_child(l)
+		var lv := Control.new()
+		lv.position = Vector2(w * 0.5 - 8, 62)
+		lv.size = Vector2(16, 16)
+		lv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lv.draw.connect(func():
+			lv.draw_circle(Vector2(8, 8), 8, Color(0, 0, 0, 0.55))
+			lv.draw_arc(Vector2(8, 8), 7.5, 0, TAU, 24, Color(1, 1, 1, 0.25), 1.0, true))
+		t.add_child(lv)
+		var ll := WUI.lbl(str(int(s[1])), 9, Color.WHITE, WUI.inter(true))
+		ll.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		ll.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		ll.position = lv.position
+		ll.size = lv.size
+		t.add_child(ll)
+	return t
+
+
+func _build_deck_grid(el: Color) -> void:
+	var C := Game.cust_of(Game.sel_el)
+	var decks: Array = C["decks"]
+	var g := _grid(2)
+	var DW := 470.0
+	for i in decks.size():
+		var D: Dictionary = decks[i]
+		var b := WUI.Btn.new()
+		b.custom_minimum_size = Vector2(DW, 152)
+		b.shape.cut = 0.0
+		if D.get("e", false):
+			var l := WUI.lbl("CREAR BARAJA NUEVA", 11, el, WUI.inter(true), 2)
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			b.add_child(l)
+			b.on_change = func(x: WUI.Btn):
+				x.shape.top = Color(1, 1, 1, 0.07 if x.hover else 0.04)
+				x.shape.bottom = Color(0, 0, 0, 0.2)
+				x.shape.btop = Color(1, 1, 1, 0.1)
+				x.shape.bbot = Color(1, 1, 1, 0.03)
+			b.set_on(false)
+			b.pressed.connect(func():
+				decks[i] = {"n": "BARAJA %d" % (i + 1), "ab": [0, 0, 0], "cards": {}, "e": false}
+				C["dk"] = i
+				_dk_ed = i
+				Game.save_cfg()
+				Sfx.play("magic")
+				_build_panel())
+		else:
+			var on := i == int(C["dk"])
+			var hl := WUI.lbl(str(D["n"]).to_upper(), 11, Color.WHITE, WUI.inter(true), 2)
+			hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			hl.position = Vector2(0, 12)
+			hl.size = Vector2(DW, 16)
+			b.add_child(hl)
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 4)
+			row.position = Vector2(8, 38)
+			var tw := floorf((DW - 16 - 16) / 5.0)
+			for pi in Game.PIL:
+				row.add_child(_deck_tile(tw, D, pi, el))
+			row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			for c in row.get_children():
+				(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.add_child(row)
+			if not D.get("pre", false):
+				var x := WUI.lbl("✕", 12, Color(1, 1, 1, 0.5), WUI.inter(true))
+				x.position = Vector2(DW - 24, 10)
+				x.mouse_filter = Control.MOUSE_FILTER_STOP
+				x.gui_input.connect(func(e: InputEvent):
+					if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+						decks[i] = {"n": "BARAJA %d" % (i + 1), "ab": [0, 0, 0], "cards": {}, "e": true}
+						if int(C["dk"]) == i:
+							C["dk"] = 0
+						Game.save_cfg()
+						Sfx.play("zap")
+						_build_panel())
+				b.add_child(x)
+			b.on_change = func(x2: WUI.Btn):
+				x2.shape.top = Color(1, 1, 1, 0.07 if x2.hover else 0.04)
+				x2.shape.bottom = Color(0, 0, 0, 0.2)
+				x2.shape.btop = el if on else Color(1, 1, 1, 0.1)
+				x2.shape.bbot = el if on else Color(1, 1, 1, 0.03)
+				x2.shape.bw = 1.5 if on else 1.0
+			b.set_on(false)
+			b.pressed.connect(func():
+				C["dk"] = i
+				_dk_ed = i
+				_pick_pil = ""
+				Game.save_cfg()
+				Sfx.play("magic")
+				_build_panel())
+		g.add_child(b)
+	_panel.add_child(g)
+
+
+func _build_deck_editor(el: Color) -> void:
+	var C := Game.cust_of(Game.sel_el)
+	var D: Dictionary = C["decks"][_dk_ed]
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	var bk := WUI.Btn.new()
+	bk.custom_minimum_size = Vector2(124, 40)
+	bk.shape.skew = 8.0
+	bk.shape.bw = 0.0
+	var bi := TextureRect.new()
+	bi.texture = load(M + "back.svg")
+	bi.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bi.position = Vector2(14, 11)
+	bi.size = Vector2(18, 18)
+	bi.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bk.add_child(bi)
+	var bl := WUI.lbl("BARAJAS", 11, Color(1, 1, 1, 0.8), WUI.inter(true), 2)
+	bl.position = Vector2(38, 12)
+	bk.add_child(bl)
+	bk.on_change = func(x: WUI.Btn):
+		var c := Color(1, 1, 1, 0.12 if x.hover else 0.06)
+		x.shape.top = c
+		x.shape.bottom = c
+	bk.set_on(false)
+	bk.pressed.connect(func():
+		_dk_ed = -1
+		_pick_pil = ""
+		_build_panel())
+	head.add_child(bk)
+	var le := LineEdit.new()
+	le.text = str(D["n"])
+	le.max_length = 16
+	le.custom_minimum_size = Vector2(PW - 124 - 10 - 80 - 10, 40)
+	le.add_theme_font_override("font", WUI.inter(true))
+	le.add_theme_font_size_override("font_size", 12)
+	le.add_theme_color_override("font_color", Color.WHITE)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0, 0, 0, 0.35)
+	sb.border_color = Color(1, 1, 1, 0.1)
+	sb.set_border_width_all(1)
+	sb.content_margin_left = 14
+	le.add_theme_stylebox_override("normal", sb)
+	le.add_theme_stylebox_override("focus", sb)
+	le.text_changed.connect(func(v: String):
+		var t := v.strip_edges().to_upper()
+		D["n"] = t if t != "" else "BARAJA %d" % (_dk_ed + 1)
+		Game.save_cfg())
+	head.add_child(le)
+	var pts := WUI.lbl("%d / 15" % Game.deck_pts(D), 12, el, WUI.inter(true), 2)
+	pts.custom_minimum_size = Vector2(80, 40)
+	pts.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	pts.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	head.add_child(pts)
+	_panel.add_child(head)
+	_panel.add_child(_lbl("PODERES"))
+	_panel.add_child(_abil_list(el, false))
+	var ch := HBoxContainer.new()
+	var cl := _lbl("CARTAS")
+	cl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ch.add_child(cl)
+	ch.add_child(WUI.lbl("%d / 15" % Game.deck_pts(D), 10, el, WUI.inter(true), 4))
+	_panel.add_child(ch)
+	var cards: Dictionary = D["cards"]
+	var g := _grid(5)
+	var w := floorf((PW - 40) / 5.0)
+	for i in Game.PIL.size():
+		var pi: String = Game.PIL[i]
+		var sel: Array = cards.get(pi, [])
+		var nm := "+"
+		for c in Game.cards_of(pi, Game.sel_el):
+			if sel.size() >= 2 and str(c[0]) == str(sel[0]):
+				nm = str(c[1]).to_upper()
+		var b := _card(w, 140, el)
+		var pl := WUI.lbl(Game.PIL_N[i], 9, Color(1, 1, 1, 0.55), WUI.inter(true), 2)
+		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		pl.position = Vector2(0, 14)
+		pl.size = Vector2(w, 12)
+		b.add_child(pl)
+		var nl := WUI.lbl(nm, 12 if nm != "+" else 14, Color.WHITE, WUI.inter(true), 1)
+		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		nl.position = Vector2(0, 30)
+		nl.size = Vector2(w, 16)
+		nl.clip_text = true
+		b.add_child(nl)
+		if sel.size() >= 2:
+			var lv := int(sel[1])
+			var dots := Control.new()
+			dots.position = Vector2(w * 0.5 - 40, 52)
+			dots.size = Vector2(80, 12)
+			dots.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			dots.draw.connect(func():
+				for n in 5:
+					var c := Vector2(8 + n * 16, 6)
+					var dd := PackedVector2Array([c + Vector2(0, -5), c + Vector2(5, 0), c + Vector2(0, 5), c + Vector2(-5, 0)])
+					dots.draw_colored_polygon(dd, el if n < lv else Color(1, 1, 1, 0.12)))
+			b.add_child(dots)
+			for k in 2:
+				var pm := WUI.Btn.new()
+				pm.size = Vector2(26, 24)
+				pm.position = Vector2(w * 0.5 - 30 + k * 34, 74)
+				pm.shape.cut = 0.0
+				pm.shape.bw = 1.0
+				var tl := WUI.lbl(["−", "+"][k], 13, Color.WHITE, WUI.inter(true))
+				tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				tl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+				tl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+				pm.add_child(tl)
+				pm.on_change = func(x: WUI.Btn):
+					x.shape.top = Color(0, 0, 0, 0.5) if not x.hover else Color(1, 1, 1, 0.12)
+					x.shape.bottom = x.shape.top
+					x.shape.btop = Color(1, 1, 1, 0.12)
+					x.shape.bbot = Color(1, 1, 1, 0.12)
+				pm.set_on(false)
+				var d := -1 if k == 0 else 1
+				pm.pressed.connect(func():
+					if d > 0 and (int(sel[1]) >= 5 or Game.deck_pts(D) >= 15):
+						return
+					sel[1] = int(sel[1]) + d
+					if int(sel[1]) <= 0:
+						cards.erase(pi)
+					Game.save_cfg()
+					Sfx.play("zap", -8.0)
+					_build_panel())
+				b.add_child(pm)
+		b.set_on(_pick_pil == pi)
+		b.pressed.connect(func():
+			_pick_pil = "" if _pick_pil == pi else pi
+			_build_panel())
+		g.add_child(b)
+	_panel.add_child(g)
+	if _pick_pil != "":
+		var sel2: Array = cards.get(_pick_pil, [])
+		var opts: Array = Game.cards_of(_pick_pil, Game.sel_el)
+		var g2 := _grid(4)
+		var w2 := floorf((PW - 30) / 4.0)
+		for c in opts:
+			var on := sel2.size() >= 2 and str(sel2[0]) == str(c[0])
+			var lv := int(sel2[1]) if on else 1
+			var b := _card(w2, 96, el)
+			var nl := WUI.lbl(str(c[1]).to_upper(), 12, Color.WHITE, WUI.inter(true), 1)
+			nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			nl.position = Vector2(6, 22)
+			nl.size = Vector2(w2 - 12, 16)
+			b.add_child(nl)
+			var dl := WUI.lbl(Game.card_text(c, lv), 10, Color(1, 1, 1, 0.6), WUI.inter(false))
+			dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			dl.position = Vector2(8, 44)
+			dl.size = Vector2(w2 - 16, 40)
+			b.add_child(dl)
+			b.set_on(on)
+			var pk := _pick_pil
+			b.pressed.connect(func():
+				if on:
+					cards.erase(pk)
+				else:
+					var used := Game.deck_pts(D) - (int(sel2[1]) if sel2.size() >= 2 else 0)
+					var nl2 := mini(int(sel2[1]) if sel2.size() >= 2 else 1, 15 - used)
+					if nl2 <= 0:
+						return
+					cards[pk] = [c[0], nl2]
+				Game.save_cfg()
+				Sfx.play("zap", -6.0)
+				_build_panel())
+			g2.add_child(b)
+		_panel.add_child(g2)
+
+
+# ------------------------------------------------------------------
+# Selector de habilidad (openAbPick)
+# ------------------------------------------------------------------
+
+var _picker: Control
+
+
+func _close_picker() -> void:
+	if _picker:
+		_picker.queue_free()
+		_picker = null
+
+
+func _open_picker(slot: int) -> void:
+	_close_picker()
+	var el := _el()
+	var C := Game.cust_of(Game.sel_el)
+	var D: Dictionary = C["decks"][int(C["dk"])]
+	var ab: Array = D["ab"]
+	_picker = Control.new()
+	_picker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_picker.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_picker)
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.02, 0.04, 0.72)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.gui_input.connect(func(e: InputEvent):
+		if e is InputEventMouseButton and e.pressed:
+			_close_picker())
+	_picker.add_child(dim)
+	var W := 640.0
+	var box := Panel.new()
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color("0b0e16")
+	st.border_color = Color(1, 1, 1, 0.06)
+	st.set_border_width_all(1)
+	box.add_theme_stylebox_override("panel", st)
+	box.size = Vector2(W, 414)
+	box.position = (get_viewport_rect().size - box.size) * 0.5 - Vector2(0, 20)
+	_picker.add_child(box)
+	var key: String = ["E", "F", "R"][slot]
+	var title := WUI.lbl("%s (%s)" % [["HABILIDAD 1", "HABILIDAD 2", "DEFINITIVA"][slot], key], 15, Color.WHITE, WUI.cinzel(true), 5)
+	title.position = Vector2(16, 20)
+	box.add_child(title)
+	var x := WUI.Btn.new()
+	x.size = Vector2(32, 32)
+	x.position = Vector2(W - 48, 16)
+	x.shape.cut = 0.0
+	x.shape.bw = 0.0
+	var xl := WUI.lbl("✕", 13, Color.WHITE, WUI.inter(true))
+	xl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	xl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	xl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	x.add_child(xl)
+	x.on_change = func(b: WUI.Btn):
+		b.shape.top = Color(1, 1, 1, 0.14 if b.hover else 0.08)
+		b.shape.bottom = b.shape.top
+	x.set_on(false)
+	x.pressed.connect(_close_picker)
+	box.add_child(x)
+	var v := VBoxContainer.new()
+	v.position = Vector2(16, 60)
+	v.add_theme_constant_override("separation", 8)
+	box.add_child(v)
+	var aic: Texture2D = load(M + "aic.webp")
+	var eli := ["rayo", "fuego", "tierra", "aire", "luz", "oscuridad", "magia"].find(Game.sel_el)
+	for j in 4:
+		var d: Array = AbKit.DESC[Game.sel_el][slot][j]
+		var at := AtlasTexture.new()
+		at.atlas = aic
+		at.region = Rect2(slot * 96, eli * 96, 96, 96)
+		var r := _prow_base(key, at, str(AbKit.OPT[Game.sel_el][slot][j]).to_upper(), str(d[0]), str(d[1]), el, W - 32)
+		var on := int(ab[slot]) == j
+		r.on_change = func(b: WUI.Btn):
+			var c := Color(1, 1, 1, 0.08 if b.hover else 0.04)
+			b.shape.top = c
+			b.shape.bottom = c
+			b.shape.bw = 1.5 if on else 0.0
+			b.shape.btop = el
+			b.shape.bbot = el
+		r.set_on(false)
+		r.pressed.connect(func():
+			ab[slot] = j
+			Game.save_cfg()
+			Sfx.play("magic")
+			_close_picker()
+			_build_panel())
+		v.add_child(r)
+
+
+# ------------------------------------------------------------------
+# CONFIGURACION (pCfg)
+# ------------------------------------------------------------------
+
+var _cfg_tab := "g"
+var _kb_wait := ""
+const GFX := [
+	["CALIDAD", "gq", ["BAJA", "MEDIA", "ALTA", "ULTRA"], 2],
+	["SOMBRAS", "sh", ["NO", "SÍ"], 1],
+	["PARTÍCULAS", "pt", ["POCAS", "MEDIAS", "TODAS"], 2],
+	["TROPAS EN ASEDIO", "tr", ["BAJA", "MEDIA", "ALTA", "ÉPICA"], 1],
+	["AJUSTE AUTOMÁTICO", "ta", ["NO", "SÍ"], 0],
+	["CONTADOR DE FPS", "fp", ["NO", "SÍ"], 0],
+]
+const KB_N := [["up", "AVANZAR"], ["down", "RETROCEDER"], ["left", "IZQUIERDA"], ["right", "DERECHA"], ["jump", "SALTAR"], ["dash", "DASH"], ["e", "HABILIDAD 1"], ["f", "HABILIDAD 2"], ["r", "DEFINITIVA"], ["c", "CARGA DEL ARMA"], ["q", "CAMBIAR ARMA"]]
+
+
+func _cfg_row(label: String, ctl: Control) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	var l := WUI.lbl(label, 11, Color(1, 1, 1, 0.75), WUI.inter(true), 3)
+	l.custom_minimum_size = Vector2(PW - 400 - 10, 46)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	h.add_child(l)
+	h.add_child(ctl)
+	return h
+
+
+func _slider(key: String, mn: float, mx: float, dflt: float) -> Control:
+	var el := _el()
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(400, 46)
+	var val := float(Game.cfg.get(key, dflt))
+	var tw := 400.0 - 60.0
+	var vl := WUI.lbl("%d%%" % int(round(val * 100)), 11, Color.WHITE, WUI.inter(true), 1)
+	vl.position = Vector2(tw + 10, 15)
+	vl.size = Vector2(50, 16)
+	vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	c.add_child(vl)
+	var tr := Control.new()
+	tr.size = Vector2(tw, 46)
+	tr.mouse_filter = Control.MOUSE_FILTER_STOP
+	tr.draw.connect(func():
+		var y := 23.0
+		tr.draw_line(Vector2(0, y), Vector2(tw, y), Color(1, 1, 1, 0.12), 3.0)
+		var k := (val - mn) / (mx - mn)
+		var p := Vector2(tw * k, y)
+		tr.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -7), p + Vector2(7, 0), p + Vector2(0, 7), p + Vector2(-7, 0)]), el))
+	var setv := func(px: float):
+		val = clampf(mn + (mx - mn) * px / tw, mn, mx)
+		val = snappedf(val, 0.05)
+		Game.cfg[key] = val
+		vl.text = "%d%%" % int(round(val * 100))
+		if key == "vol":
+			AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.001, val)))
+		tr.queue_redraw()
+	tr.gui_input.connect(func(e: InputEvent):
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
+			setv.call(e.position.x)
+		elif e is InputEventMouseMotion and (e.button_mask & MOUSE_BUTTON_MASK_LEFT):
+			setv.call(e.position.x)
+		elif e is InputEventMouseButton and not e.pressed:
+			Game.save_cfg())
+	c.add_child(tr)
+	return c
+
+
+func _build_cfg(el: Color) -> void:
+	_panel.add_child(_ttl("CONFIGURACIÓN", el))
+	_panel.add_child(WUI.seg(["GRÁFICOS", "CONTROLES", "SONIDO", ""], ["g", "c", "s"].find(_cfg_tab), PW, el, func(i):
+		if i < 3:
+			_cfg_tab = ["g", "c", "s"][i]
+			_kb_wait = ""
+			_build_panel()))
+	if _cfg_tab == "g":
+		for r in GFX:
+			var key: String = r[1]
+			_panel.add_child(_cfg_row(r[0], WUI.seg(r[2], int(Game.cfg.get(key, r[3])), 400, el, func(i):
+				Game.cfg[key] = i
+				Game.save_cfg()
+				Game.apply_graphics()
+				Sfx.play("zap", -8.0)
+				_build_panel())))
+	elif _cfg_tab == "c":
+		_panel.add_child(_cfg_row("SENSIBILIDAD PC", _slider("sens", 0.2, 3.0, 1.0)))
+		_panel.add_child(_cfg_row("SENSIBILIDAD MÓVIL", _slider("sm", 0.2, 3.0, 1.0)))
+		_panel.add_child(_cfg_row("INVERTIR EJE", WUI.seg(["NO", "SÍ"], int(Game.cfg.get("inv", 0)), 400, el, func(i):
+			Game.cfg["inv"] = i
+			Game.save_cfg()
+			_build_panel())))
+		var g := _grid(2)
+		g.add_theme_constant_override("v_separation", 6)
+		var all := [["ATACAR", "CLIC IZQ", ""], ["BLOQUEAR", "CLIC DER", ""]]
+		for k in KB_N:
+			all.append([k[1], "PULSA UNA TECLA" if _kb_wait == k[0] else OS.get_keycode_string(Game.key_for(k[0])).to_upper().replace("SPACE", "ESPACIO"), k[0]])
+		for a in all:
+			var h := HBoxContainer.new()
+			h.add_theme_constant_override("separation", 6)
+			var l := WUI.lbl(a[0], 10, Color(1, 1, 1, 0.7), WUI.inter(true), 2)
+			l.custom_minimum_size = Vector2(130, 26)
+			l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			h.add_child(l)
+			var b := WUI.Btn.new()
+			b.custom_minimum_size = Vector2(PW * 0.5 - 5 - 136, 26)
+			b.shape.skew = 4.0
+			b.shape.bw = 0.0
+			var bl := WUI.lbl(a[1], 10, Color.WHITE, WUI.inter(true), 1)
+			bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			bl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			bl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			b.add_child(bl)
+			var act: String = a[2]
+			b.on_change = func(x: WUI.Btn):
+				var c := Color(el.r, el.g, el.b, 0.35) if _kb_wait == act and act != "" else Color(1, 1, 1, 0.1 if x.hover and act != "" else 0.06)
+				x.shape.top = c
+				x.shape.bottom = c
+			b.set_on(false)
+			if act != "":
+				b.pressed.connect(func():
+					_kb_wait = act
+					_build_panel())
+			h.add_child(b)
+			g.add_child(h)
+		_panel.add_child(g)
+		var rs := WUI.Btn.new()
+		rs.custom_minimum_size = Vector2(170, 30)
+		rs.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		rs.shape.skew = 6.0
+		rs.shape.bw = 0.0
+		var rl := WUI.lbl("RESTABLECER TECLAS", 10, Color.WHITE, WUI.inter(true), 2)
+		rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		rl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		rl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		rs.add_child(rl)
+		rs.on_change = func(x: WUI.Btn):
+			var c := Color(1, 1, 1, 0.12 if x.hover else 0.06)
+			x.shape.top = c
+			x.shape.bottom = c
+		rs.set_on(false)
+		rs.pressed.connect(func():
+			Game.cfg["k"] = {}
+			Game.apply_inputs()
+			Game.save_cfg()
+			_build_panel())
+		_panel.add_child(rs)
+	else:
+		_panel.add_child(_cfg_row("VOLUMEN", _slider("vol", 0.0, 1.5, 1.0)))
+
+
+func _input(e: InputEvent) -> void:
+	if not visible:
+		return
+	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_ESCAPE:
+		if sel.visible:
+			_back()
+			get_viewport().set_input_as_handled()
+			return
+	if _kb_wait == "" or _mode != "cfg" or not sel.visible:
+		return
+	if e is InputEventKey and e.pressed and not e.echo:
+		var k := (e as InputEventKey).physical_keycode
+		if k != KEY_ESCAPE:
+			var m: Dictionary = Game.cfg.get("k", {})
+			m[_kb_wait] = int(k)
+			Game.cfg["k"] = m
+			Game.apply_inputs()
+			Game.save_cfg()
+		_kb_wait = ""
+		get_viewport().set_input_as_handled()
+		_build_panel()
