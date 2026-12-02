@@ -136,7 +136,18 @@ func _offers() -> void:
 	var used := {}
 	var leg := 0.1 if game.wave >= 6 else 0.0
 	var rar := 0.3 if game.wave >= 3 else 0.0
-	for i in 4:
+	for i in 2:
+		var x0 := randf()
+		var r0 := 2 if x0 < leg else (1 if x0 < leg + rar else 0)
+		var o0 = null
+		for tries in 8:
+			o0 = game.powers.offer(game.player.el, 0 if tries > 4 else r0)
+			if o0 != null and not used.has(o0["id"]):
+				break
+		if o0 != null and not used.has(o0["id"]):
+			used[o0["id"]] = true
+			offers.append({"o": o0, "sold": false})
+	for i in 4 - offers.size():
 		var x := randf()
 		var r := 2 if x < leg else (1 if x < leg + rar else (3 if x < leg + rar + 0.18 else 0))
 		var pool := POOL.filter(func(o): return int(o["r"]) == r and not used.has(o["id"]))
@@ -213,6 +224,8 @@ func _buy(i: int) -> void:
 		rev += 1
 	if o.has("bl"):
 		nbl[o["bl"]] = true
+	if o.has("pid"):
+		game.powers.learn(o["pid"], int(o["lv"]))
 	Sfx.play("chime")
 	_render()
 

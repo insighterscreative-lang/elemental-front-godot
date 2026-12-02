@@ -15,6 +15,7 @@ var music: AudioStreamPlayer
 var abil: Abilities
 var pause: PauseMenu
 var shop: Shop
+var powers: Powers
 var _t := 0.0
 var menu_map_hook := false
 const MAP_SCRIPTS := {"santuario": "res://scripts/maps/map_santuario.gd", "elfo": "res://scripts/maps/map_elfo.gd", "camelot": "res://scripts/maps/map_camelot.gd"}
@@ -76,6 +77,9 @@ func _ready() -> void:
 	hud = HUD.new()
 	ui.add_child(hud)
 	hud.visible = false
+	powers = Powers.new()
+	powers.game = self
+	add_child(powers)
 	shop = Shop.new()
 	shop.game = self
 	ui.add_child(shop)
@@ -164,6 +168,7 @@ func start_game() -> void:
 	player.max_hp = Fighter.DUEL_HP
 	shop.reset()
 	shop.visible = false
+	powers.reset()
 	player.hp = player.max_hp
 	duel_round = 0
 	if Game.sel_mode == "oleadas":
@@ -295,6 +300,10 @@ func _autotest(dt: float) -> void:
 					abil.try_ability("e")
 					abil.try_ability("r")
 				print("AUTOTEST habilidades lanzadas")
+			if _test_t > 7.0 and _test_t < 7.05:
+				for D in Powers.DEF:
+					powers.learn(D["id"], 3)
+				print("AUTOTEST poderes aprendidos ", powers.L.size())
 			if _test_t > 12.0:
 				Game.sel_mode = "duelo"
 				start_game()
@@ -646,13 +655,21 @@ func dmg_k(o: Dictionary) -> float:
 	return k
 
 
+func power_k(e, o: Dictionary) -> float:
+	if Game.sel_mode != "oleadas" or o.get("from_enemy", false):
+		return 1.0
+	return powers.out_k(e, o)
+
+
 func shake(v: float) -> void:
 	cam.shake = maxf(cam.shake, v)
 
 
 func on_enemy_killed(e) -> void:
 	kills += 1
-	shop.orbs += maxi(1, int(e.def["score"]) / 5)
+	shop.orbs += maxi(1, int(round(int(e.def["score"]) / 5.0 * powers.orb_k())))
+	if Game.sel_mode == "oleadas":
+		powers.on_kill(e)
 	score += int(e.def["score"])
 	Fx.burst(self, e.center(), e.def["glow"], 24, 6.0, 0.6)
 
@@ -689,6 +706,8 @@ func _tick_play(dt: float) -> void:
 		e.tick(dt, player, enemies)
 		if is_instance_valid(e) and e.alive:
 			alive_n += 1
+	if Game.sel_mode == "oleadas":
+		powers.tick(dt)
 	for i in range(projs.size() - 1, -1, -1):
 		var p := projs[i]
 		if not is_instance_valid(p) or not p.tick(dt):

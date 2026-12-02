@@ -119,7 +119,7 @@ func hit(amount: float, o: Dictionary) -> float:
 		return 0.0
 	var d := amount * (1.3 if mark > 0.0 else 1.0)
 	if game and game.has_method("dmg_k"):
-		d *= game.dmg_k(o)
+		d *= game.dmg_k(o) * game.power_k(self, o)
 	hp -= d
 	if o.has("knock"):
 		var k: Vector3 = o["knock"]

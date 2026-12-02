@@ -70,6 +70,7 @@ var dash_cd := 0.0
 var dash_max := 1.0
 var dash := {}  # {dir, v, t}
 var blocking := false
+var block_at := -9.0
 var sprint := false
 var dead := false
 var atk := {}  # ataque en curso {step, t, done, queued}
@@ -145,7 +146,10 @@ func _physics_process(dt: float) -> void:
 		want_jump = Input.is_action_just_pressed("k_jump") or sim_jump
 		want_dash = Input.is_action_just_pressed("k_dash")
 		held_dash = Input.is_action_pressed("k_dash")
+		var was := blocking
 		blocking = Input.is_action_pressed("m_blk") and atk.is_empty()
+		if blocking and not was:
+			block_at = Time.get_ticks_msec() / 1000.0
 		if Input.is_action_just_pressed("m_atk"):
 			_attack(cam_yaw)
 		if game and game.abil:
@@ -232,8 +236,8 @@ func _start_dash(d: Vector3) -> void:
 	var dist: float = p[0]
 	var dur: float = p[1]
 	dash = {"dir": d.normalized(), "v": dist / dur, "t": dur}
-	dash_cd = p[2]
-	dash_max = p[2]
+	dash_cd = p[2] * (game.powers.dash_k() if game and game.powers and Game.sel_mode == "oleadas" else 1.0)
+	dash_max = dash_cd
 	Sfx.play("dash")
 
 
@@ -355,7 +359,9 @@ func _melee_hit(st: Dictionary) -> void:
 		var e = t["e"]
 		if weapon == "martillo":
 			e.slow = maxf(e.slow, 0.8)
-		e.hit(float(st["dmg"]) * float(t["m"]), {"knock": (t["v"] as Vector3) * (7.0 if heavy else 3.0), "color": c, "src": "melee"})
+		var dd: float = e.hit(float(st["dmg"]) * float(t["m"]), {"knock": (t["v"] as Vector3) * (7.0 if heavy else 3.0), "color": c, "src": "melee"})
+		if game.powers and Game.sel_mode == "oleadas":
+			game.powers.on_hit(e, dd)
 		Sfx.hit(heavy, weapon)
 		Fx.burst(game, e.center(), c, 10, 5.0, 0.3)
 	if heavy:
@@ -375,11 +381,23 @@ func hurt(amount: float, from: Vector3) -> void:
 	var d := amount
 	if blocking:
 		var v := Vector3(from.x - global_position.x, 0, from.z - global_position.z).normalized()
+		if v.dot(fwd_of(yaw)) > 0.3 and Time.get_ticks_msec() / 1000.0 - block_at < 0.2:
+			# Bloqueo perfecto: no recibes dano
+			Sfx.play("block")
+			Fx.flash(game, global_position + Vector3(0, 1.4, 0) + fwd_of(yaw) * 0.5, Color(1, 0.95, 0.7), 4.0, 6.0, 0.2)
+			Fx.number(game, global_position + Vector3(0, 2.3, 0), "PERFECTO", Color8(0xff, 0xd3, 0x4d))
+			if game and game.powers and Game.sel_mode == "oleadas":
+				game.powers.on_parry()
+			return
 		if v.dot(fwd_of(yaw)) > 0.3:
 			d *= 0.25
 			stam = maxf(0.0, stam - amount * 1.2)
 			Sfx.play("block")
 			Fx.burst(game, global_position + Vector3(0, 1.3, 0) + fwd_of(yaw) * 0.5, Color(1, 0.9, 0.6), 10, 4.0, 0.25)
+	if game and game.powers and Game.sel_mode == "oleadas":
+		d = game.powers.on_hurt(d, from)
+		if d <= 0.0:
+			return
 	if armor_t > 0.0:
 		d *= 0.5
 	if game and game.shop:
