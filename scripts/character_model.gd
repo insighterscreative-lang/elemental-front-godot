@@ -212,7 +212,7 @@ func _grip_frame(hb: int, side: String) -> Transform3D:
 	var pp := inv * skel.get_bone_global_rest(pin).origin
 	var pm := inv * skel.get_bone_global_rest(mid).origin
 	var fing := pm.normalized()
-	var z := (pi - pp).normalized()
+	var z := (pp - pi).normalized()
 	if side == "Left":
 		z = -z
 	var x := fing.cross(z).normalized()
