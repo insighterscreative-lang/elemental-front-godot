@@ -298,24 +298,31 @@ func _hips_from_idle(lib: AnimationLibrary, sp: String) -> void:
 	if hb < 0:
 		return
 	var hp := NodePath(sp + ":" + skel.get_bone_name(hb))
-	var rt := idle.find_track(hp, Animation.TYPE_ROTATION_3D)
 	var pt := idle.find_track(hp, Animation.TYPE_POSITION_3D)
-	if rt < 0:
-		return
-	var rq := idle.rotation_track_interpolate(rt, 0.0)
 	var pp := idle.position_track_interpolate(pt, 0.0) if pt >= 0 else skel.get_bone_rest(hb).origin
+	# Cadera y piernas: pose de pie tomada de "idle"
+	var keep := {}
+	for i in skel.get_bone_count():
+		var n := AnimRetarget.norm(skel.get_bone_name(i))
+		if n == "Hips" or "UpLeg" in n or n.ends_with("Leg") or "Foot" in n or "Toe" in n:
+			var path := NodePath(sp + ":" + skel.get_bone_name(i))
+			var rt := idle.find_track(path, Animation.TYPE_ROTATION_3D)
+			if rt >= 0:
+				keep[path] = idle.rotation_track_interpolate(rt, 0.0)
 	for c in CLIPS:
 		if c[0] != SRC_FH or not lib.has_animation(c[2]):
 			continue
 		var a := lib.get_animation(c[2])
-		if a.find_track(hp, Animation.TYPE_ROTATION_3D) >= 0:
-			continue
-		var t1 := a.add_track(Animation.TYPE_ROTATION_3D)
-		a.track_set_path(t1, hp)
-		a.rotation_track_insert_key(t1, 0.0, rq)
-		var t2 := a.add_track(Animation.TYPE_POSITION_3D)
-		a.track_set_path(t2, hp)
-		a.position_track_insert_key(t2, 0.0, pp)
+		for path in keep:
+			if a.find_track(path, Animation.TYPE_ROTATION_3D) >= 0:
+				continue
+			var t1 := a.add_track(Animation.TYPE_ROTATION_3D)
+			a.track_set_path(t1, path)
+			a.rotation_track_insert_key(t1, 0.0, keep[path])
+		if a.find_track(hp, Animation.TYPE_POSITION_3D) < 0:
+			var t2 := a.add_track(Animation.TYPE_POSITION_3D)
+			a.track_set_path(t2, hp)
+			a.position_track_insert_key(t2, 0.0, pp)
 
 
 func hit_time(clip: String) -> float:

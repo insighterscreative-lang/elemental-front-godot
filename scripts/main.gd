@@ -25,6 +25,8 @@ var spawn_cap := 6
 var score := 0
 var kills := 0
 var dead_t := 0.0
+var duel_round := 0
+var duel_t := 0.0
 const PORTALS := [Vector3(0, 0, 26.5), Vector3(26.5, 0, 0), Vector3(0, 0, -26.5), Vector3(-26.5, 0, 0)]
 var _test_t := 0.0
 var _test_step := 0
@@ -120,7 +122,12 @@ func start_game() -> void:
 	wave = 0
 	dead_t = 0.0
 	wave_state = "idle"
-	if Game.sel_mode in ["oleadas", "horda", "jefes", "asedio", "duelo"]:
+	player.max_hp = Fighter.DUEL_HP if Game.sel_mode == "duelo" else 200.0
+	player.hp = player.max_hp
+	duel_round = 0
+	if Game.sel_mode in ["duelo", "entreno"]:
+		_next_duel()
+	else:
 		next_wave()
 	player.global_position = Vector3(0, 0.1, 6)
 	player.yaw = PI
@@ -226,6 +233,13 @@ func _autotest(dt: float) -> void:
 					abil.try_ability("r")
 				print("AUTOTEST habilidades lanzadas")
 			if _test_t > 12.0:
+				Game.sel_mode = "duelo"
+				start_game()
+				for i in 200:
+					_tick_play(1.0 / 60.0)
+					player._attack(cam.yaw)
+				print("AUTOTEST duelo vida_rival=", enemies[0].hp if enemies.size() > 0 else -1.0, " vida=", player.hp)
+				Game.sel_mode = "oleadas"
 				print("AUTOTEST enemigos=", enemies.size(), " muertes=", kills, " vida=", player.hp, " oleada=", wave, " proyectiles=", projs.size())
 				player.sim_move = Vector2.ZERO
 				print("AUTOTEST jugador en ", player.global_position)
@@ -449,6 +463,30 @@ func spawn_enemy(kind: String, at = null) -> Enemy:
 	return e
 
 
+func _next_duel() -> void:
+	duel_round += 1
+	_clear_enemies()
+	var els: Array = Game.EL_ORDER.duplicate()
+	var el: String = els[randi() % els.size()]
+	var wps := ["espada", "lanza", "martillo", "dagas"]
+	var wp: String = wps[randi() % wps.size()]
+	var f := Fighter.new()
+	add_child(f)
+	var pp := player.global_position
+	var at := Vector3(-pp.x, 0, -pp.z)
+	if at.length() < 6.0:
+		at = Vector3(0, 0, -8)
+	f.setup(self, el, wp, at)
+	f.passive = Game.sel_mode == "entreno"
+	if f.passive:
+		f.hp = 100000.0
+		f.max_hp = 100000.0
+	enemies.append(f)
+	wave_state = "duel"
+	if hud:
+		hud.banner("RONDA %d" % duel_round if not f.passive else "ENTRENAMIENTO", "%s  %s" % [str(Game.EL[el]["n"]).to_upper(), str(Game.WP_NAMES[wp]).to_upper()])
+
+
 func enemy_shoot(from: Vector3, dir: Vector3, speed: float, dmg: float, c: Color, r: float) -> void:
 	var pr := Projectile.new()
 	add_child(pr)
@@ -476,7 +514,10 @@ func on_enemy_killed(e) -> void:
 func on_player_dead() -> void:
 	dead_t = 0.0
 	if hud:
-		hud.banner("HAS CAIDO", "OLEADA %d   PUNTOS %d" % [wave, score])
+		if Game.sel_mode == "duelo":
+			hud.banner("DERROTA", "RONDA %d" % duel_round)
+		else:
+			hud.banner("HAS CAIDO", "OLEADA %d   PUNTOS %d" % [wave, score])
 
 
 func _tick_play(dt: float) -> void:
@@ -499,7 +540,18 @@ func _tick_play(dt: float) -> void:
 			if is_instance_valid(p):
 				p.queue_free()
 			projs.remove_at(i)
-	if wave_state == "inter":
+	if wave_state == "duel":
+		if alive_n == 0 and not player.dead:
+			wave_state = "duel_won"
+			duel_t = 3.0
+			if hud:
+				hud.banner("VICTORIA", "RONDA %d" % duel_round)
+	elif wave_state == "duel_won":
+		duel_t -= dt
+		if duel_t <= 0.0:
+			player.hp = player.max_hp
+			_next_duel()
+	elif wave_state == "inter":
 		wave_timer -= dt
 		if wave_timer <= 0.0:
 			wave_state = "active"
@@ -521,7 +573,13 @@ func _tick_play(dt: float) -> void:
 		if wave_timer <= 0.0:
 			next_wave()
 	if hud:
-		hud.set_wave("OLEADA %d" % wave if wave > 0 else "", "%d PTS" % score)
+		if Game.sel_mode in ["duelo", "entreno"]:
+			var tt := "ENTRENAMIENTO"
+			if Game.sel_mode == "duelo":
+				tt = "DUELO  RONDA %d" % duel_round
+			hud.set_wave(tt, "")
+		else:
+			hud.set_wave("OLEADA %d" % wave if wave > 0 else "", "%d PTS" % score)
 	if player.dead:
 		dead_t += dt
 		if dead_t > 3.5:

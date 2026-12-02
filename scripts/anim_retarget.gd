@@ -235,6 +235,9 @@ static func retarget_local(src_path: String, clip: String, dst: Skeleton3D, dst_
 		var n := norm(p.get_concatenated_subnames())
 		if n == "Hips" or not X.has(n) or not K.has(n):
 			continue
+		# Piernas fuera: las pone la animacion base (version "U" de la web)
+		if "UpLeg" in n or n.ends_with("Leg") or "Foot" in n or "Toe" in n:
+			continue
 		var x: Dictionary = X[n]
 		var k: Dictionary = K[n]
 		var xp: Quaternion = (X[x["par"]]["q"] as Quaternion) if x["par"] != "" and X.has(x["par"]) else Quaternion.IDENTITY
