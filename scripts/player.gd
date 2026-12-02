@@ -72,6 +72,10 @@ var dash := {}  # {dir, v, t}
 var blocking := false
 var block_at := -9.0
 var sprint := false
+var fly := false
+var fly_armed := false
+var d_ht := 0.0
+var fly_snd := 0.0
 var dead := false
 ## Escalera de una torre del Bastion (pl.climb de la web)
 var climb := {}
@@ -115,6 +119,7 @@ var _tag: Label3D
 ## Entrada simulada (para la prueba automatica)
 var sim_move := Vector2.ZERO
 var sim_jump := false
+var sim_block := false
 
 
 func _ready() -> void:
@@ -283,7 +288,7 @@ func _physics_process(dt: float) -> void:
 		want_dash = Input.is_action_just_pressed("k_dash") and dash_ok
 		held_dash = Input.is_action_pressed("k_dash") and dash_ok
 		var was := blocking
-		blocking = Input.is_action_pressed("m_blk") and atk.is_empty() and not stunned and float(sx.get("noBlk", 0.0)) <= 0.0 and guard_broken_t <= 0.0
+		blocking = (Input.is_action_pressed("m_blk") or sim_block) and atk.is_empty() and not stunned and float(sx.get("noBlk", 0.0)) <= 0.0 and guard_broken_t <= 0.0
 		if blocking and not was:
 			block_at = Time.get_ticks_msec() / 1000.0
 		if Input.is_action_just_pressed("m_atk") and not no_atk:
@@ -327,11 +332,22 @@ func _physics_process(dt: float) -> void:
 		if tc == 2:
 			want_jump = false
 
-	# Sprint mientras se mantiene el dash (como en la web)
-	sprint = held_dash and move.length_squared() > 0.01 and stam > 5.0 and on_ground
+	# Mantener el dash un segundo: el rayo corre y el fuego vuela (pl.dHT de la web)
+	if want_dash and el in ["rayo", "fuego"]:
+		fly_armed = true
+	if not held_dash:
+		fly_armed = false
+		d_ht = 0.0
+	else:
+		d_ht += dt
+	fly = el == "fuego" and held_dash and fly_armed and d_ht >= 1.0 and dash.is_empty() and stam > 0.0
+	sprint = el == "rayo" and held_dash and fly_armed and d_ht >= 1.0 and dash.is_empty() and stam > 0.0
 	if sprint:
-		stam -= 14.0 * (1.0 - 0.06 * Game.card_lv(self, "impu")) * dt
-		stam_delay = 0.6
+		stam = maxf(0.0, stam - 48.0 * dt)
+		stam_delay = 1.3
+	if fly:
+		stam = maxf(0.0, stam - 30.0 * dt)
+		stam_delay = 1.3
 
 	if want_dash:
 		_start_dash(move if move.length_squared() > 0.0 else f)
@@ -348,7 +364,7 @@ func _physics_process(dt: float) -> void:
 	if blocking:
 		speed *= 0.45
 	if not atk.is_empty():
-		speed *= 0.28 if weapon == "martillo" else 0.65
+		speed = 0.0
 
 	var hv := Vector3(velocity.x, 0, velocity.z)
 	if launch_t > 0.0:
@@ -365,7 +381,23 @@ func _physics_process(dt: float) -> void:
 		hv.x += (tv.x - hv.x) * k
 		hv.z += (tv.z - hv.z) * k
 
-	vy -= GRAVITY * dt
+	if fly:
+		# Vuelo de fuego: sube hasta unos 6.5 m y avanza con los chorros
+		on_ground = false
+		var tvy := 4.2 if global_position.y < 6.5 else 0.0
+		vy += (tvy - vy) * (1.0 - exp(-dt * 5.0))
+		var fd: Vector3 = move if move.length_squared() > 0.0 else f
+		var kf := 1.0 - exp(-dt * 5.0)
+		hv.x += (fd.x * 10.5 - hv.x) * kf
+		hv.z += (fd.z * 10.5 - hv.z) * kf
+		fly_snd -= dt
+		if fly_snd <= 0.0:
+			fly_snd = 0.3
+			Sfx.play("fire", -8.0)
+		if game and randf() < 0.5:
+			Fx.burst(game, global_position + Vector3(0, 0.6, 0), Game.el_color("fuego"), 3, 2.0, 0.3, 0.2)
+	else:
+		vy -= GRAVITY * dt
 	velocity = Vector3(hv.x, vy, hv.z)
 	move_and_slide()
 	# Dentro del escenario (resolveCircle de la web)

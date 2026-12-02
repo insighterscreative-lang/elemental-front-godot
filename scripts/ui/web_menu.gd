@@ -505,6 +505,9 @@ func _build_panel() -> void:
 		_panel.add_child(WUI.seg(["CON RECARGA", "SIN RECARGA"], 0 if opts["tr_cd"] else 1, PW, el, func(i): _opt("tr_cd", i == 0)))
 		_panel.add_child(WUI.seg(["GUARDIA NORMAL", "GUARDIA IRROMPIBLE"], 1 if opts["tr_gd"] else 0, PW, el, func(i): _opt("tr_gd", i == 1)))
 		_panel.add_child(WUI.seg(["TÚ", "RIVAL"], int(opts["who"]), PW, el, func(i): _opt("who", i)))
+	if _mode == "asedio":
+		_panel.add_child(WUI.seg(["TROPAS BAJAS", "TROPAS MEDIAS", "TROPAS ALTAS", "TROPAS ÉPICAS"], int(Game.cfg.get("tr", 1)), PW, el, func(i): _cfg_opt("tr", i)))
+		_panel.add_child(WUI.seg(["FÁCIL", "MEDIO", "DIFÍCIL"], int(Game.cfg.get("dif", 1)), PW, el, func(i): _cfg_opt("dif", i)))
 	if _mode in ["duelos", "justa", "entreno"]:
 		_panel.add_child(_lbl("MAPA"))
 		_panel.add_child(_map_row(el))
@@ -520,6 +523,14 @@ func _build_panel() -> void:
 	_panel.add_child(sp)
 	_start.add_child(_start_btn(el))
 	_center_later()
+
+
+func _cfg_opt(k: String, v) -> void:
+	if guest_wait:
+		return
+	Game.cfg[k] = v
+	Game.save_cfg()
+	_build_panel()
 
 
 func _opt(k: String, v) -> void:

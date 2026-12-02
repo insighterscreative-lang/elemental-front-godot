@@ -38,6 +38,7 @@ var combo := 0
 var combo_t := 0.0
 var think := 0.0
 var strafe := 1.0
+var slot_a := NAN  # angulo de su puesto alrededor del jugador (surSlots)
 var strafe_t := 1.5
 var dash := {}
 var dash_cd := 2.0
@@ -116,8 +117,25 @@ func setup_troop(g, key: String, wave: int, at: Vector3, force := {}) -> void:
 	add_child(model)
 	model.setup("race_" + str(u["mk"]))
 	model.scale = Vector3.ONE * float(u["sc"])
-	if weapon != "arco":
-		model.set_weapon({"hacha": "hacha", "espada": "hacha", "martillo": "martillo_ena", "lanza": "lanza_orco", "dagas": "dagas"}.get(w, "hacha"), el)
+	# Armas del paquete segun el bando (wpkUpgrade, wpkLuc, wpkName, bowRace de la web)
+	var fk := uk.split(".")[0] if "." in uk else uk
+	var mk := str(u["mk"])
+	var luc := not fk.begins_with("s_") and (fk.begins_with("l_") or fk in ["horda", "demonios"] or mk.begins_with("l_") or mk.begins_with("horda") or mk.begins_with("demon") or mk.begins_with("orco") or mk.begins_with("duende") or mk.begins_with("ogro"))
+	var dw := "s_ena" in mk or "enano" in mk
+	match w:
+		"hacha", "espada":
+			model.set_weapon("hacha_luc" if luc else ("hacha_ena" if dw else "hacha"), el)
+		"martillo":
+			model.set_weapon("martillo_luc" if luc else ("martillo_ena" if dw else "martillo"), el)
+		"lanza":
+			model.set_weapon("lanza_orco" if luc else "lanza", el)
+		"dagas":
+			model.set_weapon("dagas_luc" if luc else "dagas", el)
+		"baculo":
+			model.set_weapon("baculo", el)
+		"arco":
+			var race := "elfo" if ("elf" in fk or "elf" in mk) else ("horda" if luc else "humano")
+			model.set_bow(race, not (mk in ["orco_arquero", "duende_arquero"]))
 	_finish_setup()
 
 
@@ -268,6 +286,28 @@ func hit(amount: float, o: Dictionary) -> float:
 	return d
 
 
+var mx_d := 0.0
+var corpse_done := false
+
+
+## Muerte con los clips Mixamo de la raza (fDeath de la web)
+func _mx_death() -> void:
+	if model == null or not model.has_anim("mx_dBack"):
+		return
+	var L: Array
+	if weapon == "martillo" and randf() < 0.5:
+		L = ["dFlyBack"]
+	else:
+		var r := randf()
+		L = ["dFwd"] if r < 0.25 else (["dSS", "dSS1"] if r < 0.45 else (["d2H", "d2H1"] if r < 0.6 else ["dBack", "dBack1"]))
+	L = L.filter(func(n): return model.has_anim("mx_" + n))
+	if L.is_empty():
+		return
+	var nm: String = "mx_" + str(L[randi() % L.size()])
+	model.play(nm, 0.08)
+	mx_d = model.player.get_animation(nm).length if model.player else 1.0
+
+
 func _die_now() -> void:
 	hp = 0.0
 	alive = false
@@ -275,7 +315,8 @@ func _die_now() -> void:
 	death_t = 0.0
 	_bar.visible = false
 	_bar_bg.visible = false
-	if model and model.has_anim("death"):
+	_mx_death()
+	if mx_d <= 0.0 and model and model.has_anim("death"):
 		model.play("death", 0.1)
 	if not rem and game.has_method("on_enemy_killed"):
 		game.on_enemy_killed(self)
@@ -424,6 +465,14 @@ func tick(dt: float, target: Player, _others: Array) -> void:
 		return
 	if not alive:
 		death_t += dt
+		if mx_d > 0.0:
+			if death_t > mx_d + 0.1 and not corpse_done:
+				corpse_done = true
+				if game.has_method("corpse_keep"):
+					game.corpse_keep(self)
+			if death_t > mx_d + 1.8:
+				done = true
+			return
 		if not (model and model.has_anim("death")):
 			rotation.x = -minf(1.5, death_t * 3.0)
 		if death_t > 3.0:
@@ -561,12 +610,25 @@ func tick(dt: float, target: Player, _others: Array) -> void:
 			if not perch.is_empty():
 				want = Vector3.ZERO
 		else:
+			var tgp := target.global_position
+			var sa_e := 0.0
+			if not is_nan(slot_a):
+				sa_e = wrapf(slot_a - atan2(position.x - tgp.x, position.z - tgp.z), -PI, PI)
 			if d > rng + 0.4:
 				want = dir
 				if d > 9.0:
 					spd *= 1.35
+				# Rodean al jugador repartiendose en puestos (humanAI de la web)
+				if not is_nan(slot_a) and d >= 7.0 and d < 18.0 and not is_boss:
+					var pq := tgp + Vector3(sin(slot_a), 0, cos(slot_a)) * 5.0 - position
+					pq.y = 0.0
+					var w := minf(1.0, absf(sa_e) * 1.3)
+					want = dir * (1.0 - w) + pq.normalized() * w
 			else:
-				want = Vector3(-dir.z, 0, dir.x) * strafe * 0.45
+				var ob := strafe * 0.45
+				if not is_nan(slot_a):
+					ob = clampf(sa_e * 1.6, -0.9, 0.9) * 0.7
+				want = Vector3(-dir.z, 0, dir.x) * ob
 				if (combo_t <= 0.0 or combo > 0) and float(sx.get("noAtk", 0.0)) <= 0.0:
 					_attack()
 		# Habilidades del elemento (E, F y definitiva)
@@ -635,11 +697,28 @@ func _attack() -> void:
 	_drive()
 
 
+const RMX := {
+	"mA1": ["mHoriz", 0.6, 1.5], "mB1": ["m360", 0.7, 1.4], "m31": ["mDown", 0.83, 1.4],
+	"fhA": ["ssSlash", 0.5, 1.7], "fhB": ["swOut", 0.93, 1.7], "fhC": ["mDown", 0.83, 1.5],
+	"t1": ["spStab", 0.9, 1.6], "t2": ["mStab", 0.47, 1.7], "t3": ["spStab", 0.9, 1.4],
+	"mA": ["gsSlash", 0.7, 1.5], "mB": ["gsSpin", 0.6, 1.4], "m3": ["mDown", 0.83, 1.4],
+	"d1": ["mStab", 0.47, 2.0], "d2": ["swIn", 1.3, 2.0], "d3": ["swOut", 0.93, 2.0], "d4": ["mBack", 1.03, 1.8],
+}
+
+
 func _drive() -> void:
 	if model == null or atk.is_empty():
 		return
 	var st: Dictionary = atk["step"]
 	var pk: String = st.get("pose", "fhA")
+	# Horda con clips Mixamo propios (RMX de la web)
+	if model.has_anim("mx_mHoriz") and RMX.has(pk):
+		var one: bool = wp_model in ["martillo", "hacha"]
+		var r: Array = RMX[pk + "1"] if one and RMX.has(pk + "1") else RMX[pk]
+		if model.has_anim("mx_" + str(r[0])):
+			var tm := maxf(0.0, float(r[1]) - float(st["hit"]) * float(r[2])) + float(atk["t"]) * float(r[2])
+			model.drive("mx_" + str(r[0]), tm)
+			return
 	var pm: Dictionary = Player.POSE_RAYO if model.kind == "rayog" and Player.POSE_RAYO.has(pk) else Player.POSE
 	var e: Array = pm.get(pk, Player.POSE["fhA"])
 	var clip: String = e[0]

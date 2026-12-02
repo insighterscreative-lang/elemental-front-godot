@@ -8,7 +8,8 @@ extends Node3D
 const FRONT := 80.0
 const SP := 4.4
 const CELL := 4.0
-const TIER := {"k": 0.5, "x": 110.0, "hp": 1.5}
+const SG_TIER := [{"k": 0.5, "x": 110.0, "hp": 1.5}, {"k": 1.0, "x": 150.0, "hp": 1.2}, {"k": 1.85, "x": 220.0, "hp": 1.0}, {"k": 3.1, "x": 300.0, "hp": 1.0}]
+var TIER: Dictionary = SG_TIER[0]
 
 ## Tabla de unidades (SU de la web).
 const SU := {
@@ -124,6 +125,14 @@ class Agent:
 	var sx := 0.0
 	var wp: Array = []
 	var spk := 1.0
+	var idx := 0
+	var nx := 0.0
+	var nz := 0.0
+	var has_n := false
+	var mv_n := 0.0
+	var cav_has := false
+	var cav_fix := Vector2.ZERO
+	var cav_fl := 0
 	var shot := 0.0
 
 
@@ -146,6 +155,7 @@ var arrows: Array = []
 var init_n := [1, 1]
 var alive_n := [0, 0]
 var kills := 0
+var won := false
 var loaded := false
 var X := 110.0
 var visuals: Array = []  # {key, mms:[MultiMeshInstance3D x NPOSE*2], cap}
@@ -160,13 +170,63 @@ var _end_t := -1.0
 var _fr := 0
 var _x_off := 0.0
 var _z_end := 0.0
+# --- Muro de escudos, choque y duelo (sgPlTick, sgQte, sgClash, sgRing) ---
+var intro_set := false
+var intro_done := false
+var pl_slot := Vector2.ZERO
+var pl_w := ""
+var shield: Node3D
+var sh_up_on := false
+var sh_up_t := 0.0
+var no_sh_t := 0.0
+var qte := {}
+var qte_cd := -99.0
+var clash_e: Agent = null
+var og_ev := {}
+var duel_e: Agent = null
+var ring := {}
+var ring_m: MeshInstance3D
+var cin := {}
+var cin0 := false
+var cin_clash := 0
+var tip1 := false
+var tip2 := false
+var eg_t0 := -1.0
+var _notes: VBoxContainer
+var _qbox: Control
+var _qkeys: HBoxContainer
+var _qbar: ColorRect
+var _box: Control
+var _cap: Label
+var _box_a := 0.0
+var box_hold := false
+var guest := false
+var _sn := {"k": 0, "off": 0, "last": {}, "t": 0.0, "seen": -1}
+var _wait_t := 0.0
+var _stg_k := -1
+var hold_on := false
+var cav: SiegeCav
+var sky: SiegeSky
 
 
 func start(g) -> void:
 	game = g
+	TIER = SG_TIER[clampi(int(Game.cfg.get("tr", 1)), 0, 3)]
 	X = TIER["x"]
 	_build_hud()
+	cav = SiegeCav.new()
+	add_child(cav)
+	cav.setup(self)
+	sky = SiegeSky.new()
+	add_child(sky)
+	sky.setup(self)
+	guest = game.coop_on and game.coop_guest
+	if game.coop_on:
+		seed(hash(str(game.net.code)))
 	A = _army()
+	randomize()
+	for i in A.size():
+		A[i].idx = i
 	init_n = [0, 0]
 	for a in A:
 		init_n[a.team] += 1
@@ -186,6 +246,9 @@ func start(g) -> void:
 		best.dead_t = 999.0
 		best.vis = -1
 		pp = Vector3(best.tx, 0.1, best.tz)
+	if game.coop_on and game.coop_guest:
+		var acc: Array = game.net.opp().get("acc", [])
+		pp.x += 2.5 * (maxi(0, acc.find(game.net.me)) + 1)
 	game.player.global_position = pp
 	game.player.yaw = PI
 	await _prepare()
@@ -195,7 +258,7 @@ func start(g) -> void:
 	game.player.input_enabled = true
 	_phase_txt("LOS EJERCITOS AVANZAN")
 	if game.hud:
-		game.hud.banner("PRIMERA GRAN GUERRA", "AGUANTA LA LINEA")
+		game.hud.banner("PRIMERA GRAN GUERRA", "")
 	Sfx.play("wave")
 
 
@@ -474,6 +537,11 @@ func _nearest(a: Agent, r: float) -> Agent:
 func damage(a: Agent, d: float, by_pl := false) -> void:
 	if not a.alive:
 		return
+	if guest:
+		if by_pl:
+			game.net.ev({"k": "sgh", "i": a.idx, "d": int(round(d))})
+			a.stg = maxf(a.stg, 0.25)
+		return
 	a.stg = maxf(a.stg, 0.25)
 	if a.team == 0 and (a.role == "front" or a.role == "second") and not endgame:
 		d *= 0.72
@@ -609,9 +677,15 @@ func _volley(team: int) -> bool:
 		arrows.append({"x0": s.x, "z0": s.z, "x1": tx, "z1": tz, "t": -randf_range(0, 0.9), "T": T,
 			"h": maxf(10.0, dist * 0.2) if not s.rock else maxf(8.0, dist * 0.25), "team": team, "rock": s.rock})
 	if team == 1:
-		inbound = t + 1.0
-		if phase >= 1 and randf() < 0.5 and game.hud:
-			game.hud.banner("ESCUDOS ARRIBA", "")
+		inbound = t + 1.2
+		if Vector3(game.player.global_position.x, 0, game.player.global_position.z - FRONT).length() < 120.0:
+			get_tree().create_timer(1.1).timeout.connect(func():
+				if is_instance_valid(self) and not over and game.hud:
+					game.hud.banner("¡LLUVIA DE FLECHAS!", ""))
+	elif phase < 2 and randf() < 0.5:
+		get_tree().create_timer(0.9).timeout.connect(func():
+			if is_instance_valid(self) and not over and game.hud:
+				game.hud.banner("¡ARQUEROS, SUELTEN!", ""))
 	Sfx.play("bow", -6.0)
 	return true
 
@@ -636,8 +710,13 @@ func _arrows_tick(dt: float) -> void:
 					damage(o, (26.0 if r["rock"] else 7.0) * (0.12 if o.team == 0 else 1.0) * (5.0 if o.team == 0 else 1.0))
 					if r["rock"]:
 						_fling(o, o.x - float(r["x1"]), o.z - float(r["z1"]), 5.0)
-			if int(r["team"]) == 1 and not pl.dead and Vector2(pp.x - float(r["x1"]), pp.z - float(r["z1"])).length() < rad:
-				pl.hurt(18.0 if r["rock"] else 6.0, Vector3(float(r["x0"]), 1, float(r["z0"])))
+			var prad := rad if r["rock"] else (1.6 if phase == 1 else 1.1)
+			if int(r["team"]) == 1 and not r.get("cav", false) and not pl.dead and Vector2(pp.x - float(r["x1"]), pp.z - float(r["z1"])).length() < prad:
+				if not r["rock"] and intro_set and pl.blocking and no_sh_t <= 0.0 and (_sh_up() or randf() < 0.5):
+					Sfx.play("block", -6.0)
+					Fx.burst(game, pp + Vector3(0, 2, 0), Color8(0xcf, 0xd8, 0xe6), 6, 3.0, 0.25, 0.15)
+				else:
+					hurt_pl(40.0 if r["rock"] else (30.0 if phase == 1 else 18.0), Vector3(float(r["x0"]), 1, float(r["z0"])))
 			if r["rock"]:
 				Fx.burst(game, Vector3(float(r["x1"]), 0.5, float(r["z1"])), Color8(0x8a, 0x7a, 0x60), 10, 5.0, 0.5)
 			arrows.remove_at(i)
@@ -671,15 +750,17 @@ func _arrows_tick(dt: float) -> void:
 func tick(dt: float) -> void:
 	if not loaded:
 		return
+	if guest:
+		_tick_guest(dt)
+		return
+	if game.coop_on and not _peers_ready() and _wait_t < 180.0:
+		_wait_t += dt
+		_render()
+		return
 	t += dt
 	_fr += 1
 	var pl = game.player
 	var pp: Vector3 = pl.global_position
-	if _end_t >= 0.0:
-		_end_t -= dt
-		if _end_t < 0.0:
-			game.show_menu()
-			return
 	_hash()
 	# Frente de la horda
 	var lf := -999.0
@@ -695,15 +776,20 @@ func tick(dt: float) -> void:
 		_phase_txt("LLUVIA DE FLECHAS")
 	if phase == 1 and gap < 30.0:
 		phase = 2
-		hold = 35.0
+		hold = 40.0
+		cin_clash = 1
+		og_ev = {}
 		_phase_txt("FRENAR LA CARGA")
 		if game.hud:
-			game.hud.banner("AGUANTEN LA CARGA", "")
+			game.hud.banner("¡AGUANTEN LA CARGA!", "")
 		Sfx.play("wave")
 	if hold > 0.0:
 		hold -= dt
+		_ogre_ev(dt)
 		if hold <= 0.0:
 			_hold_end()
+	_pl_tick(dt)
+	_death_tick(dt)
 	if flank_t > 0.0:
 		flank_t -= dt
 		if flank_t <= 0.0:
@@ -808,7 +894,7 @@ func tick(dt: float) -> void:
 					a.cd = randf_range(0.9, 1.6) * (1.4 if a.big else 1.0)
 					if a.tgt_pl:
 						a.sw = 1.0
-						pl.hurt(a.dmg * 0.55 * (1.4 if a.big else 1.0), Vector3(a.x, 1.0, a.z))
+						hurt_pl(a.dmg * 0.55 * (1.4 if a.big else 1.0), Vector3(a.x, 1.0, a.z), a)
 						if a.big and not pl.blocking:
 							game.shake(0.25)
 					else:
@@ -823,7 +909,7 @@ func tick(dt: float) -> void:
 	_arrows_tick(dt)
 	_render()
 	if not over:
-		if float(alive_n[1]) <= init_n[1] * 0.35 and not endgame and hold_done:
+		if false and float(alive_n[1]) <= init_n[1] * 0.35 and not endgame and hold_done:
 			endgame = true
 			_phase_txt("A LA CARGA")
 			if game.hud:
@@ -917,7 +1003,12 @@ func _hold_end() -> void:
 	flank_t = 22.0
 	_phase_txt("EL CHOQUE")
 	if game.hud:
-		game.hud.banner("LOS OGROS ROMPEN LA LINEA", "")
+		game.hud.banner("¡LOS OGROS ROMPEN LA LÍNEA!", "")
+	if not qte.is_empty():
+		_qte_end(false, true)
+	if not endgame:
+		endgame = true
+		eg_t0 = t
 	Sfx.play("wave")
 	for a in A:
 		if a.team == 1 and a.big and a.alive:
@@ -943,19 +1034,78 @@ func _flank() -> void:
 	if n > 0:
 		_phase_txt("DEFIENDE A LOS ARQUEROS")
 		if game.hud:
-			game.hud.banner("LOS DUENDES ATACAN A LOS ARQUEROS", "")
+			game.hud.banner("¡LOS DUENDES ATACAN A LOS ARQUEROS!", "")
 
 
-func _end(win: bool) -> void:
+func _end(win: bool, why := "") -> void:
+	if over:
+		return
 	over = true
+	won = win
 	_phase_txt("VICTORIA" if win else "DERROTA")
 	if game.hud:
 		if win:
-			game.hud.banner("EL EJERCITO DE LUCIFER HA CAIDO", "LA LUZ RESISTE   %d BAJAS" % kills)
+			game.hud.banner("EL EJÉRCITO DE LUCIFER HA CAÍDO", "La Luz resiste")
 		else:
-			game.hud.banner("LAS LINEAS HAN CAIDO", "NO QUEDA NADIE EN PIE")
-	Sfx.play("wave" if win else "die")
-	_end_t = 5.0
+			game.hud.banner("LAS LÍNEAS HAN CAÍDO", why if why != "" else "No queda nadie en pie")
+	Sfx.play("wave")
+	get_tree().create_timer(4.0).timeout.connect(func():
+		if not is_instance_valid(self) or game.siege != self:
+			return
+		game.wave_state = "over"
+		game.player.input_enabled = false
+		var mm := "%d:%02d" % [int(t / 60.0), int(fmod(t, 60.0))]
+		game.over.show_result("VICTORIA" if win else "DERROTA", win, "MINUTOS", mm, kills, game.score))
+
+
+## Muerte del jugador (sgDeathTick): fuera de las etapas especiales se pierde
+var _d_t := 0.0
+
+
+func _death_tick(dt: float) -> void:
+	var pl = game.player
+	var k := phase + (10 if endgame else 0) + (100 if cav.on else 0) + (1000 if sky.on else 0)
+	if _stg_k >= 0 and k != _stg_k:
+		_stage_revive()
+	_stg_k = k
+	if not pl.dead or over:
+		_d_t = 0.0
+		return
+	if stage_busy():
+		_d_t = 0.0
+		return
+	_d_t += dt
+	if _d_t < 1.5:
+		return
+	_d_t = 0.0
+	if guest:
+		return
+	if not game.coop_on:
+		_end(false, "Has caído en batalla")
+	elif not game._mate_alive():
+		_end(false, "Han caído en batalla")
+
+
+## Las etapas de caballeria y cielo manejan la muerte por su cuenta
+func stage_busy() -> bool:
+	return (cav != null and cav.busy()) or (sky != null and sky.on)
+
+
+func sky_start() -> bool:
+	return sky.start()
+
+
+## Arqueros cerca del punto tensan y sueltan hacia la caballeria (cavCine)
+func cav_volley(c: Vector2) -> void:
+	for a in A:
+		if a.team != 1 or not a.alive or a.role != "arch" or a.cav_fl != 0 or Vector2(a.x - c.x, a.z - c.y).length() > 45.0 or randf() < 0.5:
+			continue
+		var tx := a.x + randf_range(-30, 30)
+		var tz := a.z + randf_range(180, 260)
+		var dist := Vector2(tx - a.x, tz - a.z).length()
+		a.sw = 1.0
+		arrows.append({"x0": a.x, "z0": a.z, "x1": tx, "z1": tz, "t": -randf_range(0.3, 0.7), "T": clampf(dist / 55.0, 1.0, 4.0),
+			"h": maxf(10.0, dist * 0.2), "team": 1, "rock": false, "cav": true})
 
 
 # ------------------------------------------------------------------
@@ -1072,6 +1222,10 @@ func _build_hud() -> void:
 	_cnt.position = Vector2(-300, 124)
 	_cnt.size = Vector2(600, 20)
 	hud.add_child(_cnt)
+	# La web nueva oculta #sgHud: solo queda el titulo de arriba
+	_ph.visible = false
+	row.visible = false
+	_cnt.visible = false
 	_load = Control.new()
 	_load.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var shade := ColorRect.new()
@@ -1096,6 +1250,66 @@ func _build_hud() -> void:
 	lb.add_child(_load_bar)
 	_load.visible = false
 	hud.add_child(_load)
+	# Avisos arriba a la derecha (#sgNotes)
+	_notes = VBoxContainer.new()
+	_notes.add_theme_constant_override("separation", 6)
+	_notes.anchor_left = 1.0
+	_notes.anchor_right = 1.0
+	_notes.offset_left = -342
+	_notes.offset_right = -22
+	_notes.offset_top = 18
+	_notes.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(_notes)
+	# Secuencia del choque (#sgQte)
+	_qbox = VBoxContainer.new()
+	_qbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	_qbox.add_theme_constant_override("separation", 10)
+	_qbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var qt := WUI.lbl("¡MANTÉN LA LÍNEA!", 13, Color.WHITE, WUI.inter(true), 5)
+	qt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	qt.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 1))
+	qt.add_theme_constant_override("shadow_outline_size", 6)
+	_qbox.add_child(qt)
+	_qkeys = HBoxContainer.new()
+	_qkeys.alignment = BoxContainer.ALIGNMENT_CENTER
+	_qkeys.add_theme_constant_override("separation", 10)
+	_qbox.add_child(_qkeys)
+	var qb := ColorRect.new()
+	qb.color = Color(0, 0, 0, 0.6)
+	qb.custom_minimum_size = Vector2(260, 6)
+	qb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_qbar = ColorRect.new()
+	_qbar.color = Color("ff9a4a")
+	_qbar.size = Vector2(260, 6)
+	qb.add_child(_qbar)
+	_qbox.add_child(qb)
+	_qbox.visible = false
+	hud.add_child(_qbox)
+	# Franjas de cine y texto (#cavBox)
+	_box = Control.new()
+	_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for top in [true, false]:
+		var r := ColorRect.new()
+		r.color = Color.BLACK
+		r.anchor_right = 1.0
+		if top:
+			r.anchor_bottom = 0.11
+		else:
+			r.anchor_top = 0.89
+			r.anchor_bottom = 1.0
+		_box.add_child(r)
+	_cap = WUI.lbl("", 26, Color("e9dcc0"), WUI.cinzel(false), 8)
+	_cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_cap.anchor_right = 1.0
+	_cap.anchor_top = 0.87
+	_cap.anchor_bottom = 0.87
+	_cap.offset_top = -40
+	_cap.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 1))
+	_cap.add_theme_constant_override("shadow_outline_size", 10)
+	_box.add_child(_cap)
+	_box.modulate.a = 0.0
+	hud.add_child(_box)
 
 
 func _phase_txt(s: String) -> void:
@@ -1111,6 +1325,894 @@ func _sector_bars(secs: Array) -> void:
 
 
 func cleanup() -> void:
+	if cav and cav.on:
+		cav.end()
+	if sky and sky.on:
+		sky.end()
+	if shield and is_instance_valid(shield):
+		shield.queue_free()
+	if ring_m and is_instance_valid(ring_m):
+		ring_m.queue_free()
+	if game and game.cam:
+		game.cam.fp_body = false
+		if intro_set:
+			game.cam.zoom_t = CameraRig.CAM_DEF
 	if hud:
 		hud.queue_free()
 	queue_free()
+
+
+# ------------------------------------------------------------------
+# Muro de escudos en primera persona (sgPlTick, sgShieldPose)
+# ------------------------------------------------------------------
+
+func _dif() -> int:
+	return clampi(int(Game.cfg.get("dif", 1)), 0, 2)
+
+
+func _intro_on() -> bool:
+	if intro_done:
+		return false
+	return phase < 2 or hold > 0.0
+
+
+func _sh_up() -> bool:
+	var pl = game.player
+	return intro_set and shield != null and pl.blocking and no_sh_t <= 0.0 and (phase <= 1 or t < inbound + 2.5)
+
+
+func _pl_tick(dt: float) -> void:
+	var pl = game.player
+	if endgame and eg_t0 < 0.0:
+		eg_t0 = t
+	if endgame and not game.coop_guest and not cav.on and not sky.on and t - eg_t0 >= 210.0:
+		cav.start()
+	cav.tick(dt)
+	sky.tick(dt)
+	_cine_tick(dt)
+	if cav.on or sky.on:
+		if not qte.is_empty():
+			_qte_end(false, true)
+		if ring_m:
+			ring_m.visible = false
+		return
+	if pl.dead:
+		if ring_m:
+			ring_m.visible = false
+		if not qte.is_empty():
+			_qte_end(false, true)
+		return
+	var on := _intro_on()
+	if on and not intro_set:
+		intro_set = true
+		pl_w = pl.weapon
+		if pl.weapon != "lanza":
+			pl.weapon = "lanza"
+			if pl.model:
+				pl.model.set_weapon("lanza", pl.el)
+		pl.atk = {}
+		pl_slot = Vector2(pl.global_position.x, pl.global_position.z)
+		game.cam.zoom_t = 0.0
+		game.cam.fp_body = true
+		_shield_mesh(true)
+	if not on and intro_set:
+		intro_set = false
+		intro_done = true
+		_shield_mesh(false)
+		no_sh_t = 0.0
+		if pl_w != "" and pl_w != pl.weapon:
+			pl.weapon = pl_w
+			if pl.model:
+				pl.model.set_weapon(pl_w, pl.el)
+			pl.atk = {}
+		game.cam.fp_body = false
+		game.cam.zoom_t = CameraRig.CAM_DEF
+		note("SE ROMPE LA FORMACIÓN")
+	if hold > 0.0:
+		var W := FRONT - 1.3
+		for a in A:
+			if not a.alive:
+				continue
+			if a.team == 1 and a.z > W - 0.6:
+				a.z = W - 0.6
+			elif a.team == 0 and a.z < W + 0.6 and a.z > W - 30.0:
+				a.z = W + 0.6
+	_clash_tick(dt)
+	_ring_tick(dt)
+	if not intro_set:
+		return
+	game.cam.zoom_t = 0.0
+	var lim := 0.45 if hold > 0.0 else 1.8
+	var p: Vector3 = pl.global_position
+	var dx := p.x - pl_slot.x
+	var dz := p.z - pl_slot.y
+	var d := sqrt(dx * dx + dz * dz)
+	if d > lim:
+		pl.global_position = Vector3(pl_slot.x + dx / d * lim, p.y, pl_slot.y + dz / d * lim)
+	if no_sh_t > 0.0:
+		no_sh_t -= dt
+		pl.blocking = false
+		if no_sh_t <= 0.0:
+			note("RECUPERAS EL ESCUDO")
+	_shield_pose()
+	if not tip1 and phase >= 1:
+		tip1 = true
+		note("¡ESCUDOS ARRIBA!")
+	if hold > 0.0 and not tip2:
+		tip2 = true
+		note("¡AGUANTEN LA CARGA!")
+	if hold > 0.0:
+		_qte_tick(dt)
+	elif not qte.is_empty():
+		_qte_end(false, true)
+
+
+func _shield_mesh(on: bool) -> void:
+	var pl = game.player
+	if on and shield == null and pl.model:
+		shield = pl.model.shield_node()
+		if shield:
+			game.add_child(shield)
+	if not on and shield:
+		shield.queue_free()
+		shield = null
+	if shield:
+		shield.visible = no_sh_t <= 0.0
+
+
+func _shield_pose() -> void:
+	if shield == null or game.player.model == null:
+		return
+	var pl = game.player
+	var up := _sh_up()
+	if up and not sh_up_on:
+		sh_up_on = true
+		sh_up_t = t
+	if not up:
+		sh_up_on = false
+	var hx: Transform3D = pl.model.left_hand_xf()
+	if not up:
+		var b := hx.basis.orthonormalized() * Basis(Vector3.UP, PI / 2.0)
+		shield.global_transform = Transform3D(b.scaled(Vector3.ONE * 1.25), hx * Vector3(0, 0.05, 0.08))
+		return
+	var yaw: float = game.cam.yaw
+	var f := Vector3(sin(yaw), 0, cos(yaw))
+	var k := minf(1.0, (t - sh_up_t) / 0.18)
+	var p: Vector3 = pl.global_position
+	var tgt := Vector3(p.x, p.y + 2.05 - 0.26 * 0.6, p.z) + f * 0.28
+	var bx := f.cross(Vector3.UP).normalized()
+	var b2 := Basis(bx, f, Vector3.UP)
+	shield.global_transform = Transform3D(b2.scaled(Vector3.ONE * 1.15), hx.origin.lerp(tgt, k))
+
+
+# ------------------------------------------------------------------
+# Choque: un enemigo se pega a tu escudo durante la carga (sgClashTick)
+# ------------------------------------------------------------------
+
+func _clash_tick(dt: float) -> void:
+	if hold <= 0.0:
+		clash_e = null
+		return
+	var pl = game.player
+	var pp: Vector3 = pl.global_position
+	var W := FRONT - 1.3
+	var sx := pp.x
+	var sz := minf(pp.z - 1.7, W - 0.6)
+	if clash_e and not clash_e.alive:
+		clash_e = null
+	if clash_e == null:
+		var bd := 20.0
+		for a in A:
+			if a.team != 1 or not a.alive or a.big or a.role == "arch" or a.flying:
+				continue
+			var d := Vector2(a.x - sx, a.z - sz).length()
+			if d < bd:
+				bd = d
+				clash_e = a
+	if clash_e == null:
+		return
+	var C := clash_e
+	var k := minf(1.0, dt * 5.0)
+	C.x += (sx - C.x) * k
+	C.z += (sz - C.z) * k
+	C.yaw = atan2(pp.x - C.x, pp.z - C.z)
+	C.tgt_pl = true
+	for o in each(C.x, C.z, 1.1):
+		if o == C or not o.alive or o.team != 1:
+			continue
+		var dx: float = o.x - C.x
+		var dz: float = o.z - C.z
+		var d := sqrt(dx * dx + dz * dz)
+		if d < 1.1 and d > 0.001:
+			o.x = C.x + dx / d * 1.1
+			o.z = C.z + dz / d * 1.1
+
+
+# ------------------------------------------------------------------
+# Secuencia de teclas del choque (sgQteTick, sgQteKey, sgQteEnd)
+# ------------------------------------------------------------------
+
+func _qte_tgt() -> Agent:
+	var pp: Vector3 = game.player.global_position
+	if clash_e and clash_e.alive and Vector2(clash_e.x - pp.x, clash_e.z - pp.z).length() < 4.2:
+		return clash_e
+	var b: Agent = null
+	var bd := 3.2
+	for o in each(pp.x, pp.z - 1.5, 3.2):
+		if o.team != 1 or not o.alive:
+			continue
+		var d := Vector2(o.x - pp.x, o.z - (pp.z - 1.5)).length()
+		if d < bd:
+			bd = d
+			b = o
+	return b
+
+
+func _qte_tick(dt: float) -> void:
+	var pl = game.player
+	if qte.is_empty():
+		qte_cd = (1.2 if qte_cd < -90.0 else qte_cd) - dt
+		if qte_cd > 0.0:
+			return
+		var T := _qte_tgt()
+		if T == null:
+			qte_cd = 0.4
+			return
+		var D := _dif()
+		var n := 3 if D == 0 else (6 if D == 2 else (4 if hold > 18.0 else 5))
+		var tt := 1.0 + n * 0.45 if D == 0 else (0.45 + n * 0.24 if D == 2 else 0.6 + n * 0.3)
+		var seq: Array = []
+		for i in n:
+			seq.append(["W", "A", "S", "D"][randi() % 4])
+		qte = {"seq": seq, "i": 0, "ph": "k", "t": tt, "t0": tt, "T": T, "atk0": not pl.atk.is_empty(), "x": -1}
+		_qte_draw()
+		return
+	qte["t"] = float(qte["t"]) - dt
+	_qbar.size.x = 260.0 * clampf(float(qte["t"]) / float(qte["t0"]), 0.0, 1.0)
+	var T: Agent = qte["T"]
+	if not T.alive:
+		var T2 := _qte_tgt()
+		if T2:
+			qte["T"] = T2
+		else:
+			_qte_end(false, true)
+			return
+	var atk_now: bool = not pl.atk.is_empty()
+	if qte["ph"] == "s" and atk_now and not bool(qte["atk0"]):
+		_qte_end(true)
+		return
+	qte["atk0"] = atk_now
+	if float(qte["t"]) <= 0.0:
+		_qte_end(false)
+
+
+func _input(e: InputEvent) -> void:
+	if sky and sky.on and e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		sky.look((e as InputEventMouseMotion).relative)
+		return
+	if qte.is_empty() or qte["ph"] != "k" or not (e is InputEventKey) or not e.pressed or e.echo:
+		return
+	var m := {KEY_W: "W", KEY_A: "A", KEY_S: "S", KEY_D: "D"}
+	var kc: int = (e as InputEventKey).physical_keycode
+	if not m.has(kc):
+		return
+	var seq: Array = qte["seq"]
+	var i: int = qte["i"]
+	if m[kc] == seq[i]:
+		qte["i"] = i + 1
+		Sfx.play("pick", -4.0)
+		if int(qte["i"]) >= seq.size():
+			qte["ph"] = "s"
+			qte["t"] = maxf(float(qte["t"]), 0.6)
+		_qte_draw()
+	else:
+		qte["x"] = i
+		_qte_draw()
+		_qte_end(false)
+
+
+func _qte_key(txt: String, st: String, w := 46) -> Control:
+	var p := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.set_corner_radius_all(6)
+	sb.set_border_width_all(2)
+	match st:
+		"ok":
+			sb.bg_color = Color(0.16, 0.42, 0.2, 0.85)
+			sb.border_color = Color("6ad07a")
+		"cur":
+			sb.bg_color = Color(0.35, 0.27, 0.08, 0.9)
+			sb.border_color = Color("ffd34d")
+		"x":
+			sb.bg_color = Color(0.45, 0.1, 0.08, 0.9)
+			sb.border_color = Color("ff5a4a")
+		_:
+			sb.bg_color = Color(0.04, 0.04, 0.06, 0.75)
+			sb.border_color = Color(1, 1, 1, 0.25)
+	p.add_theme_stylebox_override("panel", sb)
+	p.custom_minimum_size = Vector2(w, 46)
+	var l := WUI.lbl(txt, 18 if txt.length() == 1 else 12, Color.WHITE, WUI.inter(true), 2)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	p.add_child(l)
+	return p
+
+
+func _qte_draw() -> void:
+	for c in _qkeys.get_children():
+		c.queue_free()
+	if qte.is_empty():
+		_qbox.visible = false
+		return
+	_qbox.visible = true
+	var vp := hud.get_viewport_rect().size
+	_qbox.size = Vector2(vp.x, 120)
+	_qbox.position = Vector2(0, vp.y - 150 - 120)
+	var seq: Array = qte["seq"]
+	var i: int = qte["i"]
+	for j in seq.size():
+		var st := ""
+		if j < i:
+			st = "ok"
+		elif j == int(qte["x"]):
+			st = "x"
+		elif j == i and qte["ph"] == "k":
+			st = "cur"
+		_qkeys.add_child(_qte_key(seq[j], st))
+	_qkeys.add_child(_qte_key("GOLPE", "cur" if qte["ph"] == "s" else "", 92))
+
+
+func _qte_end(ok: bool, quiet := false) -> void:
+	var Q := qte
+	qte = {}
+	qte_cd = randf_range(0.5, 0.9) if ok else randf_range(1.2, 1.8) + (0.6 if _dif() == 0 else 0.0)
+	if ok or quiet:
+		_qte_draw()
+	else:
+		get_tree().create_timer(0.35).timeout.connect(func():
+			if qte.is_empty() and is_instance_valid(_qbox):
+				_qte_draw())
+	if Q.is_empty() or quiet:
+		return
+	var pl = game.player
+	var T: Agent = Q["T"]
+	if ok:
+		if T.alive:
+			damage(T, T.hp + 999.0, true)
+			Fx.burst(game, Vector3(T.x, 1.2, T.z), Color8(0xff, 0xd8, 0x90), 10, 4.0, 0.3)
+		game.shake(0.18)
+		Sfx.play("block", -2.0)
+		note("¡LANZAZO!")
+	else:
+		var src: Vector3 = Vector3(T.x, 1, T.z) if T.alive else pl.global_position + Vector3(0, 0, -2)
+		hurt_pl(round(pl.max_hp * [0.06, 0.1, 0.15][_dif()]), src, T if T.alive else null, false, true)
+		game.shake(0.35)
+		note("¡TE EMPUJAN!")
+
+
+# ------------------------------------------------------------------
+# Ogros en la linea al final de la carga (sgOgreEv)
+# ------------------------------------------------------------------
+
+func _ogre_ev(dt: float) -> void:
+	var pp: Vector3 = game.player.global_position
+	var W := FRONT - 1.3
+	if og_ev.is_empty() and hold <= 13.0:
+		var og: Array = []
+		for a in A:
+			if a.team == 1 and a.alive and a.big:
+				og.append(a)
+		og.sort_custom(func(p, q): return absf(p.x - pp.x) < absf(q.x - pp.x))
+		og_ev = {"L": [], "k": 0, "nx": 4.4}
+		for i in 2:
+			if i >= og.size():
+				break
+			var sd := -1.0 if i == 0 else 1.0
+			var a: Agent = og[i]
+			var tx := clampf(pp.x + sd * randf_range(6, 8), -X + 2.0, X - 2.0)
+			var tz := W - 1.2
+			a.wp = [Vector2(tx, tz)]
+			a.spk = 2.4
+			(og_ev["L"] as Array).append({"a": a, "tx": tx, "tz": tz})
+		if not (og_ev["L"] as Array).is_empty():
+			note("¡OGROS EN LA LÍNEA!")
+	if og_ev.is_empty() or (og_ev["L"] as Array).is_empty():
+		return
+	if hold <= 5.4:
+		for q in og_ev["L"]:
+			var a: Agent = q["a"]
+			if not a.alive:
+				continue
+			var tx: float = q["tx"]
+			var tz: float = q["tz"]
+			if Vector2(a.x - tx, a.z - tz).length() > 1.2:
+				var k := minf(1.0, dt * 3.0)
+				a.x += (tx - a.x) * k
+				a.z += (tz - a.z) * k
+			a.wp = []
+			a.yaw = 0.0
+			a.tgt = null
+	if hold <= float(og_ev["nx"]) and int(og_ev["k"]) < 3:
+		og_ev["k"] = int(og_ev["k"]) + 1
+		og_ev["nx"] = float(og_ev["nx"]) - 1.25
+		for q in og_ev["L"]:
+			var a: Agent = q["a"]
+			if not a.alive:
+				continue
+			a.sw = 1.0
+			a.cd = 2.0
+			for o in each(a.x, a.z + 2.2, 4.6):
+				if o.team != 0 or not o.alive:
+					continue
+				var dx: float = o.x - a.x
+				var dz: float = o.z - a.z
+				_fling(o, dx, maxf(1.0, dz), randf_range(6, 9))
+				damage(o, o.mhp * 0.35)
+			if Vector2(a.x - pp.x, a.z - pp.z).length() < 40.0:
+				game.shake(0.5)
+				Fx.burst(game, Vector3(a.x, 0.4, a.z + 1.6), Color8(0x8a, 0x6a, 0x48), 24, 6.0, 0.7, 0.5)
+				Sfx.play("block", -2.0)
+
+
+# ------------------------------------------------------------------
+# Duelo en circulo cuando se rompe la formacion (sgRingTick)
+# ------------------------------------------------------------------
+
+func _ring_tick(_dt: float) -> void:
+	var pl = game.player
+	var pp: Vector3 = pl.global_position
+	var on: bool = endgame and not pl.dead and hold <= 0.0 and not over
+	if duel_e and (not duel_e.alive or Vector2(duel_e.x - pp.x, duel_e.z - pp.z).length() > 40.0):
+		duel_e = null
+		ring = {}
+	if on and duel_e == null:
+		var bd := 12.0
+		for o in each(pp.x, pp.z, 12.0):
+			if o.team != 1 or not o.alive or o.flying or o.role == "arch":
+				continue
+			var d := Vector2(o.x - pp.x, o.z - pp.z).length()
+			if d < bd:
+				bd = d
+				duel_e = o
+	var D := duel_e
+	if not on or D == null:
+		if ring_m:
+			ring_m.visible = false
+		return
+	if ring.is_empty() or ring["e"] != D:
+		ring = {"x": (pp.x + D.x) / 2.0, "z": (pp.z + D.z) / 2.0, "r": 7.0 if D.big else 4.0, "e": D}
+	var rx: float = ring["x"]
+	var rz: float = ring["z"]
+	var r: float = ring["r"]
+	var dx := pp.x - rx
+	var dz := pp.z - rz
+	var d := sqrt(dx * dx + dz * dz)
+	if d > r - 0.25:
+		pl.global_position = Vector3(rx + dx / d * (r - 0.25), pp.y, rz + dz / d * (r - 0.25))
+	dx = D.x - rx
+	dz = D.z - rz
+	d = sqrt(dx * dx + dz * dz)
+	if d > r - 0.35:
+		D.x = rx + dx / d * (r - 0.35)
+		D.z = rz + dz / d * (r - 0.35)
+	D.tgt = null
+	D.tgt_pl = true
+	for o in each(rx, rz, r + 0.6):
+		if o == D or not o.alive:
+			continue
+		var ox: float = o.x - rx
+		var oz: float = o.z - rz
+		var od := sqrt(ox * ox + oz * oz)
+		var lim := r + 0.5
+		if od < lim:
+			if od < 0.001:
+				o.x = rx + lim
+			else:
+				o.x = rx + ox / od * lim
+				o.z = rz + oz / od * lim
+	if ring_m == null:
+		ring_m = MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.985
+		tm.outer_radius = 1.0
+		tm.rings = 96
+		tm.ring_segments = 4
+		ring_m.mesh = tm
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.albedo_color = Color(1.0, 0.851, 0.627, 0.35)
+		mat.no_depth_test = false
+		ring_m.material_override = mat
+		game.add_child(ring_m)
+	ring_m.visible = true
+	ring_m.global_position = Vector3(rx, 0.04, rz)
+	ring_m.scale = Vector3(r, 0.02, r)
+
+
+# ------------------------------------------------------------------
+# Avisos y cinematicas (sgNote, sgCineTick)
+# ------------------------------------------------------------------
+
+func note(txt: String, sub := "") -> void:
+	if _notes == null:
+		return
+	var p := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.03, 0.03, 0.05, 0.78)
+	sb.border_color = Color(1, 1, 1, 0.14)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(4)
+	sb.content_margin_left = 12
+	sb.content_margin_right = 12
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	p.add_theme_stylebox_override("panel", sb)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	var l := WUI.lbl(txt, 11, Color("ffd34d"), WUI.inter(true), 2)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(l)
+	if sub != "":
+		var s := WUI.lbl(sub, 11, Color(0.85, 0.85, 0.85), WUI.inter(false), 0)
+		s.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(s)
+	p.add_child(v)
+	_notes.add_child(p)
+	_notes.move_child(p, 0)
+	while _notes.get_child_count() > 4:
+		var c := _notes.get_child(_notes.get_child_count() - 1)
+		_notes.remove_child(c)
+		c.queue_free()
+	var tw := p.create_tween()
+	tw.tween_interval(5.2)
+	tw.tween_property(p, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(p.queue_free)
+
+
+func _ease(k: float) -> float:
+	k = clampf(k, 0.0, 1.0)
+	return k * k * (3.0 - 2.0 * k)
+
+
+func _cine_tick(dt: float) -> void:
+	var pl = game.player
+	if guest:
+		_box.modulate.a = 1.0 if box_hold else 0.0
+		return
+	if cin.is_empty():
+		if not cin0 and phase == 0 and t > 0.4 and not cav.on and not sky.on:
+			cin0 = true
+			cin = {"k": "intro", "t": 0.0}
+		elif cin_clash == 1:
+			cin_clash = 2
+			hold += 4.6
+			qte_cd = 5.2
+			cin = {"k": "clash", "t": 0.0}
+		if cin.is_empty():
+			if box_hold:
+				_box_a = minf(1.0, _box_a + dt * 3.0)
+			else:
+				_box_a = maxf(0.0, _box_a - dt * 3.0)
+			_box.modulate.a = _box_a
+			return
+		game.cam.active = false
+		pl.input_enabled = false
+	cin["t"] = float(cin["t"]) + dt
+	var ct: float = cin["t"]
+	_box_a = minf(1.0, _box_a + dt * 3.0)
+	_box.modulate.a = _box_a
+	var pp: Vector3 = pl.global_position
+	var p: Vector3
+	var l: Vector3
+	if cin["k"] == "intro":
+		var lf := luc_f if luc_f > -900.0 else FRONT - 200.0
+		var px := clampf(pp.x, -X * 0.6, X * 0.6)
+		if ct < 3.8:
+			var k := _ease(ct / 3.8)
+			p = Vector3(px + 7 - k * 3, 2.2 + k * 0.6, lf + 16 + k * 5)
+			l = Vector3(px - 3, 1.8, lf - 14)
+			_cap.text = "EL EJÉRCITO DE LUCIFER CARGA"
+		elif ct < 7.6:
+			var ac := _arch_c()
+			var k := _ease((ct - 3.8) / 3.8)
+			if not cin.has("vol"):
+				cin["vol"] = true
+				vol[1] = 0.0
+			p = Vector3(ac.x + 16 - k * 4, 4.5 + k * 2, ac.y + 20 + k * 4)
+			l = Vector3(ac.x, 3 + k * 14, ac.y - 2 + k * 40)
+			_cap.text = "SUS ARQUEROS DISPARAN: PROTÉGETE DE LAS FLECHAS"
+		else:
+			_cine_end()
+			return
+	else:
+		var k := _ease(ct / 4.6)
+		p = Vector3(pp.x + 22 - k * 6, 3.2 + k, FRONT + 7 - k * 2)
+		l = Vector3(pp.x, 1.4, FRONT - 3)
+		_cap.text = "¡CHOCAN CONTRA LA PRIMERA LÍNEA!"
+		if ct >= 4.6:
+			_cine_end()
+			note("¡AGUANTA EL CHOQUE!", "Presiona las teclas que aparecen y golpea")
+			return
+	if not cin.has("p"):
+		cin["p"] = p
+		cin["l"] = l
+	cin["p"] = (cin["p"] as Vector3).lerp(p, minf(1.0, dt * 7.0))
+	cin["l"] = (cin["l"] as Vector3).lerp(l, minf(1.0, dt * 8.0))
+	var cam: Camera3D = game.cam
+	cam.fov = 62.0
+	cam.global_position = cin["p"]
+	cam.look_at(cin["l"], Vector3.UP)
+	if pl.model:
+		pl.model.visible = true
+		pl.model.hide_head = false
+
+
+func _cine_end() -> void:
+	cin = {}
+	_cap.text = ""
+	game.cam.active = true
+	game.player.input_enabled = true
+
+
+func _arch_c() -> Vector2:
+	var sx := 0.0
+	var sz := 0.0
+	var n := 0
+	for a in A:
+		if a.team == 1 and a.alive and a.role == "arch":
+			sx += a.x
+			sz += a.z
+			n += 1
+	if n == 0:
+		return Vector2(0, luc_f - 60.0)
+	return Vector2(sx / n, sz / n)
+
+
+# ------------------------------------------------------------------
+# En linea (sgNetHost, sgNetGuest, sgApplyHost, sgTickGuest, sgRemoteHit)
+# ------------------------------------------------------------------
+
+## Revive al jugador caido al pasar de etapa en el cooperativo (sgStageRevive)
+func _stage_revive() -> void:
+	var pl = game.player
+	if not game.coop_on or not pl.dead or over:
+		return
+	pl.dead = false
+	pl.hp = pl.max_hp * 0.7
+	pl.inv = 2.5
+	pl.velocity = Vector3.ZERO
+	if not (cav.on or sky.on):
+		pl.global_position.z = minf(FRONT + 60.0, pl.global_position.z + 10.0)
+	if pl.model:
+		pl.model.cur = ""
+	Fx.ring(game, pl.global_position, Color8(0xff, 0xe8, 0xa8), 0.4, 4.0, 0.5)
+	Sfx.play("chime")
+	if game.hud:
+		game.hud.banner("¡VUELVES A LA BATALLA!", "")
+
+
+func _peers_ready() -> bool:
+	var ok := true
+	for pid in game.net.peers():
+		var P: Dictionary = game.net.others[pid]
+		if int(P.get("sgr", 0)) != 1:
+			ok = false
+	return ok
+
+
+static func _enc(b: PackedByteArray, o: int, a: Agent) -> void:
+	var fl := 0
+	if not a.alive:
+		fl |= 1
+	if a.eng:
+		fl |= 2
+	if a.blk > 0.0:
+		fl |= 8
+	if a.mv > 0.4:
+		fl |= 128
+	b.encode_s16(o, clampi(int(round(a.x * 20.0)), -32767, 32767))
+	b.encode_s16(o + 2, clampi(int(round(a.z * 20.0)), -32767, 32767))
+	b[o + 4] = int(round(fposmod(a.yaw, TAU) / TAU * 255.0)) & 255
+	b[o + 5] = fl
+	b[o + 6] = int(round(clampf(a.sw, 0, 1) * 255.0))
+	b[o + 7] = mini(255, int(round(a.mv * 40.0)))
+	b[o + 8] = int(round(clampf(a.hp / maxf(1.0, a.mhp), 0, 1) * 255.0))
+
+
+func _dec(b: PackedByteArray, o: int, a: Agent) -> void:
+	var x := b.decode_s16(o) / 20.0
+	var z := b.decode_s16(o + 2) / 20.0
+	var fl: int = b[o + 5]
+	if not a.has_n:
+		a.x = x
+		a.z = z
+		a.has_n = true
+	a.nx = x
+	a.nz = z
+	a.yaw = b[o + 4] / 255.0 * TAU
+	a.eng = (fl & 2) != 0
+	if fl & 8:
+		a.blk = 0.25
+	if a.role != "arch":
+		a.sw = b[o + 6] / 255.0
+	a.mv_n = b[o + 7] / 40.0
+	a.hp = b[o + 8] / 255.0 * a.mhp
+	if fl & 1:
+		if a.alive:
+			a.alive = false
+			a.dead_t = 0.0
+			a.fall = a.yaw
+	elif not a.alive:
+		a.alive = true
+
+
+## Lo que manda el anfitrion en su presencia (sgNetHost)
+func net_host(o: Dictionary) -> void:
+	if guest or A.is_empty():
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - float(_sn["t"]) < 0.1 and not (_sn["last"] as Dictionary).is_empty():
+		o["sg"] = _sn["last"]
+		return
+	_sn["t"] = now
+	var n := mini(450, A.size())
+	var buf := PackedByteArray()
+	buf.resize(n * 9)
+	var off: int = _sn["off"]
+	for i in n:
+		_enc(buf, i * 9, A[(off + i) % A.size()])
+	var near := []
+	var MS: Array = game.mates.values()
+	if not MS.is_empty():
+		var cap := 110 if MS.size() > 1 else 160
+		for i in A.size():
+			if near.size() >= cap * MS.size():
+				break
+			var a := A[i]
+			for m in MS:
+				if not is_instance_valid(m):
+					continue
+				var mp: Vector3 = m.global_position
+				if (a.x - mp.x) * (a.x - mp.x) + (a.z - mp.z) * (a.z - mp.z) < 34.0 * 34.0:
+					near.append(i)
+					break
+	var nb := PackedByteArray()
+	nb.resize(near.size() * 11)
+	for j in near.size():
+		nb.encode_u16(j * 11, near[j])
+		_enc(nb, j * 11 + 2, A[near[j]])
+	_sn["k"] = int(_sn["k"]) + 1
+	_sn["last"] = {"hd": 1 if hold > 0.0 else 0, "k": _sn["k"], "o": off, "d": Marshalls.raw_to_base64(buf),
+		"n": Marshalls.raw_to_base64(nb), "t": snappedf(t, 0.01), "ph": phase, "a0": alive_n[0], "a1": alive_n[1],
+		"ov": (1 if won else 2) if over else 0, "eg": 1 if endgame else 0, "lf": int(round(luc_f))}
+	_sn["off"] = (off + n) % A.size()
+	o["sg"] = _sn["last"]
+
+
+func net_guest(o: Dictionary) -> void:
+	if guest:
+		o["sgr"] = 1 if loaded else 0
+
+
+func _apply_host() -> void:
+	var P: Dictionary = game.net.opp()
+	var S = P.get("sg")
+	if not (S is Dictionary) or int(S.get("k", -1)) == int(_sn["seen"]):
+		return
+	_sn["seen"] = int(S["k"])
+	var u := Marshalls.base64_to_raw(str(S.get("d", "")))
+	var o0 := int(S.get("o", 0))
+	for i in u.size() / 9:
+		_dec(u, i * 9, A[(o0 + i) % A.size()])
+	var v := Marshalls.base64_to_raw(str(S.get("n", "")))
+	for j in v.size() / 11:
+		var ii := v.decode_u16(j * 11)
+		if ii < A.size():
+			_dec(v, j * 11 + 2, A[ii])
+	luc_f = float(S.get("lf", luc_f))
+	var ph := int(S.get("ph", 0))
+	if ph > phase:
+		phase = ph
+		if ph == 2:
+			hold = 40.0
+			cin_clash = 1
+			og_ev = {}
+			if game.hud:
+				game.hud.banner("¡AGUANTEN LA CARGA!", "")
+			Sfx.play("wave")
+	var hd := int(S.get("hd", 0)) == 1
+	if hold_on and not hd:
+		_hold_end()
+	hold_on = hd
+	if hd:
+		hold = maxf(hold, 0.5)
+	elif hold > 0.0 and hold_done:
+		hold = 0.0
+	if int(S.get("eg", 0)) == 1 and not endgame:
+		endgame = true
+		if game.hud:
+			game.hud.banner("¡A LA CARGA!", "")
+	alive_n = [int(S.get("a0", 0)), int(S.get("a1", 0))]
+	var ov := int(S.get("ov", 0))
+	if ov != 0 and not over:
+		_end(ov == 1)
+
+
+func _tick_guest(dt: float) -> void:
+	t += dt
+	_fr += 1
+	_death_tick(dt)
+	_apply_host()
+	if hold > 0.0:
+		hold -= dt
+		if hold_on:
+			hold = maxf(hold, 0.5)
+	_pl_tick(dt)
+	for a in A:
+		if not a.has_n:
+			continue
+		if not a.alive:
+			a.dead_t += dt
+			a.x += (a.nx - a.x) * minf(1.0, dt * 3.0)
+			a.z += (a.nz - a.z) * minf(1.0, dt * 3.0)
+			continue
+		if a.cav_has:
+			continue
+		var k := minf(1.0, dt * 5.0)
+		var ox := a.x
+		var oz := a.z
+		a.x += (a.nx - a.x) * k
+		a.z += (a.nz - a.z) * k
+		a.mv = maxf(Vector2(a.x - ox, a.z - oz).length() / maxf(dt, 0.001), a.mv_n)
+		if a.sw > 0.0 and a.role == "arch":
+			a.sw = maxf(0.0, a.sw - dt * 2.2)
+		if a.blk > 0.0:
+			a.blk -= dt
+	_hash()
+	vol[0] -= dt
+	vol[1] -= dt
+	if vol[0] <= 0.0:
+		vol[0] = 5.0 if (phase >= 1 and _volley(0)) else 1.0
+	if vol[1] <= 0.0:
+		vol[1] = 5.0 if (t > 6.0 and _volley(1)) else 1.0
+	_arrows_tick(dt)
+	_render()
+
+
+## Eventos del cooperativo para el asedio
+func net_event(_pid: String, from_host: bool, e: Dictionary) -> void:
+	match str(e.get("k", "")):
+		"sgh":
+			if guest:
+				return
+			var i := int(e.get("i", -1))
+			if i >= 0 and i < A.size() and A[i].alive:
+				var g := guest
+				damage(A[i], float(e.get("d", 0)), false)
+				guest = g
+		"cav":
+			if from_host and not cav.on:
+				cav.start()
+		"sky":
+			if from_host and not sky.on:
+				sky.start()
+
+
+## Reglas de dano al jugador en el asedio (playerHit de la web)
+func hurt_pl(d: float, from: Vector3, src: Agent = null, by_cav := false, qte_hit := false) -> void:
+	var pl = game.player
+	if pl.dead:
+		return
+	if cav and cav.mounted() and not qte_hit:
+		if float(cav.P["inv"]) > 0.0:
+			return
+		cav._horse_hit(cav.P, maxf(4.0, d * 0.45))
+		cav.P["inv"] = 0.25
+		return
+	if intro_set and hold > 0.0 and not qte_hit:
+		return
+	if endgame and not qte_hit and not guest:
+		if not by_cav and not (cav and cav.on and not cav.P.is_empty()) and (duel_e == null or not duel_e.alive or src != duel_e):
+			return
+	pl.hurt(d, from)

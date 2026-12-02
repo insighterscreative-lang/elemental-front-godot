@@ -515,6 +515,74 @@ func set_player(p: Player) -> void:
 	_cross.queue_redraw()
 
 
+## Barra del cielo (skyBarOn de la web): iconos propios del angel
+const SKY_IC := {
+	"sB": '<path d="M5 19L19 5M14 5h5v5"/><path d="M4 14l6 6"/>',
+	"sF": '<path d="M3 12h18"/><path d="M3 9h18M3 15h18" opacity=".5"/><circle cx="21" cy="12" r="1.5"/>',
+	"sQ": '<path d="M4 20L18 6M18 6l-5 1M18 6l-1 5"/><path d="M8 20L20 8M2 16L14 4" opacity=".55"/>',
+	"sE": '<path d="M12 2v20"/><path d="M7 4v16M17 4v16" opacity=".5"/><path d="M5 22h14"/>',
+	"sD": '<path d="M12 4C7 6 4 9 3 14c3-1 6-1 9 2 3-3 6-3 9-2-1-5-4-8-9-10z"/>',
+	"sS": '<path d="M5 6l6 6-6 6M13 6l6 6-6 6"/>',
+	"sR": '<circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/>',
+}
+var sky = null
+
+
+func set_sky(s) -> void:
+	sky = s
+	if s == null:
+		if player:
+			set_player(player)
+		return
+	for id in SKY_IC:
+		var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + str(SKY_IC[id]) + '</svg>'
+		var img := Image.new()
+		img.load_svg_from_string(svg, 1.0)
+		var ic: TextureRect = _slots[id]["icon"]
+		ic.texture = ImageTexture.create_from_image(img)
+		var big: bool = id == "sR"
+		var sz := (7.0 if big else 5.4) * VH
+		ic.size = Vector2(sz, sz) * (0.5 if big else 0.52)
+		ic.position = (Vector2(sz, sz) - ic.size) * 0.5
+		(_slots[id]["root"] as Control).visible = true
+	(_slots["sW"]["root"] as Control).visible = false
+
+
+func _sky_slots() -> void:
+	var S = sky
+	var el := Color("ffe080")
+	var cd := func(id: String, v: float, m: float) -> void:
+		var X: Dictionary = _slots[id]
+		X["cd"] = clampf(v / m, 0, 1)
+		X["oncd"] = v > 0.0
+		(X["cdt"] as Label).text = str(ceili(v)) if v > 0.0 else ""
+	cd.call("sQ", S.q_t, 5.0)
+	cd.call("sE", S.e_t, 9.0)
+	cd.call("sS", S.dg_t, 0.75)
+	cd.call("sB", S.fire_t, 0.38)
+	(_slots["sB"]["cdt"] as Label).text = ""
+	var D: Dictionary = _slots["sD"]
+	D["uf"] = clampf(1.0 - S.c_t / 12.0, 0, 1)
+	D["ufc"] = el
+	D["ready"] = S.c_t <= 0.0
+	(D["root"] as Control).modulate.a = 1.0
+	var F: Dictionary = _slots["sF"]
+	F["uf"] = clampf(S.en / 100.0, 0, 1)
+	F["ufc"] = Color(1, 0.94, 0.72)
+	F["blk"] = S.beam
+	var R: Dictionary = _slots["sR"]
+	R["uf"] = clampf(S.ult / 100.0, 0, 1)
+	R["ufc"] = el
+	R["ready"] = S.ult >= 100.0
+	(R["cdt"] as Label).text = "" if S.ult >= 100.0 else str(floori(S.ult))
+	for id: String in _slots:
+		var X: Dictionary = _slots[id]
+		var ic: TextureRect = X["icon"]
+		ic.modulate = Color(1, 1, 1, 0.3 if X["oncd"] else 1.0)
+		(X["root"] as Control).queue_redraw()
+		(X["top"] as Control).queue_redraw()
+
+
 func set_boss(n: String, frac: float) -> void:
 	_boss.visible = n != ""
 	_boss_n.text = n
@@ -668,6 +736,9 @@ func _cd_of(el: String, k: String) -> float:
 
 
 func _update_slots() -> void:
+	if sky != null:
+		_sky_slots()
+		return
 	var p := player
 	var el := p.el
 	# Clic: arma (cuchillos de las dagas aparte)

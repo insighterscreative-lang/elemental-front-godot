@@ -112,6 +112,8 @@ func price(r: int) -> int:
 
 
 func open() -> void:
+	if game.has_method("corpses_clear"):
+		game.corpses_clear()
 	var it := mini(int(orbs * 0.05), 2 + game.wave / 3)
 	orbs += maxi(0, it)
 	rr = 0

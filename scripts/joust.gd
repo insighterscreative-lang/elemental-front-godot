@@ -176,7 +176,7 @@ func _rider(side: int, el: String, col: Color, rival: bool) -> Dictionary:
 
 
 ## Postura de jinete (jsSeat): muslos hacia adelante y piernas colgando.
-func _sit(m: CharacterModel) -> void:
+static func _sit(m: CharacterModel) -> void:
 	if m.player == null or m.skel == null:
 		return
 	m.player.play("idle", 0.0)
@@ -207,7 +207,7 @@ func _sit(m: CharacterModel) -> void:
 		_aim(sk, b, c, F * 0.8 - U * 0.2)
 
 
-func _aim(sk: Skeleton3D, b: int, child: int, dir: Vector3) -> void:
+static func _aim(sk: Skeleton3D, b: int, child: int, dir: Vector3) -> void:
 	var gp := sk.get_bone_global_pose(b)
 	var cp := sk.get_bone_global_pose(child).origin
 	var cur := (cp - gp.origin).normalized()

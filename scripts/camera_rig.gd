@@ -16,6 +16,8 @@ var colliders: Array = []
 var arena_r := 29.5
 var shake := 0.0
 var active := false
+## Primera persona con el cuerpo a la vista (muro de escudos del asedio)
+var fp_body := false
 
 
 func _ready() -> void:
@@ -63,10 +65,12 @@ func _process(dt: float) -> void:
 		pivot = e
 		look_at(e + fwd3 * 30.0, Vector3.UP)
 		if target.model:
-			target.model.visible = false
+			target.model.visible = fp_body
+			target.model.hide_head = fp_body
 		return
 	if target.model:
 		target.model.visible = true
+		target.model.hide_head = false
 	pivot = pivot.lerp(tp, 1.0 - exp(-dt * 18.0))
 	var off := right * 1.05 * minf(1.0, zoom)
 	var des := pivot - fwd3 * D + off

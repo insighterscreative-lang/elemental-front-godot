@@ -56,6 +56,10 @@ const WEAPONS := {
 	"hacha_ena": ["armas", "hacha_ena", 1.0, false],
 	"martillo_ena": ["armas", "martillo_ena", 1.0, false],
 	"lanza_orco": ["armas", "lanza_orco", 1.0, false],
+	"hacha_luc": ["armas", "hacha_luc", 1.0, false],
+	"martillo_luc": ["armas", "martillo_luc", 1.0, false],
+	"dagas_luc": ["armas", "daga_luc", 1.0, true],
+	"baculo": ["armas2", "baculo_runas", 1.0, false],
 }
 
 var weapon_r: Node3D
@@ -145,6 +149,9 @@ func _armorize(n: Node) -> void:
 			mi.set_surface_override_material(s, m)
 
 
+static var _strip_cache := {}
+
+
 ## Quita mallas sobrantes (igual que la web quitaba "soldado_blue").
 func _strip(n: Node) -> void:
 	for c in n.get_children():
@@ -152,10 +159,21 @@ func _strip(n: Node) -> void:
 	if n is MeshInstance3D:
 		var mi := n as MeshInstance3D
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		for s in (mi.mesh.get_surface_count() if mi.mesh else 0):
-			var m: Material = mi.mesh.surface_get_material(s) if mi.mesh else null
+		# En la web cada material es una malla aparte y solo se quita la de soldado_blue
+		var n_s := mi.mesh.get_surface_count() if mi.mesh else 0
+		for si in range(n_s - 1, -1, -1):
+			var m: Material = mi.mesh.surface_get_material(si)
 			if m and "soldado_blue" in m.resource_name:
-				mi.queue_free()
+				if n_s == 1:
+					mi.queue_free()
+					return
+				if mi.mesh is ArrayMesh:
+					var am: ArrayMesh = _strip_cache.get(mi.mesh)
+					if am == null:
+						am = (mi.mesh as ArrayMesh).duplicate()
+						am.surface_remove(si)
+						_strip_cache[mi.mesh] = am
+					mi.mesh = am
 				return
 
 
@@ -230,9 +248,51 @@ func _build_anims() -> void:
 			own.stop()
 		if kind == "rayog":
 			_rg_clips(lib)
+		_mx_clips(lib)
 		_anim_cache[kind] = lib
 	player.add_animation_library("", lib)
 	play("idle")
+
+
+## Clips Mixamo propios de cada raza de la horda (mxLoad de la web): ataques y muertes
+func _mx_clips(lib: AnimationLibrary) -> void:
+	if not kind.begins_with("race_"):
+		return
+	var path := "res://assets/models/mx_%s.glb" % kind.substr(5)
+	if not ResourceLoader.exists(path):
+		return
+	var ps: PackedScene = load(path)
+	if ps == null:
+		return
+	var inst: Node = ps.instantiate()
+	var ap := AnimRetarget.find_player(inst)
+	if ap:
+		var sp := str(model.get_path_to(skel))
+		var bones := {}
+		for i in skel.get_bone_count():
+			bones[skel.get_bone_name(i)] = true
+		for nm in ap.get_animation_list():
+			var src: Animation = ap.get_animation(nm)
+			var a := Animation.new()
+			a.length = src.length
+			a.loop_mode = Animation.LOOP_NONE
+			for t in src.get_track_count():
+				var tp := str(src.track_get_path(t))
+				# Sin piel en el glb los huesos vienen como nodos: el hueso es el ultimo tramo de la ruta
+				var bone := tp.get_slice(":", 1) if ":" in tp else tp.get_file()
+				if bone == "" or not bones.has(bone) or src.track_get_type(t) == Animation.TYPE_SCALE_3D:
+					continue
+				var bn := AnimRetarget.norm(bone)
+				if bn.contains("HandIndex") or bn.contains("HandMiddle") or bn.contains("HandRing") or bn.contains("HandPinky") or bn.contains("HandThumb"):
+					continue
+				var ni := a.add_track(src.track_get_type(t))
+				a.track_set_path(ni, NodePath(sp + ":" + bone))
+				a.track_set_interpolation_type(ni, src.track_get_interpolation_type(t))
+				for k in src.track_get_key_count(t):
+					a.track_insert_key(ni, src.track_get_key_time(t, k), src.track_get_key_value(t, k))
+			if a.get_track_count() > 0:
+				lib.add_animation("mx_" + nm, a)
+	inst.free()
 
 
 ## Rayo usa los clips hechos para su esqueleto (rg_fh, rg_blk, rg_jr), como RG_FH en la web.
@@ -372,31 +432,55 @@ static func _box(g: Node3D, sx: float, sy: float, sz: float, m: Material, z: flo
 
 
 ## Sable de luz (saberMesh de la web)
+static var _wpk := {}
+
+
+## Malla de un paquete de armas (wpkMesh de la web): solo la geometria, sin la transformacion del nodo
+static func wpk_mesh(file: String, name: String) -> MeshInstance3D:
+	var key := file + "|" + name
+	if not _wpk.has(key):
+		var ps: PackedScene = load("res://assets/models/%s.glb" % file)
+		var mesh: Mesh = null
+		if ps:
+			var inst: Node = ps.instantiate()
+			for n in AnimRetarget._all_nodes(inst):
+				if n is MeshInstance3D and (str(n.name) == name or str(n.get_parent().name) == name):
+					mesh = (n as MeshInstance3D).mesh
+					break
+			inst.free()
+		_wpk[key] = mesh
+	if _wpk[key] == null:
+		return null
+	var mi := MeshInstance3D.new()
+	mi.mesh = _wpk[key]
+	return mi
+
+
 static func saber_mesh(el: String) -> Node3D:
 	var g := Node3D.new()
 	var c := Color.hex((int(SABER_COL.get(el, 0x5ad0ff)) << 8) | 0xff)
-	var metal := _std(Color.hex(0xb8bcc4ff), 0.95, 0.28)
-	var dark := _std(Color.hex(0x1a1a1eff), 0.6, 0.5)
-	_cyl_z(g, 0.03, 0.03, 0.46, metal, 0.0)
-	for i in 9:
-		_cyl_z(g, 0.034, 0.034, 0.018, dark, -0.19 + i * 0.04)
-	_cyl_z(g, 0.038, 0.032, 0.06, metal, 0.255)
-	_cyl_z(g, 0.042, 0.042, 0.02, dark, 0.29)
-	_cyl_z(g, 0.034, 0.034, 0.03, metal, -0.235)
-	var btn := _box(g, 0.016, 0.02, 0.03, _unlit(c, 1.0, false), 0.2)
-	btn.position.y = 0.034
-	var L := 1.05
+	# Empunadura del paquete de armas (saberHilt): carmesi para fuego, oscuridad y tierra
+	var h := wpk_mesh("armas2", "sable_carmesi" if el in ["fuego", "oscuridad", "tierra"] else "sable_verde")
+	if h:
+		h.scale = Vector3.ONE * 0.66
+		h.position.z = 0.25
+		g.add_child(h)
+	else:
+		var metal := _std(Color.hex(0xb8bcc4ff), 0.95, 0.28)
+		_cyl_z(g, 0.03, 0.03, 0.3, metal, 0.25)
+	var L := 0.9
 	var core := _unlit(Color(1.6, 1.6, 1.6), 1.0, false)
-	_cyl_z(g, 0.013, 0.017, L, core, 0.3 + L / 2.0)
-	_cyl_z(g, 0.034, 0.04, L + 0.04, _unlit(c * 1.5, 0.55, true), 0.3 + L / 2.0)
-	_cyl_z(g, 0.07, 0.08, L + 0.08, _unlit(c * 1.5, 0.16, true), 0.3 + L / 2.0)
+	_cyl_z(g, 0.011, 0.013, L, core, 0.155 + L / 2.0 + 0.25)
+	var GH := L + 0.02
+	_cyl_z(g, 0.034, 0.036, GH, _unlit(c * 1.5, 0.55, true), 0.155 + GH / 2.0 + 0.25)
+	_cyl_z(g, 0.1, 0.1, GH, _unlit(c * 1.5, 0.14, true), 0.155 + GH / 2.0 + 0.25)
 	var tip := MeshInstance3D.new()
 	var sm := SphereMesh.new()
-	sm.radius = 0.017
-	sm.height = 0.034
+	sm.radius = 0.011
+	sm.height = 0.022
 	tip.mesh = sm
 	tip.material_override = core
-	tip.position.z = 0.3 + L
+	tip.position.z = 0.155 + L + 0.25
 	g.add_child(tip)
 	var ol := OmniLight3D.new()
 	ol.light_color = c
@@ -464,6 +548,51 @@ func _attach(file: String, node: String, side: String) -> Node3D:
 	holder.add_child(w)
 	holder.transform = _grip_frame(hb, side)
 	return w
+
+
+## Arco de la raza en la mano izquierda y carcaj a la espalda (bowSwap, quiverAttach)
+func set_bow(race: String, quiver: bool) -> void:
+	if skel == null:
+		return
+	var m := wpk_mesh("armas3", "arco_" + race)
+	if m:
+		# Mismo montaje que el arco de makeWeapon en la web (holder rot x 90, arco rot y -90)
+		var holder := Node3D.new()
+		holder.rotation.x = PI / 2.0
+		var bow := Node3D.new()
+		bow.rotation.y = -PI / 2.0
+		holder.add_child(bow)
+		bow.add_child(m)
+		weapon_l = _attach_node(holder, "Left")
+	if not quiver:
+		return
+	var q := wpk_mesh("armas3", "carcaj_horda" if race == "horda" else "carcaj_ranger")
+	var sp := _bone("Spine2")
+	if sp < 0:
+		sp = _bone("Spine1")
+	var hd := _bone("Head")
+	var hp := _bone("Hips")
+	if q == null or sp < 0 or hd < 0 or hp < 0:
+		return
+	var rel := SiegeCrowd._rel(skel, self)
+	var hy := (rel * skel.get_bone_global_rest(hd).origin).y - (rel * skel.get_bone_global_rest(hp).origin).y
+	var ba := BoneAttachment3D.new()
+	ba.bone_name = skel.get_bone_name(sp)
+	skel.add_child(ba)
+	# Ejes del modelo (adelante +Z): carcaj inclinado sobre el hombro derecho
+	var eF := Vector3(0, 0, 1)
+	var eR := Vector3(-1, 0, 0)
+	var a := (Vector3.UP * 0.9 + eR * 0.38).normalized()
+	var X := (eF - a * eF.dot(a)).normalized()
+	var Z := X.cross(a).normalized()
+	var sc := 1.05 * hy
+	var spr := skel.get_bone_global_rest(sp)
+	var c := rel * spr.origin - eF * 0.3 * hy + Vector3.UP * 0.1 * hy
+	var M := rel.affine_inverse() * Transform3D(Basis(X * sc, a * sc, Z * sc), c)
+	var holder := Node3D.new()
+	ba.add_child(holder)
+	holder.transform = spr.affine_inverse() * M
+	holder.add_child(q)
 
 
 ## Calcula como queda el arma en la mano a partir de los huesos de los dedos.
@@ -537,6 +666,38 @@ func _foot_plant(dt: float) -> void:
 		skel.set_bone_pose_position(_fb.x, skel.get_bone_pose_position(_fb.x) + local)
 
 
+## Cabeza oculta en primera persona (asedio): se ven brazos y escudo
+var hide_head := false
+var _head_b := -2
+
+
+## Escudo de luz en la mano izquierda (sgShieldMesh)
+func shield_node() -> Node3D:
+	var ps: PackedScene = load("res://assets/models/armas.glb")
+	if ps == null:
+		return null
+	var inst: Node3D = ps.instantiate()
+	var f := _find_named(inst, "escudo_luz")
+	if f == null:
+		inst.queue_free()
+		return null
+	f.get_parent().remove_child(f)
+	f.owner = null
+	inst.queue_free()
+	var g := Node3D.new()
+	g.add_child(f)
+	f.transform = Transform3D.IDENTITY
+	f.scale = Vector3.ONE * 0.8
+	return g
+
+
+func left_hand_xf() -> Transform3D:
+	var hb := _bone("LeftHand")
+	if skel == null or hb < 0:
+		return global_transform
+	return skel.global_transform * skel.get_bone_global_pose(hb)
+
+
 ## Objetivos de manos y pies en la escalera (climbPose de la web)
 var climb_ik := {}
 var _ikb := {}
@@ -603,6 +764,10 @@ func _climb_pose() -> void:
 
 
 func _process(_dt: float) -> void:
+	if skel and _head_b == -2:
+		_head_b = _bone("Head")
+	if skel and _head_b >= 0:
+		skel.set_bone_pose_scale(_head_b, Vector3.ONE * (0.001 if hide_head else 1.0))
 	for w in [weapon_r, weapon_l]:
 		if w and is_instance_valid(w):
 			w.visible = climb_ik.is_empty()

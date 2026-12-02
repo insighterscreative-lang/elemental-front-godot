@@ -285,6 +285,7 @@ func start_game() -> void:
 	player.burn = 0.0
 	player.poison = 0.0
 	_clear_enemies()
+	corpses_clear()
 	score = 0
 	kills = 0
 	wave = 0
@@ -307,6 +308,8 @@ func start_game() -> void:
 		_load_map("asedio")
 		cam.arena_r = 900.0
 		cam.far = 1700.0
+		if net_go:
+			coop_start()
 		siege = Siege.new()
 		add_child(siege)
 		siege.start(self)
@@ -683,6 +686,17 @@ func _shots(dt: float) -> void:
 						if is_instance_valid(e) and e.alive:
 							ne += 1
 					print("COOPTEST ", _atk_el, " t=", int(k), " oleada=", wave, " estado=", wave_state, " enemigos=", ne, " companeros=", mates.size(), " vida=", int(player.hp), " puntos=", score)
+					if siege:
+						var na := 0
+						for a in siege.A:
+							if a.has_n:
+								na += 1
+						print("COOPTEST asedio ", _atk_el, " cargado=", siege.loaded, " invitado=", siege.guest, " t=", snappedf(siege.t, 0.1), " fase=", siege.phase, " sincronizados=", na, "/", siege.A.size(), " luz=", siege.alive_n[0], " lucifer=", siege.alive_n[1])
+			if siege and _atk_el == "guest" and int(_test_t * 2.0) != int((_test_t - dt) * 2.0):
+				for o in siege.each(player.global_position.x, player.global_position.z - 1.0, 4.0):
+					if o.team == 1 and o.alive:
+						siege.damage(o, 30.0, true)
+						break
 			if _test_t > 26.0:
 				get_tree().quit()
 		return
@@ -693,7 +707,7 @@ func _shots(dt: float) -> void:
 				if is_instance_valid(e):
 					e.queue_free()
 			enemies.clear()
-			var ks := ["horda.goblin", "horda.orco", "horda.ogro", "horda.arquero", "horda.chaman", "horda.jefe", "enanos.guerrero", "camelot.soldado", "bandidos.maton", "demonios.demonio"]
+			var ks := ["horda.goblin", "horda.orco", "horda.ogro", "camelot.arquero", "horda.chaman", "elfos_sol.arquero", "enanos.guerrero", "camelot.soldado", "horda.arquero", "demonios.demonio"]
 			var pp := player.global_position
 			for i in ks.size():
 				var f := Fighter.new()
@@ -707,7 +721,23 @@ func _shots(dt: float) -> void:
 			_test_step = 111
 		elif _test_step == 111 and _test_t > 2.5:
 			_shot("razas")
+			for e in enemies:
+				if is_instance_valid(e) and e.alive:
+					e.hp = 1.0
+					e._die_now()
+			_test_t = 0.0
+			_test_step = 112
+		elif _test_step == 112 and _test_t > 4.0:
+			_shot("razas_cuerpos")
 			get_tree().quit()
+		elif _test_step == 112 and _test_t > 2.2 and _test_t - dt <= 2.2:
+			var nmx := 0
+			for e in enemies:
+				if is_instance_valid(e) and e.mx_d > 0.0:
+					nmx += 1
+			print("RAZAS muertes mixamo=", nmx)
+			_shot("razas_muertes")
+
 		return
 	if _test_step >= 100 and _test_step < 110:
 		_test_t += dt
@@ -796,6 +826,22 @@ func _shots(dt: float) -> void:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 				_test_t = 0.0
 				_test_step = 110
+				return
+			if _test_t > 2.0 and "--etapas" in OS.get_cmdline_user_args():
+				Game.sel_mode = "asedio"
+				Game.cfg["tr"] = 0
+				start_game()
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				_test_t = 0.0
+				_test_step = 131
+				return
+			if _test_t > 2.0 and "--asedio" in OS.get_cmdline_user_args():
+				Game.sel_mode = "asedio"
+				Game.cfg["tr"] = 0
+				start_game()
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				_test_t = 0.0
+				_test_step = 130
 				return
 			if _test_t > 2.0 and "--justa" in OS.get_cmdline_user_args():
 				Game.sel_mode = "justa"
@@ -1021,6 +1067,16 @@ func _shots(dt: float) -> void:
 				start_game()
 				_test_t = 0.0
 				_test_step = 43
+		131:
+			if siege and siege.loaded:
+				_sg_test2(dt)
+			elif _test_t > 300.0:
+				get_tree().quit()
+		130:
+			if siege and siege.loaded:
+				_sg_test(dt)
+			elif _test_t > 300.0:
+				get_tree().quit()
 		43:
 			if siege and siege.loaded:
 				if _atk_el != "sg":
@@ -1059,6 +1115,220 @@ func _shots(dt: float) -> void:
 # ------------------------------------------------------------------
 # Combate y oleadas (updateWaves, nextWave, planWave de la web)
 # ------------------------------------------------------------------
+
+var _sgk := 0
+
+
+var _sur_t := 0.0
+var corpses: Node3D
+static var _blood_tex: Texture2D
+
+
+## Mancha de sangre (bloodTex de la web)
+static func blood_tex() -> Texture2D:
+	if _blood_tex:
+		return _blood_tex
+	var img := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	for y in 128:
+		for x in 128:
+			var dx := x - 64.0
+			var dy := y - 64.0
+			var d := sqrt(dx * dx + dy * dy)
+			var a := atan2(dy, dx)
+			var r := 40.0 + sin(a * 3.0 + 1.0) * 7.0 + cos(a * 5.0) * 4.0
+			var k := clampf((r + 3.0 - d) / 6.0, 0.0, 1.0)
+			var g := clampf(1.0 - d / 60.0, 0.0, 1.0)
+			var al := k * lerpf(0.0, 0.97, minf(1.0, g * 1.6))
+			img.set_pixel(x, y, Color(0.21, 0.012, 0.016, al))
+	for i in 7:
+		var a := randf() * TAU
+		var rr := 46.0 + randf() * 10.0
+		var cx := 64.0 + cos(a) * rr
+		var cy := 64.0 + sin(a) * rr
+		var rad := 2.0 + randf() * 3.5
+		for y in range(int(cy - rad - 1), int(cy + rad + 2)):
+			for x in range(int(cx - rad - 1), int(cx + rad + 2)):
+				if x >= 0 and y >= 0 and x < 128 and y < 128 and Vector2(x - cx, y - cy).length() <= rad:
+					img.set_pixel(x, y, Color(0.19, 0.01, 0.012, 0.9))
+	_blood_tex = ImageTexture.create_from_image(img)
+	return _blood_tex
+
+
+## El cuerpo se queda en el suelo con su charco (corpseKeep de la web)
+func corpse_keep(f) -> void:
+	if f.model == null or not is_instance_valid(f.model):
+		return
+	if corpses == null or not is_instance_valid(corpses):
+		corpses = Node3D.new()
+		add_child(corpses)
+	var m: CharacterModel = f.model
+	var xf := m.global_transform
+	m.get_parent().remove_child(m)
+	corpses.add_child(m)
+	m.global_transform = xf
+	f.model = null
+	var hb := m._bone("Hips") if m.skel else -1
+	var hp: Vector3 = (m.skel.global_transform * m.skel.get_bone_global_pose(hb)).origin if hb >= 0 else xf.origin
+	var mk := str(m.kind)
+	var sz := (1.3 + randf() * 0.6) * (1.5 if mk.begins_with("race_ogro") else (0.8 if mk.begins_with("race_duende") else 1.0)) * maxf(0.6, m.scale.x)
+	var bl := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(sz, sz)
+	bl.mesh = pm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = blood_tex()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	mat.roughness = 0.28
+	mat.metallic = 0.05
+	mat.render_priority = 1
+	bl.material_override = mat
+	bl.rotation.y = randf() * TAU
+	corpses.add_child(bl)
+	bl.global_position = Vector3(hp.x, xf.origin.y + 0.03, hp.z)
+
+
+func corpses_clear() -> void:
+	if corpses and is_instance_valid(corpses):
+		corpses.queue_free()
+	corpses = null
+
+
+## Puestos alrededor del jugador para los que pelean cuerpo a cuerpo (surSlots)
+func _sur_slots() -> void:
+	var L := []
+	var pp := player.global_position
+	for e in enemies:
+		if not is_instance_valid(e) or not (e is Fighter):
+			continue
+		e.slot_a = NAN
+		if not e.alive or e.is_boss or e.get("rem") or e.weapon == "arco":
+			continue
+		var d := Vector2(e.position.x - pp.x, e.position.z - pp.z)
+		if d.length() > 18.0:
+			continue
+		L.append([atan2(d.x, d.y), e])
+	if L.is_empty():
+		return
+	L.sort_custom(func(a, b): return a[0] < b[0])
+	var st := TAU / L.size()
+	var sx := 0.0
+	var sz := 0.0
+	for i in L.size():
+		sx += sin(float(L[i][0]) - i * st)
+		sz += cos(float(L[i][0]) - i * st)
+	var b := atan2(sx, sz)
+	for i in L.size():
+		L[i][1].slot_a = b + i * st
+
+
+func _sg_test(_dt: float) -> void:
+	var at := func(k: float) -> bool: return _test_t >= k and _test_t - get_process_delta_time() < k
+	if _sgk == 0:
+		_sgk = 1
+		_test_t = 0.0
+	if at.call(2.0):
+		_shot("s1_intro_cine")
+	if at.call(6.0):
+		_shot("s2_intro_arqueros")
+	if at.call(9.0):
+		_shot("s3_primera_persona")
+	if at.call(9.5):
+		while siege.phase < 1:
+			siege.tick(1.0 / 30.0)
+		player.blocking = true
+		player.sim_block = true
+	if at.call(10.5):
+		_shot("s4_escudos_arriba")
+	if at.call(11.0):
+		var n := 0
+		while siege.phase < 2 and n < 6000:
+			siege.tick(1.0 / 30.0)
+			n += 1
+		print("SGTEST fase=", siege.phase, " hold=", siege.hold, " ticks=", n)
+	if at.call(13.0):
+		_shot("s5_choque_cine")
+	if at.call(17.5):
+		print("SGTEST qte=", siege.qte.size(), " clash=", siege.clash_e != null, " hold=", siege.hold)
+		_shot("s6_qte")
+	if at.call(18.0):
+		player.sim_block = false
+		player.blocking = false
+		var n := 0
+		while siege.hold > 0.0 and n < 3000:
+			siege.tick(1.0 / 30.0)
+			n += 1
+		print("SGTEST fin carga endgame=", siege.endgame, " intro_set=", siege.intro_set)
+	if at.call(20.0):
+		_shot("s7_formacion_rota")
+	if at.call(23.0):
+		print("SGTEST duelo=", siege.duel_e != null)
+		_shot("s8_duelo")
+		get_tree().quit()
+
+
+func _sg_test2(_dt: float) -> void:
+	var at := func(k: float) -> bool: return _test_t >= k and _test_t - get_process_delta_time() < k
+	if _sgk == 0:
+		_sgk = 1
+		_test_t = 0.0
+		siege.cin0 = true
+		siege.intro_done = true
+		siege.phase = 2
+		siege.hold_done = true
+		siege.endgame = true
+		siege.eg_t0 = siege.t
+		siege.cav.start()
+		print("SGTEST2 caballeria")
+	if at.call(0.8):
+		_shot("c1_muerte")
+	if at.call(5.5):
+		_shot("c2_cine_arqueros")
+	if at.call(8.5):
+		_shot("c3_cine_carga")
+	if at.call(12.5):
+		print("SGTEST2 fase=", siege.cav.ph, " jinetes=", siege.cav.M.size())
+		_shot("c4_galope")
+	if at.call(14.0):
+		siege.cav._swing()
+	if at.call(14.15):
+		_shot("c5_tajo")
+	if at.call(16.0):
+		var ok: bool = siege.sky_start()
+		print("SGTEST2 cielo=", ok)
+	if at.call(17.5):
+		_shot("k1_cine_cielo")
+	if at.call(21.0):
+		print("SGTEST2 cielo fase=", siege.sky.ph, " enemigos=", siege.sky.E.size(), " aliados=", siege.sky.AL.size())
+		_shot("k2_combate")
+	if at.call(21.5):
+		siege.sky._lances()
+	if at.call(22.0):
+		_shot("k3_lanzas")
+	if at.call(23.0):
+		siege.sky.kills = 14
+		for e in siege.sky.E:
+			e["hp"] = 0.0
+	if at.call(26.0):
+		print("SGTEST2 jefe=", not siege.sky.boss.is_empty(), " fase=", siege.sky.ph)
+		_shot("k4_jefe")
+	if at.call(26.5):
+		if not siege.sky.boss.is_empty():
+			siege.sky._hurt_e(siege.sky.boss, 99999.0, true)
+	if at.call(30.0):
+		print("SGTEST2 tras jefe fase=", siege.sky.ph)
+		_shot("k5_picada")
+	if at.call(30.5):
+		siege.sky._impact()
+	if at.call(33.0):
+		_shot("k6_victoria")
+	if at.call(40.0):
+		print("SGTEST2 fin over=", siege.over)
+		_shot("k7_final")
+	if at.call(46.0):
+		_shot("k8_resultado")
+		get_tree().quit()
+
 
 func _clear_enemies() -> void:
 	if abil:
@@ -1451,6 +1721,11 @@ func _tick_play(dt: float) -> void:
 		coop_tick(dt)
 	if siege:
 		siege.tick(dt)
+	if Game.sel_mode in ["oleadas", "jefes"]:
+		_sur_t -= dt
+		if _sur_t <= 0.0:
+			_sur_t = 0.25
+			_sur_slots()
 	var alive_n := 0
 	for i in range(enemies.size() - 1, -1, -1):
 		var e = enemies[i]
@@ -1561,6 +1836,8 @@ func _tick_play(dt: float) -> void:
 			hud.set_wave("RONDA %d" % maxi(1, duel_round), "TÚ %d : %d RIVAL" % [duel_a, duel_b])
 		elif Game.sel_mode == "jefes":
 			hud.set_wave("JEFE", "")
+		elif Game.sel_mode == "asedio":
+			hud.set_wave("PRIMERA GRAN GUERRA", "ASEDIO")
 		else:
 			var ne := 0
 			for e in enemies:
@@ -1581,7 +1858,7 @@ func _tick_play(dt: float) -> void:
 				else:
 					_revive_player()
 					_next_duel()
-		elif dead_t > 2.2 and not net.in_game and wave_state != "over":
+		elif dead_t > 2.2 and not net.in_game and wave_state != "over" and siege == null:
 			_game_over(false)
 
 
@@ -1810,8 +2087,12 @@ func coop_apply_snap(L: Array) -> void:
 				e._die()
 
 
-func coop_extra(_o: Dictionary) -> void:
-	pass
+func coop_extra(o: Dictionary) -> void:
+	if siege:
+		if net.host:
+			siege.net_host(o)
+		else:
+			siege.net_guest(o)
 
 
 ## Eventos del cooperativo (coopHandle y netApply de la web)
