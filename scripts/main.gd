@@ -446,6 +446,10 @@ func _tick_play(dt: float) -> void:
 		if not is_instance_valid(e):
 			enemies.remove_at(i)
 			continue
+		if e.done:
+			enemies.remove_at(i)
+			e.queue_free()
+			continue
 		e.tick(dt, player, enemies)
 		if is_instance_valid(e) and e.alive:
 			alive_n += 1

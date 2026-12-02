@@ -183,6 +183,9 @@ func _attach(file: String, node: String, side: String) -> Node3D:
 		if found == null:
 			inst.queue_free()
 			return null
+		found.owner = null
+		for c in found.get_children():
+			c.owner = null
 		found.get_parent().remove_child(found)
 		inst.queue_free()
 		w = found

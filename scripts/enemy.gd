@@ -39,6 +39,7 @@ var atk_pt := Vector3.ZERO
 var charge_dir := Vector3.ZERO
 var hit_once := false
 var death_t := 0.0
+var done := false
 var flash := 0.0
 
 var model: CharacterModel
@@ -168,7 +169,7 @@ func tick(dt: float, target: Player, others: Array) -> void:
 		scale = Vector3.ONE * maxf(0.01, 1.0 - k)
 		position.y -= dt * 0.8
 		if k >= 1.0:
-			queue_free()
+			done = true
 		return
 	flash -= dt
 	_bar.scale.x = maxf(0.001, clampf(hp / max_hp, 0.0, 1.0))
@@ -227,7 +228,7 @@ func tick(dt: float, target: Player, others: Array) -> void:
 			elif dist < float(def["radius"]) + 0.9:
 				want = Vector3.ZERO
 			for o in others:
-				if o == self or not o.alive:
+				if o == self or not is_instance_valid(o) or not o.alive:
 					continue
 				var dx: float = position.x - o.position.x
 				var dz: float = position.z - o.position.z
