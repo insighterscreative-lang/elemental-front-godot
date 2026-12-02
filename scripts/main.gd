@@ -245,7 +245,7 @@ func _resume() -> void:
 
 func _process(dt: float) -> void:
 	_t += dt
-	if map.has_method("tick"):
+	if is_instance_valid(map) and map.has_method("tick"):
 		map.call("tick", dt)
 	if state == "menu":
 		_menu_camera()

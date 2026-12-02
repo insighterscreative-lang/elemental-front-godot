@@ -27,7 +27,7 @@ func build(we: WorldEnvironment, sun: DirectionalLight3D) -> void:
 		place("valla", Vector3(x, 0, 0), 0.0, 1.0)
 		x += 6.1
 	# Tribunas y palco a ambos lados
-	for sd in [-1.0, 1.0]:
+	for sd: float in [-1.0, 1.0]:
 		for i in 5:
 			var tx := -36.0 + i * 18.0
 			if sd < 0 and i == 2:
@@ -66,7 +66,7 @@ func _crowd() -> void:
 	if poses.is_empty():
 		return
 	var groups := {}
-	for sd in [-1.0, 1.0]:
+	for sd: float in [-1.0, 1.0]:
 		for i in 5:
 			var tx := -36.0 + i * 18.0
 			if sd < 0 and i == 2:
