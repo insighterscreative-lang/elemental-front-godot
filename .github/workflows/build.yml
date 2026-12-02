@@ -58,7 +58,7 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb mesa-vulkan-drivers libgl1-mesa-dri >/dev/null
           S=$RUNNER_TEMP/shots; mkdir -p $S
-          timeout 240 xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-driver vulkan --resolution 1600x900 --windowed -- --shots "$S" 2>&1 | grep -vE "^\s*$" | tail -40 || true
+          timeout 480 xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-driver vulkan --resolution 1600x900 --windowed -- --shots "$S" 2>&1 | grep -vE "^\s*$" | tail -40 || true
           if [ -z "$(ls $S)" ]; then
             echo "Vulkan no funciono, probando modo compatible"
             timeout 240 xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-method gl_compatibility --resolution 1600x900 --windowed -- --shots "$S" 2>&1 | tail -40 || true

@@ -17,10 +17,10 @@ func build(we: WorldEnvironment, sun: DirectionalLight3D) -> void:
 	environment(we, sun, ENV)
 	var gm := gold()
 	# Pasto alrededor
-	var grass := tex_mat("h_pasto", Vector3(70, 70, 1), Color(0.85, 0.95, 0.8), 1.0)
+	var grass := tex_mat("h_pasto", Vector3(0.6, 0.6, 1), Color(0.85, 0.95, 0.8), 1.0)
 	disc(400.0, grass, -0.03, 64)
 	# Piso de la arena
-	var fm := tex_mat("plaza2", Vector3(10, 10, 1), Color8(0xd8, 0xd4, 0xcc))
+	var fm := tex_mat("plaza", Vector3(0.5, 0.5, 1), Color8(0xe4, 0xe0, 0xd8))
 	var top := disc(AP + 1.4, fm, 0.0, 96)
 	top.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var edge := cyl(AP + 1.4, AP + 1.8, 1.2, tex_mat("bloque", Vector3(30, 1, 1), Color8(0xe8, 0xe4, 0xda)), Vector3(0, -0.6, 0), 96)

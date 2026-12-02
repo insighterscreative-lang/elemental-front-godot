@@ -16,9 +16,9 @@ func build(we: WorldEnvironment, sun: DirectionalLight3D) -> void:
 	rng.seed = 23
 	environment(we, sun, ENV)
 	var gm := gold()
-	var fm := tex_mat("plaza", Vector3(26, 26, 1), Color8(0xe0, 0xd8, 0xc8), 0.85)
+	var fm := tex_mat("plaza", Vector3(0.6, 0.6, 1), Color8(0xe0, 0xd8, 0xc8), 0.85)
 	disc(60.0, fm, 0.0, 96)
-	disc(400.0, tex_mat("h_pasto2", Vector3(80, 80, 1), Color(0.8, 0.9, 0.75), 1.0), -0.05, 48)
+	disc(400.0, tex_mat("h_pasto2", Vector3(0.6, 0.6, 1), Color(0.8, 0.9, 0.75), 1.0), -0.05, 48)
 	ground_body(60.0)
 	arena_wall(AP)
 	for r in [[5.6, 5.85], [13.8, 14.0], [22.0, 22.15], [29.6, 29.85]]:

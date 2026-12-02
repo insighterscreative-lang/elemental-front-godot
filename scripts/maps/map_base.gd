@@ -236,6 +236,8 @@ static func nat_parts(kind: String) -> Array:
 	var out := []
 	var lo := INF
 	var hi := -INF
+	var bx := AABB()
+	var first := true
 	for n in _all(_nat):
 		if n is MeshInstance3D and ("|" + kind + "|") in str(n.name) or (n is MeshInstance3D and str(n.name).ends_with("|" + kind)):
 			var mi := n as MeshInstance3D
@@ -243,8 +245,11 @@ static func nat_parts(kind: String) -> Array:
 			var bb := tr * mi.get_aabb()
 			lo = minf(lo, bb.position.y)
 			hi = maxf(hi, bb.end.y)
+			bx = bb if first else bx.merge(bb)
+			first = false
 			out.append([mi.mesh, tr])
-	var res := {"parts": out, "h": maxf(0.01, hi - lo) if out.size() > 0 else 1.0, "y0": lo if out.size() > 0 else 0.0}
+	var c := bx.get_center()
+	var res := {"parts": out, "h": maxf(0.01, hi - lo) if out.size() > 0 else 1.0, "c": Vector3(c.x, lo if out.size() > 0 else 0.0, c.z)}
 	_nat_parts[kind] = [res]
 	return [res]
 
@@ -281,8 +286,9 @@ func plant(kind: String, spots: Array) -> void:
 			var s: Dictionary = spots[i]
 			var k: float = float(s["h"]) / float(info["h"])
 			var b := Basis(Vector3.UP, float(s.get("ry", R(0, TAU)))).scaled(Vector3.ONE * k)
-			var tr := Transform3D(b, Vector3(s["x"], float(s.get("y", 0.0)) - float(info["y0"]) * k, s["z"]))
-			mm.set_instance_transform(i, tr * (part[1] as Transform3D))
+			var tr := Transform3D(b, Vector3(s["x"], float(s.get("y", 0.0)), s["z"]))
+			var center := Transform3D(Basis.IDENTITY, -(info["c"] as Vector3))
+			mm.set_instance_transform(i, tr * center * (part[1] as Transform3D))
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
