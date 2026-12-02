@@ -1939,7 +1939,7 @@ func _ring_tick(dt: float) -> void:
 		_promote_tick(dt)
 		_foes_tick(dt)
 		_help_tick(dt)
-		_pairs_tick(dt)
+		pass  # parejas de soldados desactivadas: solo los jugadores comparten area
 	var on: bool = endgame and not pl.dead and hold <= 0.0 and not over
 	var D := duel_real
 	if guest:

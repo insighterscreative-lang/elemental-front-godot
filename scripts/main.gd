@@ -31,6 +31,57 @@ var _t := 0.0
 var menu_map_hook := false
 const MAP_SCRIPTS := {"asedio": "res://scripts/maps/map_asedio.gd", "liza": "res://scripts/maps/map_liza.gd", "santuario": "res://scripts/maps/map_santuario.gd", "elfo": "res://scripts/maps/map_elfo.gd", "camelot": "res://scripts/maps/map_camelot.gd", "bastion": "res://scripts/maps/map_bastion.gd"}
 var enemies: Array = []
+## Turnos de ataque contra el jugador (sgTokOK de la web): pocos atacan a la
+## vez, con pausas entre oleadas de golpes.
+var tok := {"busy": false, "start": -9.0, "end": -9.0}
+var last_wind := -9.0
+
+
+func clock() -> float:
+	return Time.get_ticks_msec() / 1000.0
+
+
+func tok_ok(f) -> bool:
+	var now := clock()
+	if f and now < float(f._tok_by):
+		return true
+	var md := Game.sel_mode
+	var ol := md == "oleadas" or md == "jefes"
+	var N := 1 if md == "asedio" else (3 if ol else (1 if wave < 4 else (2 if wave < 9 else 3)))
+	var n := 0
+	for e in enemies:
+		if e == f or not is_instance_valid(e) or not e.alive or not ("atk" in e):
+			continue
+		if ol and Player.WP.get(e.weapon, {}).get("mode", "melee") == "ranged":
+			continue
+		if not e.atk.is_empty() and not e.atk.get("done", false):
+			n += 1
+	if ol:
+		if n > 0:
+			if not tok["busy"]:
+				tok["busy"] = true
+				tok["start"] = now
+			if now - float(tok["start"]) > 0.5:
+				return false
+		else:
+			if tok["busy"]:
+				tok["busy"] = false
+				tok["end"] = now
+			if now - float(tok["end"]) < 1.2:
+				return false
+	if n >= N:
+		return false
+	if f and ol and now - float(f._tok_t) < 2.6:
+		for o in enemies:
+			if o == f or not is_instance_valid(o) or not o.alive or not ("atk" in o) or not o.atk.is_empty():
+				continue
+			if Player.WP.get(o.weapon, {}).get("mode", "melee") == "ranged":
+				continue
+			if now - float(o._tok_t) >= 2.6 and o.global_position.distance_to(player.global_position) < 10.0:
+				return false
+	if f:
+		f._tok_t = now
+	return true
 var projs: Array[Projectile] = []
 var wave := 0
 var wave_state := "idle"
@@ -610,7 +661,7 @@ func _face_nearest() -> void:
 		player.yaw = cam.yaw
 
 
-const _MSHOTS := ["online", "duelos", "asedio", "justa", "entreno", "oleadas", "jefes", "cust", "cust_w", "cust_d", "cust_ed", "cust_pk", "cfg", "cfg_c", "cfg_s"]
+const _MSHOTS := ["online", "duelos", "asedio", "justa", "entreno", "oleadas", "horda_bg", "jefes", "cust", "cust_w", "cust_d", "cust_ed", "cust_pk", "cfg", "cfg_c", "cfg_s"]
 var _ms_i := 0
 
 
@@ -645,6 +696,8 @@ func _menu_shots() -> void:
 		"cfg_s":
 			menu._cfg_tab = "s"
 			menu._build_panel()
+		"horda_bg":
+			menu._bgv_set(true)
 		_:
 			netp.visible = false
 			menu._close_picker()

@@ -38,6 +38,11 @@ var combo := 0
 var combo_t := 0.0
 var think := 0.0
 var strafe := 1.0
+var _tok_t := -99.0
+var _tok_by := 0.0
+var next_atk := 0.0
+var _orb := 1.0
+var _orb_t := 0.0
 var slot_a := NAN  # angulo de su puesto alrededor del jugador (surSlots)
 var strafe_t := 1.5
 var dash := {}
@@ -738,8 +743,19 @@ func tick(dt: float, target: Player, _others: Array) -> void:
 				if not is_nan(slot_a):
 					ob = clampf(sa_e * 1.6, -0.9, 0.9) * 0.7
 				want = Vector3(-dir.z, 0, dir.x) * ob
-				if (combo_t <= 0.0 or combo > 0) and float(sx.get("noAtk", 0.0)) <= 0.0:
+				if (combo_t <= 0.0 or combo > 0) and float(sx.get("noAtk", 0.0)) <= 0.0 and _may_strike(target):
 					_attack()
+			# Sin turno: rondar alrededor a media distancia (humanAI de la web)
+			if _pve(target) and d < 7.0 and atk.is_empty() and not is_boss and not game.tok_ok(self):
+				var now: float = game.clock()
+				if now > _orb_t:
+					_orb = -1.0 if randf() < 0.5 else 1.0
+					_orb_t = now + randf_range(1.5, 3.0)
+				var k := -0.9 if d < 4.2 else (0.5 if d > 5.4 else 0.0)
+				var ob2 := _orb * 0.7
+				if not is_nan(slot_a):
+					ob2 = clampf(sa_e * 1.6, -0.9, 0.9)
+				want = Vector3(dir.x * k - dir.z * ob2, 0, dir.z * k + dir.x * ob2)
 		# Habilidades del elemento (E, F y definitiva)
 		if not no_ab and abil_cd <= 0.0 and game.abk and float(sx.get("noAtk", 0.0)) <= 0.0:
 			_try_abilities(target, d)
@@ -792,6 +808,25 @@ func _start_dash(d: Vector3) -> void:
 	dash_cd = float(p[2]) + randf_range(0.5, 2.0)
 
 
+func _pve(target) -> bool:
+	return game != null and game.has_method("tok_ok") and target == game.player and Game.sel_mode in ["oleadas", "jefes", "asedio"]
+
+
+## Puede golpear ahora: espera su turno, su pausa y que no haya otro
+## enemigo empezando un golpe al mismo tiempo.
+func _may_strike(target) -> bool:
+	if not _pve(target):
+		return true
+	var now: float = game.clock()
+	if now < next_atk:
+		return false
+	if not game.tok_ok(self):
+		return false
+	if combo == 0 and now - float(game.last_wind) <= 0.33:
+		return false
+	return true
+
+
 func _attack() -> void:
 	var W: Dictionary = Player.WP.get(weapon, Player.WP["espada"])
 	var steps: Array = W["combo"]
@@ -802,6 +837,10 @@ func _attack() -> void:
 	# Pausa entre combos como un luchador real
 	combo_t = float(st["t"]) + (randf_range(0.6, 1.4) if combo == 0 else 0.15)
 	atk = {"step": st, "t": 0.0, "done": false}
+	if game and game.has_method("clock"):
+		var now: float = game.clock()
+		game.last_wind = now
+		next_atk = now + (randf_range(1.5, 2.4) if combo == 0 else randf_range(0.38, 0.6))
 	Sfx.swing(st.get("heavy", false), weapon)
 	_drive()
 

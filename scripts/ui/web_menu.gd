@@ -324,6 +324,7 @@ func _build_sel() -> void:
 	_preview.anchor_bottom = 1.0
 	_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sel.add_child(_preview)
+	_build_bgv()
 	var vp := SubViewport.new()
 	vp.own_world_3d = true
 	vp.transparent_bg = false
@@ -864,6 +865,61 @@ func refresh_panel() -> void:
 		_build_panel()
 
 
+## Video de fondo de La Horda al pasar el mouse por su carta (#bgv de la web):
+## cubre toda la pantalla, el personaje deja de verse.
+var _bgv: Control
+var _bgv_v: VideoStreamPlayer
+var _bgv_want := false
+var _bgv_tw: Tween
+
+
+func _build_bgv() -> void:
+	_bgv = Control.new()
+	_bgv.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_bgv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bgv.modulate.a = 0.0
+	_bgv.visible = false
+	sel.add_child(_bgv)
+	var bg := ColorRect.new()
+	bg.color = Color("06070c")
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bgv.add_child(bg)
+	_bgv_v = VideoStreamPlayer.new()
+	_bgv_v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_bgv_v.expand = true
+	_bgv_v.volume_db = -80.0
+	_bgv_v.loop = true
+	_bgv_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bgv.add_child(_bgv_v)
+	_bgv.add_child(_hgrad([[0.0, Color(0.02, 0.024, 0.047, 0.85)], [0.32, Color(0.02, 0.024, 0.047, 0.5)], [0.6, Color(0.02, 0.024, 0.047, 0.0)]]))
+	_bgv.add_child(_vignette(0.5))
+
+
+func _bgv_set(on: bool) -> void:
+	if _bgv == null:
+		return
+	_bgv_want = on
+	if _bgv_tw:
+		_bgv_tw.kill()
+	if on:
+		if _bgv_v.stream == null:
+			_bgv_v.stream = load("res://assets/video/horda_bg.ogv")
+		if not _bgv_v.is_playing():
+			_bgv_v.play()
+		_bgv_v.paused = false
+		_bgv.visible = true
+		_bgv_tw = create_tween()
+		_bgv_tw.tween_property(_bgv, "modulate:a", 1.0, 0.45)
+	else:
+		_bgv_tw = create_tween()
+		_bgv_tw.tween_property(_bgv, "modulate:a", 0.0, 0.45)
+		_bgv_tw.tween_callback(func():
+			if not _bgv_want:
+				_bgv.visible = false
+				_bgv_v.paused = true)
+
+
 func _fac_grid() -> Control:
 	var g := _grid(4)
 	var w := floorf((PW - 30) / 4.0)
@@ -913,6 +969,10 @@ func _fac_grid() -> Control:
 		b.on_change = func(x: WUI.Btn):
 			img.modulate = Color(1, 1, 1) if x.hover else Color(0.82, 0.82, 0.82)
 		b.set_on(false)
+		if k == "horda":
+			b.mouse_entered.connect(func(): _bgv_set(true))
+			b.mouse_exited.connect(func(): _bgv_set(false))
+			b.tree_exiting.connect(func(): _bgv_set(false))
 		b.pressed.connect(func():
 			Game.sel_fac = k
 			Game.save_cfg()

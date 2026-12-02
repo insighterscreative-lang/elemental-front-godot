@@ -378,7 +378,7 @@ func _attach_node(w: Node3D, side: String) -> Node3D:
 	var holder := Node3D.new()
 	ba.add_child(holder)
 	holder.add_child(w)
-	holder.transform = _grip_frame(hb, side)
+	holder.transform = _grip_xf(hb, side)
 	return w
 
 
@@ -547,14 +547,16 @@ func _attach(file: String, node: String, side: String) -> Node3D:
 		found.get_parent().remove_child(found)
 		inst.queue_free()
 		w = found
-		w.transform = Transform3D(Basis.IDENTITY.scaled(found.scale), Vector3.ZERO)
+		# Igual que natGeo de la web: se respeta la posicion del nodo en el
+		# archivo, porque el origen del archivo es el punto de agarre.
+		w.transform = found.transform
 	var ba := BoneAttachment3D.new()
 	ba.bone_name = skel.get_bone_name(hb)
 	skel.add_child(ba)
 	var holder := Node3D.new()
 	ba.add_child(holder)
 	holder.add_child(w)
-	holder.transform = _grip_frame(hb, side)
+	holder.transform = _grip_xf(hb, side)
 	return w
 
 
@@ -671,14 +673,251 @@ func _find_named(n: Node, key: String) -> Node3D:
 
 func _setup_grip() -> void:
 	_grip_bones.clear()
-	for k in GRIP:
-		var side := "Right" if k.begins_with("Right") else "Left"
+	for side in ["Right", "Left"]:
 		if side == "Left" and weapon_l == null:
 			continue
-		var bi := _bone(k)
-		if bi >= 0:
-			var q: Array = GRIP[k]
-			_grip_bones[bi] = Quaternion(q[0], q[1], q[2], q[3]).normalized()
+		var gs := _grip_solve(side)
+		if not gs.is_empty():
+			var d: Dictionary = gs["d"]
+			for bi in d:
+				_grip_bones[bi] = d[bi]
+			continue
+		for k in GRIP:
+			if not k.begins_with(side):
+				continue
+			var bi := _bone(k)
+			if bi >= 0:
+				var q: Array = GRIP[k]
+				_grip_bones[bi] = Quaternion(q[0], q[1], q[2], q[3]).normalized()
+
+
+## Manos con solo indice (y pulgar): igual que handCal de la web, el indice
+## usa la curva del dedo medio, el eje del arma sale del eje X del indice y el
+## agarre queda en el centro del indice cerrado.
+func _grip_simple(sd: String, h: int, res: Dictionary) -> Dictionary:
+	var i1 := _bone(sd + "HandIndex1")
+	if i1 < 0:
+		return res
+	var t1 := _bone(sd + "HandThumb1")
+	var bones := []
+	var d := {}
+	for k in [1, 2, 3]:
+		var b := _bone(sd + "HandIndex" + str(k))
+		if b >= 0:
+			bones.append(b)
+			var q: Array = GRIP.get(sd + "HandMiddle" + str(k), [])
+			if not q.is_empty():
+				d[b] = Quaternion(q[0], q[1], q[2], q[3]).normalized()
+		var tb := _bone(sd + "HandThumb" + str(k))
+		if tb >= 0:
+			bones.append(tb)
+			var q2: Array = GRIP.get(sd + "HandThumb" + str(k), [])
+			if not q2.is_empty():
+				d[tb] = Quaternion(q2[0], q2[1], q2[2], q2[3]).normalized()
+	var L1 := skel.get_bone_rest(i1)
+	var yl := L1.origin.normalized()
+	var tl := (L1.basis.get_rotation_quaternion() * Vector3(1, 0, 0))
+	tl = (tl - yl * tl.dot(yl)).normalized()
+	if t1 >= 0 and skel.get_bone_rest(t1).origin.dot(tl) < 0.0:
+		tl = -tl
+	# Posicion del indice ya cerrado, en el espacio de la mano
+	var T := {h: Transform3D.IDENTITY}
+	var G := Vector3.ZERO
+	var n := 0
+	for b in bones:
+		var par := skel.get_bone_parent(b)
+		var L := skel.get_bone_rest(b)
+		var q: Quaternion = d.get(b, Quaternion.IDENTITY)
+		T[b] = (T.get(par, Transform3D.IDENTITY) as Transform3D) * Transform3D(L.basis * Basis(q), L.origin)
+		if b != t1 and not str(skel.get_bone_name(b)).contains("Thumb"):
+			G += (T[b] as Transform3D).origin
+			n += 1
+	G = (G / maxf(1.0, n)).lerp(Vector3.ZERO, 0.15)
+	res["d"] = d
+	res["gp"] = G
+	res["tl"] = tl
+	res["yl"] = yl
+	return res
+
+
+## Agarre calculado para cada modelo (gripSolve de la web): los dedos se
+## cierran alrededor de un mango imaginario hasta tocarlo, el pulgar se apoya
+## encima, y el arma va en el centro de ese mango.
+static var _gsolve := {}
+
+
+func _grip_xf(hb: int, side: String) -> Transform3D:
+	var gs := _grip_solve(side)
+	if gs.is_empty():
+		return _grip_frame(hb, side)
+	var z: Vector3 = gs["tl"]
+	var y: Vector3 = gs["yl"]
+	y = (y - z * y.dot(z)).normalized()
+	var x := y.cross(z).normalized()
+	var b := Basis(x, y, z).orthonormalized()
+	var hs := skel.get_bone_global_rest(hb).basis.get_scale().x
+	return Transform3D(b.scaled(Vector3.ONE / maxf(0.0001, hs)), gs["gp"])
+
+
+func _grip_solve(sd: String) -> Dictionary:
+	var ck := kind + sd
+	if _gsolve.has(ck):
+		return _gsolve[ck]
+	var res := {}
+	_gsolve[ck] = res
+	var h := _bone(sd + "Hand")
+	if h < 0:
+		return res
+	if _bone(sd + "HandMiddle1") < 0:
+		return _grip_simple(sd, h, res)
+	var F := ["Index", "Middle", "Ring", "Pinky"]
+	var ch := {}
+	for f in F:
+		var c := []
+		for i in [1, 2, 3, 4]:
+			c.append(_bone(sd + "Hand" + f + str(i)))
+		if c[0] < 0 or c[1] < 0 or c[2] < 0:
+			return res
+		ch[f] = c
+	var th := []
+	for i in [1, 2, 3, 4]:
+		th.append(_bone(sd + "HandThumb" + str(i)))
+	if th[0] < 0 or th[1] < 0 or th[2] < 0:
+		return res
+	var all := []
+	for f in F:
+		all.append_array((ch[f] as Array).slice(0, 3))
+	all.append_array(th.slice(0, 3))
+	# Cinematica directa en el espacio de la mano, desde la pose de reposo
+	var D := {}
+	for b in all:
+		D[b] = Quaternion.IDENTITY
+	var T := {}
+	var fk := func() -> void:
+		T.clear()
+		T[h] = Transform3D.IDENTITY
+		var order := []
+		for f in F:
+			order.append_array((ch[f] as Array).filter(func(v): return v >= 0))
+		order.append_array(th.filter(func(v): return v >= 0))
+		for b in order:
+			var par := skel.get_bone_parent(b)
+			var L := skel.get_bone_rest(b)
+			var q: Quaternion = D.get(b, Quaternion.IDENTITY)
+			var pt: Transform3D = T.get(par, Transform3D.IDENTITY)
+			T[b] = pt * Transform3D(L.basis * Basis(q), L.origin)
+	var W := func(b: int) -> Vector3:
+		return (T[b] as Transform3D).origin
+	var tip := func(c: Array) -> Vector3:
+		if c.size() > 3 and c[3] >= 0:
+			return W.call(c[3])
+		var p2: Vector3 = W.call(c[2])
+		return p2 + (p2 - W.call(c[1])) * 0.8
+	fk.call()
+	var mcp := []
+	var M := Vector3.ZERO
+	for f in F:
+		var p: Vector3 = W.call(ch[f][0])
+		mcp.append(p)
+		M += p
+	M /= 4.0
+	var fd: Vector3 = (tip.call(ch["Middle"]) - W.call(ch["Middle"][0])).normalized()
+	var hl := M.length()
+	var a: Vector3 = mcp[0] - mcp[3]
+	a = (a - fd * a.dot(fd)).normalized()
+	var n := fd.cross(a).normalized()
+	var dm: Array = GRIP.get(sd + "HandMiddle1", [])
+	if not dm.is_empty():
+		var t0: Vector3 = tip.call(ch["Middle"])
+		D[ch["Middle"][0]] = Quaternion(dm[0], dm[1], dm[2], dm[3]).normalized()
+		fk.call()
+		var t1: Vector3 = tip.call(ch["Middle"])
+		D[ch["Middle"][0]] = Quaternion.IDENTITY
+		fk.call()
+		if (t1 - t0).dot(n) < 0.0:
+			n = -n
+	var R := 0.165 * hl
+	var TH := 0.11 * hl
+	var c := M - fd * 0.2 * hl + n * (R + 0.2 * hl)
+	var dl := func(p: Vector3) -> float:
+		var v := p - c
+		return (v - a * v.dot(a)).length()
+	var segD := func(p: Vector3, q: Vector3) -> float:
+		var m := 1e9
+		for k in 7:
+			m = minf(m, dl.call(p.lerp(q, k / 6.0)))
+		return m
+	var axL := {}
+	for b in all:
+		axL[b] = ((T[b] as Transform3D).basis.orthonormalized().inverse() * a).normalized()
+	var setA := func(b: int, ang: float) -> void:
+		D[b] = Quaternion(axL[b], ang)
+	var m1: int = ch["Middle"][0]
+	var t0b: Vector3 = tip.call(ch["Middle"])
+	setA.call(m1, 0.5)
+	fk.call()
+	var sg := 1.0 if (tip.call(ch["Middle"]) - t0b).dot(n) > 0.0 else -1.0
+	setA.call(m1, 0.0)
+	fk.call()
+	var MX := [1.66, 1.92, 1.48]
+	var RT := [1.6, 1.0, 0.7]
+	for f in F:
+		var c3: Array = ch[f]
+		var ang := [0.0, 0.0, 0.0]
+		var fr := 0
+		for it in 140:
+			if fr >= 3:
+				break
+			var mv := false
+			for j in range(fr, 3):
+				if ang[j] < MX[j]:
+					ang[j] = minf(MX[j], ang[j] + RT[j] * 0.0175)
+					setA.call(c3[j], sg * ang[j])
+					mv = true
+			fk.call()
+			var P := [W.call(c3[0]), W.call(c3[1]), W.call(c3[2]), tip.call(c3)]
+			for j in 3:
+				if segD.call(P[j], P[j + 1]) <= R + TH:
+					fr = maxi(fr, j + 1)
+			if not mv:
+				break
+	var outp := func(p: Vector3) -> Vector3:
+		var v := p - c
+		v -= a * v.dot(a)
+		return p + v.normalized() * TH * 1.1
+	var mid := func(c3: Array) -> Vector3:
+		return (W.call(c3[1]) + W.call(c3[2])) * 0.5
+	var pI: Vector3 = outp.call(mid.call(ch["Index"]))
+	var pM: Vector3 = outp.call(mid.call(ch["Middle"]))
+	var tt1: Vector3 = W.call(th[0])
+	var tg := [tt1.lerp(pI, 0.5) + (pI - c).normalized() * TH * 0.5, pI, pI.lerp(pM, 0.8)]
+	for i in 3:
+		var o: int = th[i]
+		var hp: Vector3 = W.call(o)
+		var cp: Vector3 = W.call(th[i + 1]) if (i < 2 or th[3] >= 0) else tip.call(th)
+		if i == 2 and th[3] < 0:
+			cp = W.call(th[2]) + (W.call(th[2]) - W.call(th[1])) * 0.8
+		var cur := (cp - hp).normalized()
+		var want := ((tg[i] as Vector3) - hp).normalized()
+		if cur.length() < 0.5 or want.length() < 0.5:
+			continue
+		var dq := Quaternion(cur, want) if cur.dot(want) > -0.999 else Quaternion.IDENTITY
+		var wq := (T[o] as Transform3D).basis.get_rotation_quaternion()
+		var par := skel.get_bone_parent(o)
+		var pq := (T.get(par, Transform3D.IDENTITY) as Transform3D).basis.get_rotation_quaternion()
+		var lq := pq.inverse() * dq * wq
+		D[o] = skel.get_bone_rest(o).basis.get_rotation_quaternion().inverse() * lq
+		fk.call()
+	var d := {}
+	for b in all:
+		d[b] = (D[b] as Quaternion).normalized()
+	# El meñique y el anular reales tambien (Pinky usa su propio calculo)
+	var m1p: Vector3 = skel.get_bone_rest(m1).origin
+	res["d"] = d
+	res["gp"] = c
+	res["tl"] = a
+	res["yl"] = m1p.normalized()
+	return res
 
 
 var _foot0 := -999.0
