@@ -12,6 +12,8 @@ var game
 var grav := 0.0
 var root := 0.0  # inmoviliza al jugador al acertar (lanza arrojada)
 var on_end: Callable  # al terminar, con la posicion final
+var on_hit: Callable  # al golpear al jugador: (jugador, dano hecho)
+var orient := false  # el modelo apunta hacia donde vuela
 
 
 func setup(g, from: Vector3, dir: Vector3, speed: float, damage: float, c: Color, r: float, is_hostile := true) -> void:
@@ -55,6 +57,9 @@ func tick(dt: float) -> bool:
 	life -= dt
 	vel.y -= grav * dt
 	position += vel * dt
+	if orient and vel.length() > 0.1:
+		look_at(position + vel, Vector3.UP if absf(vel.normalized().y) < 0.99 else Vector3.RIGHT)
+		rotate_object_local(Vector3.UP, PI)
 	if life <= 0.0 or position.y < -0.2 or Vector2(position.x, position.z).length() > 45.0:
 		return _end()
 	if hostile:
@@ -62,7 +67,10 @@ func tick(dt: float) -> bool:
 		if not p.dead:
 			var c := p.global_position + Vector3(0, 1.0, 0)
 			if position.distance_to(c) < radius + 0.55:
+				var h0: float = p.hp
 				p.hurt(dmg, position)
+				if on_hit.is_valid() and p.hp < h0:
+					on_hit.call(p, h0 - p.hp)
 				if root > 0.0:
 					p.root_t = maxf(p.root_t, root)
 				Fx.burst(game, position, color, 8, 3.0)
@@ -75,3 +83,11 @@ func tick(dt: float) -> bool:
 				Fx.burst(game, position, color, 8, 3.0)
 				return false
 	return true
+
+
+## Muestra solo el modelo del arma (lanza o daga), sin la esfera de luz
+func use_model(n: Node3D) -> void:
+	for c in get_children():
+		if c is MeshInstance3D or c is Light3D:
+			c.visible = false
+	add_child(n)

@@ -92,6 +92,8 @@ var burn := 0.0
 var burn_dps := 0.0
 var burn_tick := 0.5
 var poison := 0.0
+var shock := 0.0  # electrificado: 3 de dano cada medio segundo
+var shock_tick := 0.5
 var poison_tick := 0.5
 var imbue_t := 0.0
 var imb_cd := 0.0
@@ -735,6 +737,14 @@ func imbue_hit(e) -> void:
 func _dots(dt: float) -> void:
 	if dead:
 		return
+	if shock > 0.0:
+		shock -= dt
+		shock_tick -= dt
+		if randf() < 0.25 and game:
+			Fx.burst(game, global_position + Vector3(randf_range(-0.4, 0.4), randf_range(0.6, 1.5), randf_range(-0.4, 0.4)), Game.el_color("rayo"), 2, 3.0, 0.1, 0.12)
+		if shock_tick <= 0.0:
+			shock_tick = 0.5
+			hurt_ab(3.0, null, {"dot": true, "cat": "dot"})
 	if burn > 0.0:
 		burn -= dt
 		burn_tick -= dt

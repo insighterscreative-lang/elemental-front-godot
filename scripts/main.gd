@@ -1821,6 +1821,9 @@ func _next_duel() -> void:
 	var el: String = els[randi() % els.size()]
 	var wps := ["espada", "lanza", "martillo", "dagas"]
 	var wp: String = wps[randi() % wps.size()]
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("wp="):
+			wp = a.substr(3)
 	var f := Fighter.new()
 	add_child(f)
 	# Como la web: tu en (-13, 0, 0) mirando al rival en (13, 0, 0)

@@ -783,6 +783,9 @@ var cast_t := 0.0
 var imbue_t := 0.0
 var imb_cd := 0.0
 var draw_t := 0.0
+var entry_t := 0.0
+var charged_hit := false
+var _spr := false
 var shot_cd := 0.0
 var msh := 150.0
 var msh_on := false
@@ -809,6 +812,27 @@ const HAMMER_HEAVY := {"t": 0.6, "hit": 0.16, "dmg": 85.0, "range": 3.2, "arc": 
 ## Color del luchador: gris acero si su bando no usa elementos
 func _col() -> Color:
 	return Color8(0xc8, 0xcc, 0xd2) if no_el else Game.el_color(el)
+
+
+## Estados que deja al golpear al jugador (plStatus de la web)
+func pl_status(t, dmg: float, cat: String) -> void:
+	if no_el or not is_instance_valid(t):
+		return
+	var chg := imbue_t > 0.0
+	var ab := cat == "ability"
+	var zap := charged_hit and not ab
+	if zap:
+		charged_hit = false
+	var racial := no_ab and not no_el
+	if el == "fuego" and (chg or ab):
+		t.burn = maxf(t.burn, 5.0 if chg and not ab else 2.5)
+		t.burn_dps = maxf(t.burn_dps, 9.0 if chg and not ab else 6.0)
+	elif el == "oscuridad" and (chg or ab or racial):
+		t.poison = maxf(t.poison, 5.0 if chg and not ab else 3.0)
+	elif el == "rayo" and (chg or zap):
+		t.shock = maxf(t.shock, 3.0)
+		if chg and cat == "ranged":
+			t.hurt_ab(dmg * 0.2, null, {"dot": true, "cat": "dot"})
 
 
 func _now() -> float:
@@ -845,7 +869,7 @@ func ai_init() -> void:
 		var K := BotStyle.wave_k(game.wave if game and "wave" in game else 1)
 		var r := str(_troop_r)
 		var unit := uk.split(".")[1].split("~")[0] if "." in uk else uk
-		var ab := (fac == "camelot" and unit in ["elemental", "jefe"]) or fac in ["elfos_sol", "elfos_osc"]
+		var ab := fac in ["camelot", "elfos_sol", "elfos_osc"]
 		if no_el:
 			ab = false
 		no_ab = not ab
@@ -947,6 +971,8 @@ func _shift_(t, d: float, dr: Vector3, purpose: String) -> bool:
 		return false
 	if dash_cd > 0.0 or root_t > 0.0:
 		return false
+	if weapon == "dagas" and el != "magia":
+		entry_t = 1.2
 	var side := Vector3(-dr.z, 0, dr.x) * (1.0 if randf() < 0.5 else -1.0)
 	var bd := (side - dr * 0.3).normalized() if purpose == "dodge" else (-dr if purpose == "away" else dr)
 	if uk != "" and not el_move:
@@ -1110,7 +1136,7 @@ func _ai(dt: float, target: Player, d: float, dir: Vector3, tp: Vector3) -> void
 		_pmode = mode
 		Fighter.st("modo_" + mode)
 	var now := _now()
-	for k in ["mode_t", "evade_t", "feint_t", "retreat_cd", "sprint_t", "fly_t", "wind_t", "earth_buff", "cast_t", "imbue_t", "imb_cd", "shot_cd", "msh_t"]:
+	for k in ["entry_t", "mode_t", "evade_t", "feint_t", "retreat_cd", "sprint_t", "fly_t", "wind_t", "earth_buff", "cast_t", "imbue_t", "imb_cd", "shot_cd", "msh_t"]:
 		set(k, float(get(k)) - dt)
 	if charging:
 		charge_t -= dt
@@ -1133,6 +1159,9 @@ func _ai(dt: float, target: Player, d: float, dir: Vector3, tp: Vector3) -> void
 		stam = maxf(0.0, stam - 48.0 * dt)
 		if stam <= 0.0:
 			sprint_t = 0.0
+		if not _spr and el == "rayo":
+			charged_hit = true
+	_spr = sprint_t > 0.0
 	if el == "magia":
 		if msh_t <= 0.0:
 			msh_on = false
@@ -1393,6 +1422,7 @@ func _ai(dt: float, target: Player, d: float, dir: Vector3, tp: Vector3) -> void
 		var sa: Vector3 = spear_at
 		if Vector2(position.x - sa.x, position.z - sa.z).length() < 1.4:
 			has_spear = true
+			Fighter.st("lanza_recogida")
 			spear_cd = now + 12.0
 			if is_instance_valid(spear_node):
 				spear_node.queue_free()
@@ -1591,6 +1621,15 @@ func _ai(dt: float, target: Player, d: float, dir: Vector3, tp: Vector3) -> void
 				Sfx.swing(false, "dagas")
 				var from := global_position + Vector3(0, 1.5, 0)
 				game.enemy_shoot(from, _aim(t, 38.0) - from, 38.0, 15.1 * dmg_k, _col(), 0.3)
+				var kp = game.projs[game.projs.size() - 1]
+				kp.grav = 2.0
+				kp.life = 1.4
+				kp.orient = true
+				if model and is_instance_valid(model.weapon_r):
+					var kv: Node3D = model.weapon_r.duplicate()
+					kv.visible = true
+					kp.use_model(kv)
+					kv.transform = Transform3D(Basis.IDENTITY.scaled(model.weapon_r.global_transform.basis.get_scale()), Vector3.ZERO)
 		# Lanza: arrojarla desde lejos y luego ir a buscarla
 		if weapon == "lanza" and has_spear and d > 8.0 and d < 20.0:
 			var go := false
@@ -1873,6 +1912,7 @@ func _spear_flying() -> bool:
 
 ## Arroja la lanza (55 de dano, inmoviliza 1.5 s) y queda clavada donde cae
 func _throw_spear(t) -> void:
+	Fighter.st("lanza_arrojada")
 	far_t = 0.0
 	var from := global_position + Vector3(0, 1.6, 0)
 	var dr := (_aim(t, 32.0) - from).normalized()
@@ -1888,21 +1928,39 @@ func _throw_spear(t) -> void:
 	pr.grav = 5.0
 	pr.life = 2.2
 	pr.root = 1.5
+	pr.orient = true
+	if model and is_instance_valid(model.weapon_r):
+		var sv: Node3D = model.weapon_r.duplicate()
+		sv.visible = true
+		pr.use_model(sv)
+		sv.transform = Transform3D(Basis.IDENTITY.scaled(model.weapon_r.global_transform.basis.get_scale()), Vector3.ZERO)
 	var me := self
 	pr.on_end = func(p: Vector3):
 		if not is_instance_valid(me):
 			return
 		var q := Vector3(p.x, 0.0, p.z)
 		me.spear_at = q
-		var mk := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.03
-		cm.bottom_radius = 0.03
-		cm.height = 2.0
-		mk.mesh = cm
+		# La lanza real queda clavada, inclinada en la direccion del tiro
+		var mk: Node3D = null
+		if me.model and is_instance_valid(me.model.weapon_r):
+			mk = me.model.weapon_r.duplicate()
+			mk.visible = true
+		else:
+			mk = MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.03
+			cm.bottom_radius = 0.03
+			cm.height = 2.0
+			(mk as MeshInstance3D).mesh = cm
 		me.game.add_child(mk)
-		mk.global_position = q + Vector3(0, 0.6, 0)
-		mk.rotation = Vector3(0.6, atan2(dr.x, dr.z), 0)
+		var down := Vector3(dr.x, -0.8, dr.z).normalized()
+		mk.global_position = q + Vector3(0, 0.4, 0)
+		var zb := down
+		var xb := Vector3.UP.cross(zb).normalized()
+		if xb.length() < 0.1:
+			xb = Vector3.RIGHT
+		var yb := zb.cross(xb).normalized()
+		mk.global_transform.basis = Basis(xb, yb, zb).scaled(me.model.weapon_r.global_transform.basis.get_scale() if me.model and is_instance_valid(me.model.weapon_r) else Vector3.ONE)
 		me.spear_node = mk
 	game.projs.append(pr)
 
@@ -2099,13 +2157,6 @@ func _attack() -> void:
 	else:
 		wind = 0.24 if st.get("heavy", false) else 0.12
 		_cue(st.get("heavy", false), false)
-	if imbue_t > 0.0:
-		st = st.duplicate()
-		st["dmg"] = float(st["dmg"]) * 1.25
-	if earth_buff > 0.0:
-		st = st.duplicate()
-		st["dmg"] = float(st["dmg"]) * 1.3
-		earth_buff = 0.0
 	atk = {"step": st, "t": 0.0, "done": false, "w": wind}
 	Fighter.st("golpes_cargados" if st.get("unb", false) else ("golpes_pesados" if st.get("heavy", false) else "golpes_ligeros"))
 	_drive()
@@ -2176,8 +2227,35 @@ func _tick_attack(dt: float, target: Player) -> void:
 		if dd <= rng and absf(target.global_position.y - position.y) < 2.6:
 			if dd <= 0.5 or acos(clampf(v.normalized().dot(fwd()), -1.0, 1.0)) <= float(st["arc"]) / 2.0:
 				var heavy: bool = st.get("heavy", false)
-				target.hurt(float(st["dmg"]) * dmg_k, global_position, self, {"heavy": heavy, "unb": st.get("unb", false)})
+				# Multiplicadores de botMelee: arma cargada, coraza de tierra y
+				# en duelo punta de lanza, espalda y entrada de dagas, martillo
+				var m := (1.6 if el == "rayo" and weapon == "lanza" else 1.35) if imbue_t > 0.0 else 1.0
+				if earth_buff > 0.0 and weapon in ["espada", "lanza", "martillo"]:
+					m *= 1.3
+					earth_buff = 0.0
+				if _is_duel():
+					if weapon == "martillo":
+						m *= 0.94
+					if weapon == "dagas":
+						m *= 1.35
+						if (position - target.global_position).normalized().dot(target.fwd_of(target.yaw)) < -0.2:
+							m *= 1.5
+						if entry_t > 0.0:
+							m *= 1.4
+							entry_t = 0.0
+					if weapon == "lanza" and has_spear:
+						if dd > rng * 0.62:
+							m *= 1.25
+						elif dd < 1.2:
+							m *= 0.7
+				var h0: float = target.hp
+				target.hurt(float(st["dmg"]) * dmg_k * m, global_position, self, {"heavy": heavy, "unb": st.get("unb", false)})
 				target.velocity += v.normalized() * (7.0 if heavy else 3.0)
+				if weapon == "martillo":
+					target.sx["slow"] = maxf(float(target.sx.get("slow", 0.0)), 0.8)
+				if target.hp < h0:
+					pl_status(target, h0 - target.hp, "melee")
+				Fx.burst(game, target.global_position + Vector3(0, 1.1, 0), c, 8, 4.0, 0.3)
 	if atk.is_empty():
 		return
 	if float(atk["t"]) >= float(st["t"]) + 0.08:
@@ -2192,6 +2270,12 @@ func _shoot(target: Player) -> void:
 	var from := global_position + Vector3(0, 1.45, 0) + fwd() * 0.6
 	var tg := target.global_position + Vector3(0, 1.1, 0) + target.velocity * 0.2
 	game.enemy_shoot(from, tg - from, float(W["speed"]), float(W["dmg"]) * dmg_k, _col(), 0.22)
+	var pr = game.projs[game.projs.size() - 1] if not game.projs.is_empty() else null
+	if pr:
+		var me := self
+		pr.on_hit = func(t, dmg_done: float):
+			if is_instance_valid(me):
+				me.pl_status(t, dmg_done, "ranged")
 	if model:
 		model.play("slash", 0.06, 2.0)
 
