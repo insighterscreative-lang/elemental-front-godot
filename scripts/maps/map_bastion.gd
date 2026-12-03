@@ -18,6 +18,12 @@ func build(we: WorldEnvironment, sun: DirectionalLight3D) -> void:
 		for t in find_terrain(400.0):
 			terrain_shader(t, 1)
 		_altar()
+		# Publico de la horda en el anillo de gradas, animado como la web
+		var ca := CrowdAnim.new()
+		add_child(ca)
+		var nc := ca.setup("publico", web_scene, func(x: float, z: float) -> float: return fposmod(atan2(x, z), TAU))
+		if Game.shots_dir != "":
+			print("PUBLICO animado: ", nc)
 
 
 ## El suelo de la web mezcla pasto, musgo, tierra y la plaza con una mascara

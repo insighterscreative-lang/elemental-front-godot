@@ -122,6 +122,8 @@ var shop_wait_t := 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
+	if not Game.autotest:
+		add_child(preload("res://scripts/updater.gd").new())
 	world_env = WorldEnvironment.new()
 	add_child(world_env)
 	sun = DirectionalLight3D.new()
@@ -975,6 +977,10 @@ func _shots(dt: float) -> void:
 				_test_t = 0.0
 				_test_step = 110
 				return
+			if _test_t > 2.0 and "--publico" in OS.get_cmdline_user_args():
+				_test_t = 0.0
+				_test_step = 134
+				return
 			if _test_t > 2.0 and "--caidos" in OS.get_cmdline_user_args():
 				Game.sel_mode = "asedio"
 				Game.cfg["tr"] = 0
@@ -1257,6 +1263,8 @@ func _shots(dt: float) -> void:
 				start_game()
 				_test_t = 0.0
 				_test_step = 43
+		134:
+			_pub_test()
 		133:
 			if siege and siege.loaded:
 				_sg_caidos(dt)
@@ -1480,6 +1488,45 @@ func _sg_test(_dt: float) -> void:
 		print("SGTEST caidos antes=", d0, " despues=", d1, " sin_dano_bots=", siege.no_bot_dmg(), " vivo=", not player.dead)
 	if at.call(25.0):
 		_shot("s9_caidos")
+		get_tree().quit()
+
+
+func _pub_test() -> void:
+	var at := func(k: float) -> bool: return _test_t >= k and _test_t - get_process_delta_time() < k
+	var see := func(p: Vector3, l: Vector3) -> void:
+		menu.visible = false
+		hud.visible = false
+		var c: Camera3D = get_node_or_null("PubCam")
+		if c == null:
+			c = Camera3D.new()
+			c.name = "PubCam"
+			c.fov = 55.0
+			add_child(c)
+		c.make_current()
+		c.global_position = p
+		c.look_at(l)
+	if at.call(0.5):
+		Game.sel_map = "bastion"
+		_load_map("bastion")
+	if at.call(3.0):
+		see.call(Vector3(8, 9, 50), Vector3(-6, 4, 63))
+	if at.call(5.0):
+		_shot("p1_bastion")
+		for ca in map.find_children("*", "CrowdAnim", true, false):
+			ca.wave = 0.6
+			ca._tick(0.016)
+		CrowdAnim.hype = 1.0
+	if at.call(7.0):
+		_shot("p2_bastion_ola")
+		CrowdAnim.hype = 0.0
+		Game.sel_map = "liza"
+		_load_map("liza")
+	if at.call(10.0):
+		see.call(Vector3(-14, 4, 4), Vector3(-25, 3, 18))
+	if at.call(12.0):
+		_shot("p3_justa")
+	if at.call(14.0):
+		_shot("p4_justa_luego")
 		get_tree().quit()
 
 
@@ -2128,6 +2175,7 @@ func shake(v: float) -> void:
 
 func on_enemy_killed(e) -> void:
 	kills += 1
+	CrowdAnim.hype = minf(1.0, CrowdAnim.hype + 0.35)
 	var ov := maxi(1, int(round(int(e.def["score"]) / 5.0 * powers.orb_k())))
 	shop.orbs += ov
 	if coop_on and not coop_guest and Game.sel_mode == "oleadas":

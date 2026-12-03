@@ -76,7 +76,9 @@ jobs:
 
       - name: Exportar .exe
         run: |
+          printf 'class_name BuildVer\nconst SHA := "%s"\n' "${GITHUB_SHA}" > scripts/build_ver.gd
           mkdir -p build
+          echo "${GITHUB_SHA}" > build/version.txt
           godot --headless --path . --export-release "Windows" build/ElementalFront.exe 2>&1 | tail -30
           ls -la build
           du -sh .godot/imported; ls -S -l .godot/imported | head -15
@@ -93,7 +95,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release delete ultima --yes --cleanup-tag 2>/dev/null || true
-          gh release create ultima build/ElementalFront.exe \
+          gh release create ultima build/ElementalFront.exe build/version.txt \
             --title "Elemental Front (version Godot) ultima" \
             --notes "Descarga ElementalFront.exe y abrelo. No necesita instalacion. Compilado desde el commit ${GITHUB_SHA::7}." \
             --target ${GITHUB_SHA}

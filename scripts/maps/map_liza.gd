@@ -18,6 +18,12 @@ func build(we: WorldEnvironment, sun: DirectionalLight3D) -> void:
 	if web_build("liza", we, sun):
 		for t in find_terrain(200.0):
 			terrain_shader(t, 0)
+		# Publico de las tribunas, animado como la web
+		var ca := CrowdAnim.new()
+		add_child(ca)
+		var nc := ca.setup("publico_h", web_scene, func(x: float, z: float) -> float: return (x + (200.0 if z > 0.0 else 0.0)) / 40.0)
+		if Game.shots_dir != "":
+			print("PUBLICO animado: ", nc)
 		return
 	environment(we, sun, ENV)
 	disc(400.0, tex_mat("h_pasto", Vector3(0.6, 0.6, 1), Color(0.9, 1.0, 0.85), 1.0), -0.02, 48)

@@ -324,6 +324,7 @@ const WEB_SKY := {
 	"bastion": "float y=d.y;vec3 c=mix(vec3(.93,.66,.46),vec3(.42,.55,.74),smoothstep(0.,.55,y));c=mix(c,vec3(.98,.8,.55),pow(max(0.,dot(d,normalize(vec3(-.6,.35,.42)))),18.)*.8);vec2 q=d.xz/(y+.25)*2.;float cl=nz(q)*.6+nz(q*2.3)*.4;c=mix(c,vec3(.95,.82,.74),smoothstep(.45,.8,cl)*smoothstep(.03,.3,y)*.7);if(y<0.)c=vec3(.25,.27,.24);return c;",
 	"camelot": "float y=d.y;vec3 c=mix(vec3(.66,.56,.48),vec3(.24,.28,.36),smoothstep(0.,.6,y));vec2 q=d.xz/(y+.25)*2.;float cl=nz(q)*.6+nz(q*2.3)*.4;c=mix(c,vec3(.42,.43,.47),smoothstep(.3,.7,cl)*smoothstep(.02,.25,y)*.9);if(y<0.)c=vec3(.2,.21,.2);return c;",
 }
+var web_scene: Node3D = null
 var web_fires: Array = []  # [Sprite3D, base escala, fase]
 static var _fire_tex: Texture2D
 
@@ -357,6 +358,7 @@ func web_build(k: String, we: WorldEnvironment, sun: DirectionalLight3D) -> bool
 			info = j
 	var sc: Node3D = (load(gp) as PackedScene).instantiate()
 	add_child(sc)
+	web_scene = sc
 	for mi in sc.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
 		if m.get_aabb().size.length() > 1200.0:
