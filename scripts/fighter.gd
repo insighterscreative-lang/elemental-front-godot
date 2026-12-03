@@ -38,6 +38,16 @@ var combo := 0
 var combo_t := 0.0
 var think := 0.0
 var strafe := 1.0
+var fac := ""
+var react_s := 0.3  # tiempo de reaccion (style.react de la web)
+var guard_tt := 0.2  # tendencia a bloquear (TT.guard de la web)
+var dodge_tt := 0.35
+var pat: Array = []
+var retreat_t := 0.0
+var _seen_atk = null
+var _react_t := -1.0
+var _blk_hit := -9.0
+var _blk_k := 0
 var _tok_t := -99.0
 var _tok_by := 0.0
 var next_atk := 0.0
@@ -108,6 +118,7 @@ func setup_troop(g, key: String, wave: int, at: Vector3, force := {}) -> void:
 		w = str(force["wp"])
 	wp_model = w
 	weapon = {"hacha": "espada", "baculo": "arco"}.get(w, w)
+	fac = Game.sel_fac
 	var r: String = u["r"]
 	is_boss = r == "jefe"
 	unit_name = str(u["n"])
@@ -184,6 +195,12 @@ func setup_siege(g, type: String, at: Vector3, yaw0: float, hp0: float, dk: floa
 		model.set_shield(wq[1] == "esc_orco")
 	_finish_setup()
 	dash_cd = 1e9
+	# sgSimple de la web: reaccion lenta, casi no bloquea, no esquiva
+	react_s = 0.45
+	guard_tt = 0.06
+	dodge_tt = 0.0
+	var mk := str(vk[0])
+	fac = "horda" if (mk.contains("orco") or mk.contains("ogro") or mk.contains("duende")) else ("demonios" if (mk.contains("demonio") or mk.contains("vanguardia")) else "camelot")
 
 
 ## Jefe: El General del Norte (startJefes de la web), 4 fases.
@@ -314,6 +331,8 @@ func hit(amount: float, o: Dictionary) -> float:
 		if v.normalized().dot(fwd()) > 0.3:
 			d = game.abk.guard_hit(self, d, game.player.weapon, o.get("heavy", false), game.player) if game.abk else d * 0.25
 			Sfx.play("block")
+			_blk_hit = Time.get_ticks_msec() / 1000.0
+			_blk_k += 1
 			Fx.burst(game, center() + fwd() * 0.5, Color(1, 0.9, 0.6), 10, 4.0, 0.25)
 			col = Color(0.8, 0.85, 0.9)
 			if float(sx.get("spasm", 0.0)) > 0.0 and game.abk:
@@ -688,16 +707,25 @@ func tick(dt: float, target: Player, _others: Array) -> void:
 	var ranged: bool = W["mode"] == "ranged"
 	var rng: float = 14.0 if ranged else float(W["combo"][0]["range"])
 
-	# Reaccion al ataque del rival: bloquear o esquivar
+	# Reaccion al ataque del rival (humanAI de la web): solo una vez por cada
+	# golpe nuevo, con su tiempo de reaccion, y pocas veces bloquea.
 	var t_atk := not target.atk.is_empty()
-	if t_atk and d < 4.5 and not passive and atk.is_empty() and think <= 0.0 and float(sx.get("noBlk", 0.0)) <= 0.0:
-		think = 0.35
-		var r := randf()
-		if r < 0.45:
-			guard_t = 0.55
-		elif r < 0.6 and dash_cd <= 0.0 and float(sx.get("noDash", 0.0)) <= 0.0 and root_t <= 0.0:
-			var side := Vector3(-dir.z, 0, dir.x) * strafe
-			_start_dash(side * 0.7 - dir * 0.3)
+	var facing_me: bool = target.fwd_of(target.yaw).dot(-dir) > 0.6
+	if t_atk and not is_same(target.atk, _seen_atk) and d < 5.0 and facing_me and not passive:
+		_seen_atk = target.atk
+		if randf() < 0.55:
+			_react_t = react_s * randf_range(0.75, 1.35)
+	if not t_atk:
+		_seen_atk = null
+	if _react_t >= 0.0:
+		_react_t -= dt
+		if _react_t < 0.0 and atk.is_empty() and float(sx.get("noBlk", 0.0)) <= 0.0:
+			var r := randf()
+			if r < dodge_tt * 0.8 and dash_cd <= 0.0 and float(sx.get("noDash", 0.0)) <= 0.0 and root_t <= 0.0:
+				var side := Vector3(-dir.z, 0, dir.x) * strafe
+				_start_dash(side * 0.7 - dir * 0.3)
+			elif r < 0.8 and randf() < 0.3 + guard_tt + (0.1 if weapon == "espada" else 0.0) and guard_broken_t <= 0.0:
+				guard_t = 0.5
 
 	# Ataque en curso
 	if not atk.is_empty():
@@ -723,6 +751,10 @@ func tick(dt: float, target: Player, _others: Array) -> void:
 				_shoot(target)
 			if not perch.is_empty():
 				want = Vector3.ZERO
+		elif retreat_t > 0.0:
+			retreat_t -= dt
+			want = -dir * 0.9 + Vector3(-dir.z, 0, dir.x) * strafe * 0.3
+			spd *= 0.6
 		else:
 			var tgp := target.global_position
 			var sa_e := 0.0
@@ -751,7 +783,12 @@ func tick(dt: float, target: Player, _others: Array) -> void:
 				if now > _orb_t:
 					_orb = -1.0 if randf() < 0.5 else 1.0
 					_orb_t = now + randf_range(1.5, 3.0)
-				var k := -0.9 if d < 4.2 else (0.5 if d > 5.4 else 0.0)
+				var near_f := fac == "horda" or fac == "demonios"
+				var r_in := 3.0 if near_f else 3.6
+				var r_out := 3.8 if near_f else 4.8
+				if fac == "bandidos" or fac == "elfos_osc":
+					_orb_t = minf(_orb_t, now + 2.0)
+				var k := -0.9 if d < r_in else (0.5 if d > r_out else 0.0)
 				var ob2 := _orb * 0.7
 				if not is_nan(slot_a):
 					ob2 = clampf(sa_e * 1.6, -0.9, 0.9)
@@ -827,6 +864,15 @@ func _may_strike(target) -> bool:
 	return true
 
 
+const PAT := {
+	"espada": [["L", "L", "H"], ["L", "H"], ["L", "L", "L"], ["H", "L"], ["L", "L"]],
+	"hacha": [["H"], ["L", "H"], ["L", "L", "H"]],
+	"martillo": [["H"], ["L", "H"]],
+	"lanza": [["L", "L"], ["L", "H"], ["L", "L", "L"]],
+	"dagas": [["L", "L", "L", "L"], ["L", "L", "H"], ["L", "L"]],
+}
+
+
 func _attack() -> void:
 	var W: Dictionary = Player.WP.get(weapon, Player.WP["espada"])
 	var steps: Array = W["combo"]
@@ -834,15 +880,57 @@ func _attack() -> void:
 		combo = 0
 	var st: Dictionary = steps[combo % steps.size()]
 	combo = (combo + 1) % steps.size()
-	# Pausa entre combos como un luchador real
 	combo_t = float(st["t"]) + (randf_range(0.6, 1.4) if combo == 0 else 0.15)
-	atk = {"step": st, "t": 0.0, "done": false}
-	if game and game.has_method("clock"):
+	var pve: bool = game != null and game.has_method("clock") and _pve(game.player)
+	var wind := 0.0
+	var unb := false
+	if pve:
+		# Patron de golpes por arma (pvePattern de la web): L ligero, H pesado,
+		# C cargado imbloqueable. Cada golpe se anuncia antes (windup).
+		var wk: String = wp_model if PAT.has(wp_model) else weapon
+		if pat.is_empty():
+			var L: Array = PAT.get(wk, PAT["espada"])
+			pat = (L[randi() % L.size()] as Array).duplicate()
+			if wk != "dagas" and randf() < 0.16 * 1.2:
+				pat[pat.size() - 1] = "C"
+		var tk: String = pat.pop_front()
+		var last := pat.is_empty()
+		var hv := steps.filter(func(x): return x.get("heavy", false))
+		var lt := steps.filter(func(x): return not x.get("heavy", false))
+		if (tk == "H" or tk == "C") and not hv.is_empty():
+			st = hv[randi() % hv.size()]
+		elif tk == "L" and not lt.is_empty():
+			st = lt[(combo + lt.size() - 1) % lt.size()]
+		unb = tk == "C" and not (wk in ["arco", "baculo", "martillo", "dagas"])
+		if unb:
+			st = st.duplicate()
+			st["heavy"] = true
+			st["unb"] = true
+			st["dmg"] = float(st["dmg"]) * 1.5
+		wind = 1.0 if unb else (0.72 if st.get("heavy", false) else 0.52)
 		var now: float = game.clock()
 		game.last_wind = now
-		next_atk = now + (randf_range(1.5, 2.4) if combo == 0 else randf_range(0.38, 0.6))
-	Sfx.swing(st.get("heavy", false), weapon)
+		next_atk = now + wind + (randf_range(1.5, 2.4) if last else randf_range(0.38, 0.6))
+		if last:
+			combo = 0
+			if randf() < 0.5:
+				retreat_t = randf_range(0.5, 0.9) + wind + float(st["t"])
+		_cue(st.get("heavy", false), unb)
+	atk = {"step": st, "t": 0.0, "done": false, "w": wind}
+	if wind <= 0.0:
+		Sfx.swing(st.get("heavy", false), weapon)
 	_drive()
+
+
+## Aviso del golpe (botCue de la web): destello en el arma, rojo si es pesado
+func _cue(heavy: bool, unb: bool) -> void:
+	var c := Color8(0xff, 0x4d, 0x2a) if unb else (Color8(0xff, 0x4d, 0x6a) if heavy else Color8(0xff, 0xf0, 0xb8))
+	var w := center() + Vector3(0, 0.4, 0)
+	if model and model.weapon_r and is_instance_valid(model.weapon_r):
+		w = model.weapon_r.global_position
+	Fx.burst(game, w, c, 16 if heavy else 10, 2.5, 0.28)
+	if heavy:
+		Fx.flash(game, w, c, 4.0, 5.0, 0.22)
 
 
 const RMX := {
@@ -879,6 +967,13 @@ func _drive() -> void:
 
 func _tick_attack(dt: float, target: Player) -> void:
 	var st: Dictionary = atk["step"]
+	if float(atk.get("w", 0.0)) > 0.0:
+		atk["w"] = float(atk["w"]) - dt
+		_drive()
+		vel = vel.lerp(Vector3.ZERO, minf(1.0, dt * 8.0))
+		if float(atk["w"]) <= 0.0:
+			Sfx.swing(st.get("heavy", false), weapon)
+		return
 	atk["t"] = float(atk["t"]) + dt
 	_drive()
 	vel = vel.lerp(Vector3.ZERO, minf(1.0, dt * 8.0))
@@ -892,7 +987,7 @@ func _tick_attack(dt: float, target: Player) -> void:
 		if dd <= rng and absf(target.global_position.y - position.y) < 2.6:
 			if dd <= 0.5 or acos(clampf(v.normalized().dot(fwd()), -1.0, 1.0)) <= float(st["arc"]) / 2.0:
 				var heavy: bool = st.get("heavy", false)
-				target.hurt(float(st["dmg"]) * dmg_k, global_position, self, {"heavy": heavy})
+				target.hurt(float(st["dmg"]) * dmg_k, global_position, self, {"heavy": heavy, "unb": st.get("unb", false)})
 				target.velocity += v.normalized() * (7.0 if heavy else 3.0)
 	if atk.is_empty():
 		return
@@ -960,8 +1055,14 @@ func _sync(_dt: float) -> void:
 	model.rotation.y = yaw
 	if not atk.is_empty():
 		return
-	if guard_t > 0.0:
-		model.play("block", 0.12)
+	if guard_t > 0.0 and model.has_anim("block"):
+		# Pose de guardia quieta (blkPose de la web): el clip se sostiene en un
+		# cuadro y solo se mueve un instante al recibir un golpe.
+		var BV := [[0.06, 0.4, 0.45], [0.48, 0.3, 0.4]]
+		var v: Array = BV[_blk_k % BV.size()]
+		var u: float = Time.get_ticks_msec() / 1000.0 - _blk_hit
+		var bt: float = float(v[0]) + (float(v[1]) - float(v[0])) * sin(PI * u / float(v[2])) if u < float(v[2]) else float(v[0])
+		model.drive("block", bt)
 	elif vel.length() > 0.5:
 		model.play("run", 0.18, clampf(vel.length() / 6.4, 0.6, 1.4))
 	else:

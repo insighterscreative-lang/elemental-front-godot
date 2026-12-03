@@ -777,6 +777,9 @@ func hurt_ab(d: float, src, o: Dictionary) -> void:
 
 
 ## Recibir dano (TG.hit en la web).
+var hurt_n := 0  # golpes recibidos (pruebas)
+
+
 func hurt(amount: float, from: Vector3, src = null, o := {}) -> void:
 	if remote_pid != "":
 		# Al companero lo dana su propio juego: el anfitrion le avisa (hit)
@@ -785,6 +788,7 @@ func hurt(amount: float, from: Vector3, src = null, o := {}) -> void:
 		return
 	if dead or inv > 0.0:
 		return
+	hurt_n += 1
 	o = o.duplicate()
 	var d := amount
 	if game and game.abk:
@@ -794,12 +798,13 @@ func hurt(amount: float, from: Vector3, src = null, o := {}) -> void:
 		if d < 0.0:
 			return
 	var dot: bool = o.get("dot", false)
-	if float(sx.get("noBlk", 0.0)) > 0.0:
-		blocking = false
+	var blk_on := blocking
+	if float(sx.get("noBlk", 0.0)) > 0.0 or o.get("unb", false):
+		blk_on = false
 	var pwin := 0.2 * (1.0 + 0.1 * Game.card_lv(self, "refl"))
 	if float(sx.get("react", 0.0)) > 0.0:
 		pwin = maxf(0.32, pwin * 2.6)
-	if blocking and not dot:
+	if blk_on and not dot:
 		var v := Vector3(from.x - global_position.x, 0, from.z - global_position.z).normalized()
 		if v.dot(fwd_of(yaw)) > 0.3 and Time.get_ticks_msec() / 1000.0 - block_at < pwin:
 			# Bloqueo perfecto: no recibes dano

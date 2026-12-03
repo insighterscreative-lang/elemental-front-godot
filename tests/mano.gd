@@ -6,6 +6,8 @@ var t := 0.0
 var i := 0
 var jobs := []
 var out := "/tmp/mano"
+var anim := ""
+var wpn_ok := true
 
 func _ready() -> void:
 	var A := OS.get_cmdline_user_args()
@@ -16,6 +18,8 @@ func _ready() -> void:
 			models = a.substr(2).split(",")
 		if a.begins_with("w="):
 			wps = a.substr(2).split(",")
+		if a.begins_with("a="):
+			anim = a.substr(2)
 		if a.begins_with("o="):
 			out = a.substr(2)
 	for m in models:
@@ -48,13 +52,28 @@ func _next() -> void:
 	cm = CharacterModel.new()
 	add_child(cm)
 	cm.setup(j[0])
-	cm.set_weapon(j[1], "luz" if j[0] == "rayog" else j[0])
-	cm.play("idle", 0.0)
+	if j[1] != "-":
+		cm.set_weapon(j[1], "luz" if j[0] == "rayog" else j[0])
+	cm.play(anim if anim != "" else "idle", 0.0)
 	t = 0.0
 
 func _process(dt: float) -> void:
 	t += dt
 	if cm == null or cm.skel == null:
+		return
+	if anim != "":
+		var c0 := cm.global_position + Vector3(0, 1.0, 0)
+		var vv := [Vector3(0.0, 0.3, 3.2), Vector3(2.6, 0.3, 1.8), Vector3(0.6, 0.3, 3.0)]
+		var kk := int((t - 0.3) / 0.35)
+		if kk >= 0 and kk < vv.size():
+			cam.global_position = c0 + vv[kk]
+			cam.look_at(c0, Vector3.UP)
+			if t - 0.3 - kk * 0.35 > 0.25 and get_meta("s%d" % kk, -1) != i:
+				set_meta("s%d" % kk, i)
+				_shot(str(kk))
+		if t > 0.3 + vv.size() * 0.35:
+			i += 1
+			_next()
 		return
 	var hb := cm._bone("RightHand")
 	var hp := cm.skel.global_transform * cm.skel.get_bone_global_pose(hb).origin

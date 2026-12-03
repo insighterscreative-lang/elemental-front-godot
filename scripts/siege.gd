@@ -980,7 +980,9 @@ func tick(dt: float) -> void:
 				R = 2.5
 			a.tgt = _nearest(a, R)
 			a.tgt_pl = false
-			if a.team == 1 and pl_alive:
+			# En la web la multitud no ataca al jugador: solo el rival del
+			# circulo (luchador completo) y las flechas.
+			if false and a.team == 1 and pl_alive:
 				var dpx := pp.x - a.x
 				var dpz := pp.z - a.z
 				var dp := dpx * dpx + dpz * dpz

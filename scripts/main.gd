@@ -1398,7 +1398,12 @@ func _sg_test3(_dt: float) -> void:
 	if at.call(3.0):
 		print("SGTEST3 reales=", siege.reals.size(), " duelo=", siege.duel_real != null, " ring=", not siege.ring.is_empty(), " parejas=", siege.pairs.size())
 		_shot("d1_duelo")
-	if at.call(3.5):
+		player.hurt_n = 0
+		player.max_hp = 99999
+		player.hp = 99999
+	if at.call(13.0):
+		print("SGTEST3 duelo 10 s: golpes al jugador=", player.hurt_n)
+	if at.call(13.5):
 		if siege.duel_real:
 			siege.duel_real.hp = 0.0
 			siege.duel_real._die_now()
@@ -1415,9 +1420,9 @@ func _sg_test3(_dt: float) -> void:
 				a.x = player.global_position.x + 3.0
 				a.z = player.global_position.z + 3.0
 				break
-	if at.call(8.0):
+	if at.call(18.0):
 		print("SGTEST3 parejas=", siege.pairs.size())
-	if at.call(9.0):
+	if at.call(19.0):
 		# Esperar a que los ejercitos choquen y pararse cerca de una pelea
 		var n := 0
 		var eng := 0
@@ -1436,8 +1441,12 @@ func _sg_test3(_dt: float) -> void:
 				player.global_position = Vector3(a.x + 12.0, 0.1, a.z + 6.0)
 				break
 		print("SGTEST3 trabados=", eng, " ticks=", n)
-	if at.call(13.0):
+		player.hurt_n = 0
+		player.max_hp = 99999
+		player.hp = 99999
+	if at.call(23.0):
 		print("SGTEST3 parejas tras choque=", siege.pairs.size())
+		print("SGTEST3 golpes al jugador en 4 s=", player.hurt_n)
 		var pp := player.global_position
 		var c0 := 0
 		var c1 := 0
@@ -1462,7 +1471,7 @@ func _sg_test3(_dt: float) -> void:
 				var sz: Vector3 = ab.size * (n as Node3D).global_basis.get_scale()
 				if sz.x > 4.0 and sz.z > 4.0:
 					print("SGTEST3 grande ", n.get_path(), " ", n.get_class(), " ", sz)
-	if at.call(13.5):
+	if at.call(23.5):
 		get_tree().quit()
 
 
