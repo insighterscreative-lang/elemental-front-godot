@@ -3,6 +3,9 @@ extends CanvasLayer
 ## en GitHub, la descarga mostrando el progreso y reinicia el juego ya
 ## actualizado. Solo funciona en el .exe exportado para Windows.
 
+## Avisa cuando no hay nada que actualizar (o fallo) para cargar el juego
+signal listo
+
 const BASE := "https://github.com/insighterscreative-lang/elemental-front-godot/releases/download/ultima/"
 
 var _http: HTTPRequest
@@ -20,9 +23,8 @@ var _t := 0.0
 func _ready() -> void:
 	layer = 120
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	if not OS.has_feature("windows") or not OS.has_feature("template"):
-		return
-	if BuildVer.SHA == "dev":
+	if not OS.has_feature("windows") or not OS.has_feature("template") or BuildVer.SHA == "dev" or Game.autotest:
+		_done.call_deferred()
 		return
 	_exe = OS.get_executable_path()
 	_new = _exe + ".nuevo"
@@ -35,23 +37,30 @@ func _ready() -> void:
 	_http.timeout = 8.0
 	add_child(_http)
 	_http.request_completed.connect(_on_version)
+	_build_ui()
+	_st.text = "BUSCANDO ACTUALIZACIONES"
+	_bar.visible = false
+	_pc.text = ""
 	if _http.request(BASE + "version.txt") != OK:
 		_http.queue_free()
+		_done()
 
 
 func _on_version(res: int, code: int, _h: PackedStringArray, body: PackedByteArray) -> void:
 	_http.queue_free()
 	if res != HTTPRequest.RESULT_SUCCESS or code != 200:
+		_done()
 		return
 	var remota := body.get_string_from_utf8().strip_edges()
 	if remota.length() < 7 or remota == BuildVer.SHA:
+		_done()
 		return
 	_start_download()
 
 
 func _start_download() -> void:
-	_build_ui()
-	get_tree().paused = true
+	_st.text = "ACTUALIZANDO"
+	_bar.visible = true
 	_dl = HTTPRequest.new()
 	_dl.download_file = _new
 	_dl.download_chunk_size = 262144
@@ -76,44 +85,81 @@ func _process(dt: float) -> void:
 
 
 func _on_exe(res: int, code: int, _h: PackedStringArray, _b: PackedByteArray) -> void:
+	var tot := _dl.get_body_size()
 	_dl.queue_free()
 	_dl = null
 	if res != HTTPRequest.RESULT_SUCCESS or code != 200:
-		_fail()
+		_fail("descarga %d/%d" % [res, code])
 		return
 	var f := FileAccess.open(_new, FileAccess.READ)
-	if f == null or f.get_length() < 1048576:
-		_fail()
+	if f == null:
+		_fail("archivo")
 		return
+	var n := f.get_length()
 	f.close()
+	if n < 1048576 or (tot > 0 and n != tot):
+		_fail("incompleto %d/%d" % [n, tot])
+		return
 	_st.text = "INSTALANDO"
 	_bar.value = 100.0
 	_pc.text = "Reiniciando el juego..."
-	await get_tree().create_timer(0.4).timeout
-	# Windows deja renombrar el .exe que esta abierto: se aparta el actual y
-	# el nuevo toma su lugar
-	if DirAccess.rename_absolute(_exe, _old) != OK:
-		_fail()
-		return
-	if DirAccess.rename_absolute(_new, _exe) != OK:
+	# El antivirus suele revisar el archivo recien bajado y lo deja ocupado
+	# unos segundos: se reintenta antes de rendirse
+	var ok := false
+	for i in 16:
+		await get_tree().create_timer(0.5).timeout
+		var e1 := DirAccess.rename_absolute(_exe, _old)
+		if e1 != OK:
+			_log("apartar exe intento %d error %d" % [i, e1])
+			continue
+		var e2 := DirAccess.rename_absolute(_new, _exe)
+		if e2 == OK:
+			ok = true
+			break
+		_log("poner nuevo intento %d error %d" % [i, e2])
 		DirAccess.rename_absolute(_old, _exe)
-		_fail()
+	if ok:
+		OS.create_process(_exe, [])
+		get_tree().quit()
 		return
-	OS.create_process(_exe, [])
+	# Plan B: al cerrar el juego, un comando de Windows cambia el archivo y
+	# vuelve a abrir el juego
+	var bat := OS.get_user_data_dir().path_join("actualizar.bat")
+	var w := FileAccess.open(bat, FileAccess.WRITE)
+	if w == null:
+		_fail("bat")
+		return
+	var ne := _new.replace("/", "\\")
+	var ex := _exe.replace("/", "\\")
+	w.store_string("@echo off\r\nset n=0\r\n:loop\r\nping -n 2 127.0.0.1 >nul\r\nmove /y \"%s\" \"%s\" >nul 2>&1\r\nif not errorlevel 1 goto ok\r\nset /a n+=1\r\nif %%n%% lss 40 goto loop\r\nexit /b 1\r\n:ok\r\nstart \"\" \"%s\"\r\n" % [ne, ex, ex])
+	w.close()
+	_log("plan b " + bat)
+	OS.create_process("cmd.exe", ["/c", bat.replace("/", "\\")])
 	get_tree().quit()
 
 
-func _fail() -> void:
+func _log(t: String) -> void:
+	var p := "user://actualizacion.log"
+	var f := FileAccess.open(p, FileAccess.READ_WRITE) if FileAccess.file_exists(p) else FileAccess.open(p, FileAccess.WRITE)
+	if f:
+		f.seek_end()
+		f.store_line(Time.get_datetime_string_from_system() + " " + t)
+		f.close()
+
+
+func _fail(why := "") -> void:
+	_log("fallo " + why)
 	if FileAccess.file_exists(_new):
 		DirAccess.remove_absolute(_new)
 	if _st:
 		_st.text = "NO SE PUDO ACTUALIZAR"
-		_pc.text = "Se intentara de nuevo la proxima vez"
-	await get_tree().create_timer(2.0).timeout
-	get_tree().paused = false
-	if _root:
-		_root.queue_free()
-		_root = null
+		_pc.text = "Se intentara de nuevo la proxima vez" + ("  (" + why + ")" if why != "" else "")
+	await get_tree().create_timer(3.0).timeout
+	_done()
+
+
+func _done() -> void:
+	listo.emit()
 
 
 func _build_ui() -> void:

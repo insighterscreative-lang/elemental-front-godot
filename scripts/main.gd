@@ -122,8 +122,6 @@ var shop_wait_t := 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
-	if not Game.autotest:
-		add_child(preload("res://scripts/updater.gd").new())
 	world_env = WorldEnvironment.new()
 	add_child(world_env)
 	sun = DirectionalLight3D.new()
