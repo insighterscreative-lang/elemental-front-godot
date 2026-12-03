@@ -357,6 +357,7 @@ func _physics_process(dt: float) -> void:
 		on_ground = false
 		Sfx.play("jump")
 		jumps += 1
+		BotStyle.rec("jumps")
 		if model:
 			model.play("jump", 0.1)
 
@@ -441,6 +442,7 @@ func _physics_process(dt: float) -> void:
 func _start_dash(d: Vector3) -> void:
 	if dash_cd > 0.0 or not dash.is_empty():
 		return
+	BotStyle.rec("dash")
 	var p: Array = DASH.get(el, DASH["luz"])
 	var dist: float = p[0]
 	var dur: float = p[1]
@@ -590,6 +592,7 @@ func _melee_hit(st: Dictionary) -> void:
 			Sfx.hit(st.get("heavy", false), weapon)
 	if cands.is_empty():
 		return
+	BotStyle.rec("hit")
 	cands.sort_custom(func(a, b): return a["d"] < b["d"])
 	var mode: String = WP[weapon]["mode"]
 	var tg := []
@@ -642,6 +645,7 @@ func _imbue() -> void:
 		Sfx.play("block", -8.0)
 		return
 	imb_cd = 12.0
+	BotStyle.rec("imbue")
 	if el == "luz" and (weapon == "lanza" or weapon == "martillo"):
 		var p := global_position
 		var c := Game.el_color("luz")

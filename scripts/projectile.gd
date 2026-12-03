@@ -9,6 +9,9 @@ var life := 4.0
 var hostile := true  # true: dana al jugador; false: dana enemigos
 var color := Color.WHITE
 var game
+var grav := 0.0
+var root := 0.0  # inmoviliza al jugador al acertar (lanza arrojada)
+var on_end: Callable  # al terminar, con la posicion final
 
 
 func setup(g, from: Vector3, dir: Vector3, speed: float, damage: float, c: Color, r: float, is_hostile := true) -> void:
@@ -42,19 +45,28 @@ func setup(g, from: Vector3, dir: Vector3, speed: float, damage: float, c: Color
 	position = from
 
 
+func _end() -> bool:
+	if on_end.is_valid():
+		on_end.call(position)
+	return false
+
+
 func tick(dt: float) -> bool:
 	life -= dt
+	vel.y -= grav * dt
 	position += vel * dt
 	if life <= 0.0 or position.y < -0.2 or Vector2(position.x, position.z).length() > 45.0:
-		return false
+		return _end()
 	if hostile:
 		var p: Player = game.player
 		if not p.dead:
 			var c := p.global_position + Vector3(0, 1.0, 0)
 			if position.distance_to(c) < radius + 0.55:
 				p.hurt(dmg, position)
+				if root > 0.0:
+					p.root_t = maxf(p.root_t, root)
 				Fx.burst(game, position, color, 8, 3.0)
-				return false
+				return _end()
 	else:
 		for e in game.enemies:
 			if e.alive and position.distance_to(e.center()) < radius + float(e.def["radius"]):

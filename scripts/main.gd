@@ -351,6 +351,7 @@ func start_game() -> void:
 	powers.reset()
 	player.hp = player.max_hp
 	duel_round = 0
+	BotStyle.brain_init()
 	duel_a = 0
 	duel_b = 0
 	if joust:
@@ -964,6 +965,27 @@ func _shots(dt: float) -> void:
 				_test_t = 0.0
 				_test_step = 100
 				return
+			if _test_t > 2.0 and "--ia" in OS.get_cmdline_user_args() and not has_meta("ia0"):
+				set_meta("ia0", true)
+				var A := OS.get_cmdline_user_args()
+				Game.sel_mode = "duelo"
+				for a in A:
+					if a in ["duelo", "oleadas", "jefes"]:
+						Game.sel_mode = a
+				Game.sel_el = "luz"
+				Game.sel_wp = "espada"
+				Game.sel_fac = "horda"
+				for a in A:
+					if a.begins_with("fac="):
+						Game.sel_fac = a.substr(4)
+				start_game()
+				_test_t = 0.0
+				_test_step = 999
+				player.input_enabled = false
+				player.max_hp = 999999.0
+				player.hp = 999999.0
+				Fighter.STAT.clear()
+				set_meta("ia_t", 0.0)
 			if _test_t > 2.0 and "--atk" in OS.get_cmdline_user_args():
 				Game.sel_mode = "entreno"
 				Game.sel_el = "rayo"
@@ -1661,6 +1683,8 @@ func _revive_player() -> void:
 
 ## Fin de partida (gameOver y duelOver de la web)
 func _game_over(win: bool) -> void:
+	if Game.sel_mode == "duelo":
+		BotStyle.commit()
 	wave_state = "over"
 	player.input_enabled = false
 	var lab := "OLEADA"
@@ -1812,7 +1836,8 @@ func _next_duel() -> void:
 	enemies.append(f)
 	wave_state = "duel"
 	if hud:
-		hud.banner("RONDA %d" % duel_round, "")
+		var tn := str(BotStyle.BR.get("taunt", "")) if Game.sel_mode == "duelo" and duel_round > 1 else ""
+		hud.banner("RONDA %d" % duel_round, tn.to_upper())
 
 
 func enemy_shoot(from: Vector3, dir: Vector3, speed: float, dmg: float, c: Color, r: float, net_echo := true) -> void:
@@ -1891,6 +1916,8 @@ func on_player_dead() -> void:
 		return
 	if Game.sel_mode in ["duelo", "entreno"]:
 		duel_b += 1
+		if Game.sel_mode == "duelo":
+			BotStyle.brain_round(false, player.el)
 	if hud:
 		if Game.sel_mode == "duelo":
 			hud.banner("DERROTA", "RONDA %d" % duel_round)
@@ -1935,6 +1962,24 @@ func _tick_play(dt: float) -> void:
 			_sur_t = 0.25
 			_sur_slots()
 	var alive_n := 0
+	if has_meta("ia_t"):
+		set_meta("ia_t", float(get_meta("ia_t")) + dt)
+		player.hp = 999999.0
+		if float(get_meta("ia_t")) > 30.0 and not has_meta("ia_done"):
+			set_meta("ia_done", true)
+			var ne := 0
+			for e in enemies:
+				if is_instance_valid(e) and e.alive:
+					ne += 1
+			print("IATEST modo=", Game.sel_mode, " enemigos=", ne, " golpes_al_jugador=", player.hurt_n, " stats=", Fighter.STAT)
+			get_tree().quit()
+	if Game.sel_mode == "duelo" and not net.in_game and not player.dead:
+		BotStyle.rec_tick(dt, player, enemies)
+		var md := 1e9
+		for e in enemies:
+			if is_instance_valid(e) and e.alive:
+				md = minf(md, e.position.distance_to(player.global_position))
+		BotStyle.brain_tick(dt, player, md)
 	for i in range(enemies.size() - 1, -1, -1):
 		var e = enemies[i]
 		if not is_instance_valid(e):
@@ -1969,6 +2014,8 @@ func _tick_play(dt: float) -> void:
 		if alive_n == 0 and not player.dead:
 			wave_state = "duel_won"
 			duel_a += 1
+			if Game.sel_mode == "duelo":
+				BotStyle.brain_round(true, player.el)
 			duel_t = 3.0
 			if hud:
 				hud.banner("VICTORIA", "RONDA %d" % duel_round)

@@ -39,6 +39,8 @@ var combo_t := 0.0
 var think := 0.0
 var strafe := 1.0
 var fac := ""
+var no_el := false  # enanos, bandidos y orcos no usan elementos
+var _troop_r := ""
 var react_s := 0.3  # tiempo de reaccion (style.react de la web)
 var guard_tt := 0.2  # tendencia a bloquear (TT.guard de la web)
 var dodge_tt := 0.35
@@ -92,7 +94,7 @@ func setup(g, element: String, wp: String, at: Vector3) -> void:
 	game = g
 	el = element
 	weapon = wp
-	def["glow"] = Game.el_color(el)
+	def["glow"] = _col()
 	position = at
 	model = CharacterModel.new()
 	add_child(model)
@@ -118,8 +120,18 @@ func setup_troop(g, key: String, wave: int, at: Vector3, force := {}) -> void:
 		w = str(force["wp"])
 	wp_model = w
 	weapon = {"hacha": "espada", "baculo": "arco"}.get(w, w)
-	fac = Game.sel_fac
+	fac = uk.split(".")[0] if "." in uk else Game.sel_fac
+	# Elementos por bando: Camelot varios, elfos solares luz, elfos oscuros y
+	# demonios oscuridad; enanos, bandidos y orcos no usan elementos.
+	match fac:
+		"elfos_sol":
+			el = "luz"
+		"elfos_osc", "demonios":
+			el = "oscuridad"
+		"enanos", "bandidos", "horda":
+			no_el = true
 	var r: String = u["r"]
+	_troop_r = r
 	is_boss = r == "jefe"
 	unit_name = str(u["n"])
 	hp = float(u["hp"]) * (1.0 + (wave - 1) * 0.08)
@@ -127,7 +139,7 @@ func setup_troop(g, key: String, wave: int, at: Vector3, force := {}) -> void:
 	dmg_k = {"tropa": 0.45, "arquero": 0.5, "apoyo": 0.5, "elite": 0.7, "jefe": 0.9}.get(r, 0.5)
 	def["speed"] = 5.2 if r != "elite" else 4.6
 	def["score"] = {"tropa": 10, "arquero": 12, "apoyo": 15, "elite": 35, "jefe": 300}.get(r, 10)
-	def["glow"] = Game.el_color(el)
+	def["glow"] = _col()
 	position = at
 	model = CharacterModel.new()
 	add_child(model)
@@ -179,7 +191,7 @@ func setup_siege(g, type: String, at: Vector3, yaw0: float, hp0: float, dk: floa
 	dmg_k = dk
 	def["speed"] = 5.2
 	def["score"] = 10
-	def["glow"] = Game.el_color(el)
+	def["glow"] = _col()
 	position = at
 	yaw = yaw0
 	model = CharacterModel.new()
@@ -201,6 +213,11 @@ func setup_siege(g, type: String, at: Vector3, yaw0: float, hp0: float, dk: floa
 	dodge_tt = 0.0
 	var mk := str(vk[0])
 	fac = "horda" if (mk.contains("orco") or mk.contains("ogro") or mk.contains("duende")) else ("demonios" if (mk.contains("demonio") or mk.contains("vanguardia")) else "camelot")
+	if fac == "horda":
+		no_el = true
+	elif fac == "demonios":
+		el = "oscuridad"
+	def["glow"] = _col()
 
 
 ## Jefe: El General del Norte (startJefes de la web), 4 fases.
@@ -257,7 +274,7 @@ func _finish_setup() -> void:
 	_bar_bg = _quad(Color(0, 0, 0, 0.6), Vector2(0.07, 0.007))
 	_bar_bg.position.y = h
 	add_child(_bar_bg)
-	_bar = _quad(Game.el_color(el), Vector2(0.068, 0.005))
+	_bar = _quad(_col(), Vector2(0.068, 0.005))
 	_bar.position.y = h
 	add_child(_bar)
 	# Aro de vida y de ataque bajo los pies (fRing de la web)
@@ -331,6 +348,7 @@ func hit(amount: float, o: Dictionary) -> float:
 		if v.normalized().dot(fwd()) > 0.3:
 			d = game.abk.guard_hit(self, d, game.player.weapon, o.get("heavy", false), game.player) if game.abk else d * 0.25
 			Sfx.play("block")
+			blocked = true
 			_blk_hit = Time.get_ticks_msec() / 1000.0
 			_blk_k += 1
 			Fx.burst(game, center() + fwd() * 0.5, Color(1, 0.9, 0.6), 10, 4.0, 0.25)
@@ -339,6 +357,21 @@ func hit(amount: float, o: Dictionary) -> float:
 				game.abk.spasm_pop(self, game.player)
 	if rem:
 		return _rem_hit(d, o, col)
+	# Escudo de magia (botMitigate)
+	if msh_on and not msh_broken and not o.get("dot", false):
+		msh -= d
+		if msh <= 0.0:
+			d = -msh
+			msh = 0.0
+			msh_broken = true
+			msh_on = false
+			Fx.burst(game, center(), Game.el_color("magia"), 30, 5.0, 0.5)
+		else:
+			d = 0.0
+	if not o.get("dot", false) and d > 0.0:
+		pressured()
+	if _is_duel() and d > 0.0 and (src == null or src == game.player):
+		BotStyle.brain_dealt(d, o)
 	hp -= d
 	_phase_check()
 	if o.has("knock"):
@@ -651,7 +684,7 @@ func tick(dt: float, target: Player, _others: Array) -> void:
 	position += kb * dt
 	kb *= exp(-5.0 * dt)
 	var g0: float = float(perch["top"]) if not perch.is_empty() else 0.0
-	if air or position.y > g0:
+	if fly_t <= 0.0 and (air or position.y > g0):
 		vy -= 22.0 * dt
 		position.y += vy * dt
 		if position.y <= g0:
@@ -668,7 +701,7 @@ func tick(dt: float, target: Player, _others: Array) -> void:
 		var to_n := Vector3(nt.x - position.x, 0, nt.z - position.z)
 		if to_n.length() > 0.01:
 			dir = to_n.normalized()
-	if stun > 0.0 or air or target.dead or launch_t > 0.0:
+	if stun > 0.0 or (air and fly_t <= 0.0) or target.dead or launch_t > 0.0:
 		vel *= 0.85
 		atk = {}
 		_sync(dt)
@@ -693,121 +726,1262 @@ func tick(dt: float, target: Player, _others: Array) -> void:
 	if root_t > 0.0:
 		vel = Vector3.ZERO
 
+	_ai(dt, target, d, dir, tp)
+
+
+# ------------------------------------------------------------------
+# Inteligencia completa de los bots (humanAI de la web y sus ayudantes:
+# botShift, botLunge, botEvade, botPressured, botImbue, unstick, sgTokOK,
+# surSlots, pvePattern, botCue, chgOK)
+# ------------------------------------------------------------------
+
+var S := {}  # estilo (botStyle)
+var TT := {}  # tacticas (TT)
+var mode := "neutral"
+var mode_t := 0.0
+var combo_left := 0
+var counter := false
+var react_q: Array = []
+var evade_t := 0.0
+var feint_t := 0.0
+var close_t := 0.0
+var chase_hit := 0.0
+var kite := 0
+var away_t := 0.0
+var dash_was_close := false
+var lunge_atk := false
+var sprint_t := 0.0
+var fly_t := 0.0
+var chase_fly := false
+var chase_mob := false
+var wind_t := 0.0
+var charging := false
+var charge_t := 0.0
+var retreat_cd := 0.0
+var blocked := false
+var guard_at := -9.0
+var press_n := 0
+var press_at := -9.0
+var press_busy := false
+var seen_proj := {}
+var circ_t := 0.0
+var circ_dir := 1.0
+var circ_r := 4.0
+var orb_s := {}
+var far_t := 0.0
+var has_spear := true
+var spear_at = null
+var spear_node: Node3D
+var spear_cd := 0.0
+var knives := 6
+var knife_t := 0.0
+var chg_next := 0.0
+var earth_buff := 0.0
+var ult_ready_t := -1.0
+var el_move := true
+var cast_t := 0.0
+var imbue_t := 0.0
+var imb_cd := 0.0
+var draw_t := 0.0
+var shot_cd := 0.0
+var msh := 150.0
+var msh_on := false
+var msh_t := 0.0
+var msh_broken := false
+var _stk := {}
+var _un_t := 0.0
+var _un_d := Vector3.ZERO
+var _us := {}
+var _rayo_hit := false
+var _pv_lw := -9.0
+static var PV := {"chgG": -9.0, "slT": -9.0}
+static var STAT := {}  # contadores para las pruebas
+var _pg := false
+var _pmode := ""
+
+
+static func st(k: String) -> void:
+	STAT[k] = int(STAT.get(k, 0)) + 1
+const FISTS := {"t": 0.42, "hit": 0.18, "dmg": 9.0, "range": 1.6, "arc": 1.2, "pose": "fhA"}
+const HAMMER_HEAVY := {"t": 0.6, "hit": 0.16, "dmg": 85.0, "range": 3.2, "arc": 0.9, "pose": "m3", "heavy": true}
+
+
+## Color del luchador: gris acero si su bando no usa elementos
+func _col() -> Color:
+	return Color8(0xc8, 0xcc, 0xd2) if no_el else Game.el_color(el)
+
+
+func _now() -> float:
+	return Time.get_ticks_msec() / 1000.0
+
+
+func _is_duel() -> bool:
+	return Game.sel_mode == "duelo"
+
+
+func _is_pve() -> bool:
+	return Game.sel_mode in ["oleadas", "jefes", "asedio"]
+
+
+func _ol() -> bool:
+	return Game.sel_mode == "oleadas" or Game.sel_mode == "jefes"
+
+
+## Estilo y tacticas iniciales segun el tipo de luchador
+func ai_init() -> void:
+	S = BotStyle.make()
+	TT = BotStyle.TDEF.duplicate()
+	if sg_type != "":
+		# sgSimple de la web
+		S = BotStyle.DEF.duplicate()
+		S.merge({"dashRate": 0.0, "dodgeThreat": 0.0, "jumpRate": 0.0, "qRate": 0.0, "eRate": 0.0, "imbueRate": 0.0, "retreatHp": 0.0, "prefDist": 1.6, "comboLen": 2.0, "aggr": 0.75, "ultPatience": 99.0}, true)
+		S["react"] = maxf(float(BotStyle.DEF["react"]), 0.45)
+		S["aimErr"] = maxf(float(BotStyle.DEF["aimErr"]), 0.3)
+		TT.merge({"aggression": 0.75, "dodge": 0.0, "guard": 0.06, "ability": 0.0, "focus": 1.0, "retreat": 0.0, "flank": 0.0}, true)
+		no_ab = true
+		el_move = false
+		return
+	if uk != "":
+		var K := BotStyle.wave_k(game.wave if game and "wave" in game else 1)
+		var r := str(_troop_r)
+		var unit := uk.split(".")[1].split("~")[0] if "." in uk else uk
+		var ab := (fac == "camelot" and unit in ["elemental", "jefe"]) or fac in ["elfos_sol", "elfos_osc"]
+		if no_el:
+			ab = false
+		no_ab = not ab
+		el_move = (ab or fac == "demonios") and not no_el
+		TT.merge({"aggression": float(K["agg"]) * (0.8 if r == "arquero" else 1.0), "dodge": K["dodge"], "guard": K["guard"], "ability": 0.6 if ab else 0.0, "focus": 0.45, "retreat": 0.0, "flank": 0.5}, true)
+		if Game.sel_mode == "oleadas" and BotStyle.FAC_TT.has(fac):
+			TT.merge(BotStyle.FAC_TT[fac], true)
+		S["react"] = maxf(float(S["react"]), float(K["react"]))
+		S["aimErr"] = maxf(float(S["aimErr"]), float(K["aim"]))
+		S["aggr"] = minf(float(S["aggr"]), 0.3 + float(K["agg"]) * 0.6)
+		S["imbueRate"] = 0.35 if ab else 0.0
+		S["dashRate"] = minf(float(S["dashRate"]), 0.25 + float(K["agg"]) * 0.3)
+	if _is_duel():
+		TT = BotStyle.brain_t()
+	cd_q = randf_range(1.0, 3.0)
+	cd_e = randf_range(2.0, 5.0)
+
+
+func _react_push(t: float, fn: Callable) -> void:
+	react_q.append([t, fn])
+
+
+## Lo golpearon: si recibe dos golpes seguidos reacciona (botPressured)
+func pressured() -> void:
+	if hp <= 0.0 or (weapon == "martillo" and (not atk.is_empty() or charging)):
+		return
+	var now := _now()
+	press_n = (press_n if now - press_at < 1.3 else 0) + 1
+	press_at = now
+	if press_n < 2 or press_busy:
+		return
+	press_busy = true
+	press_n = 0
+	_react_push(float(S.get("react", 0.26)) * randf_range(0.8, 1.2), func():
+		press_busy = false
+		if not alive or game == null or game.player == null:
+			return
+		var t = game.player
+		var v := Vector3(t.global_position.x - position.x, 0, t.global_position.z - position.z)
+		var dd := v.length()
+		var dr := v / dd if dd > 0.0 else Vector3(0, 0, 1)
+		var r := randf()
+		if _is_duel() and weapon == "dagas":
+			atk = {}
+			_evade(t, dd, dr)
+			return
+		if r < 0.4:
+			atk = {}
+			counter = true
+			combo_t = -1.0
+			mode = "engage"
+			combo_left = 3
+			mode_t = 2.5
+		elif r < 0.75 and dash_cd <= 0.0:
+			atk = {}
+			_shift(t, dd, dr, "dodge")
+			counter = true
+			mode = "engage"
+			combo_left = 2
+			mode_t = 2.5
+		elif guard_broken_t <= 0.0:
+			atk = {}
+			guard_t = 0.45
+			guard_at = _now() if randf() < 0.3 else _now() - 0.3)
+
+
+func _no_back() -> bool:
+	return Game.sel_mode == "oleadas" and Player.WP.get(weapon, {}).get("mode", "melee") != "ranged"
+
+
+## Movimiento propio de cada elemento para esquivar, alejarse o acercarse (botShift)
+func _shift(t, d: float, dr: Vector3, purpose: String) -> bool:
+	if purpose == "away" and _no_back():
+		purpose = "dodge"
+	var ok := _shift_(t, d, dr, purpose)
+	if ok:
+		Fighter.st("mov_" + purpose)
+	if ok and not dash.is_empty() and _is_duel():
+		dash_cd = 0.95
+	if ok and purpose == "close" and not dash.is_empty():
+		dash_was_close = true
+	if ok:
+		if not dash.is_empty() and not dash.has("_s"):
+			dash["_s"] = true
+			dash["t"] = float(dash["t"]) * 0.8 * (0.75 if weapon == "arco" else 1.0)
+		if launch_t >= 0.79:
+			launch_v *= 0.78 if weapon == "arco" else 0.88
+		if weapon == "arco":
+			dash_cd *= 1.6
+	return ok
+
+
+func _mk_dash(bd: Vector3, dist: float, dur: float, plain := false) -> void:
+	dash = {"dir": bd.normalized(), "v": dist / dur, "t": dur, "plain": plain}
+
+
+func _shift_(t, d: float, dr: Vector3, purpose: String) -> bool:
+	if float(sx.get("noDash", 0.0)) > 0.0 or Game.sel_mode == "asedio":
+		return false
+	if dash_cd > 0.0 or root_t > 0.0:
+		return false
+	var side := Vector3(-dr.z, 0, dr.x) * (1.0 if randf() < 0.5 else -1.0)
+	var bd := (side - dr * 0.3).normalized() if purpose == "dodge" else (-dr if purpose == "away" else dr)
+	if uk != "" and not el_move:
+		if purpose == "close":
+			return false
+		_mk_dash(bd, 3.2 if purpose == "dodge" else 4.5, 0.26, true)
+		dash_cd = 1.5
+		return true
+	var c := _col()
+	match el:
+		"rayo":
+			if purpose == "close" and stam > 40.0:
+				sprint_t = 1.2
+				dash_cd = 1.6
+				return true
+			_mk_dash(bd, 6.5, 0.14)
+			dash_cd = 1.8
+			_rayo_hit = false
+		"fuego":
+			if purpose == "close" and stam > 35.0 and d > 10.0:
+				fly_t = 1.4
+				dash_cd = 1.0
+				return true
+			_mk_dash(bd, 5.6, 0.2)
+			dash_cd = 1.2
+		"tierra":
+			launch_v = bd * (9.0 if purpose == "dodge" else 12.5)
+			vy = 8.4
+			position.y += 0.01
+			air = true
+			launch_t = 0.8
+			earth_buff = 2.2
+			dash_cd = 1.6
+			Fx.burst(game, position - bd * 0.4, c, 10, 3.0, 0.4)
+			return true
+		"aire":
+			if wind_t > 0.0:
+				launch_v = bd * 15.0
+				vy = 7.8
+				position.y += 0.01
+				air = true
+				launch_t = 0.8
+				wind_t = 0.0
+				dash_cd = 2.2
+				Fx.burst(game, position, c, 12, 4.0, 0.4)
+				return true
+			wind_t = 4.0
+			dash_cd = 0.5
+			return true
+		"luz":
+			_mk_dash(bd, 3.8, 0.15)
+			dash_cd = 0.55
+		"oscuridad":
+			_mk_dash(bd, minf(12.0, d - 2.0) if purpose == "close" else 6.0, 0.22)
+			dash_cd = 1.2
+		"magia":
+			return false
+		_:
+			_mk_dash(bd, 5.0, 0.2)
+			dash_cd = 1.2
+	return true
+
+
+## Embestida hacia donde va el rival (botLunge)
+func _lunge(t, range_: float) -> bool:
+	var tv: Vector3 = t.velocity if "velocity" in t else Vector3.ZERO
+	var P := Vector3(t.global_position.x + tv.x * 0.3, 0, t.global_position.z + tv.z * 0.3)
+	var v := Vector3(P.x - position.x, 0, P.z - position.z)
+	var L := v.length() - range_ * 0.55
+	if L < 0.8 or dash_cd > 0.0 or root_t > 0.0:
+		return false
+	v = v.normalized()
+	var dist := minf(7.5, L)
+	_mk_dash(v, dist, 0.16 + dist * 0.02, uk != "" and not el_move)
+	dash_cd = 1.5
+	lunge_atk = true
+	dash_was_close = true
+	yaw = atan2(v.x, v.z)
+	return true
+
+
+func _evade(t, d: float, dr: Vector3) -> void:
+	guard_t = 0.0
+	mode = "neutral"
+	mode_t = randf_range(0.7, 1.3)
+	combo_left = 0
+	if not atk.is_empty() and float(atk.get("w", 0.0)) > 0.0:
+		atk = {}
+	if dash_cd <= 0.0 and randf() < 0.6 and _shift(t, d, dr, "dodge" if randf() < 0.5 else "away"):
+		return
+	evade_t = randf_range(0.4, 0.6)
+
+
+func _chg_ok() -> bool:
+	return _now() >= chg_next and _now() >= float(PV["chgG"])
+
+
+func _chg_use() -> void:
+	chg_next = _now() + randf_range(8.0, 12.0)
+	PV["chgG"] = _now() + (randf_range(3.5, 5.0) if Game.sel_mode == "asedio" else randf_range(2.5, 4.0))
+
+
+func _imbue() -> void:
+	if no_el or weapon == "arco" or imb_cd > 0.0 or imbue_t > 0.0:
+		return
+	imb_cd = 14.0
+	imbue_t = 8.0
+	Fx.burst(game, center(), _col(), 20, 4.0, 0.5)
+
+
+## Sale de un atasco contra una pared o un grupo (unstick)
+func _unstick(dt: float, t) -> void:
+	if not alive or not dash.is_empty() or not atk.is_empty() or position.y > 0.05:
+		return
+	if _us.is_empty():
+		_us = {"x": position.x, "z": position.z, "t": 0.0, "dt": 0.0, "side": 1.0 if randf() < 0.5 else -1.0, "tries": 0}
+	var want := Vector2(vel.x, vel.z).length()
+	_us["t"] = float(_us["t"]) + dt
+	if float(_us["t"]) >= 1.2:
+		var mv := Vector2(position.x - float(_us["x"]), position.z - float(_us["z"])).length()
+		var far := Vector2(t.global_position.x - position.x, t.global_position.z - position.z).length() > 3.0
+		if mv < 0.35 and far and (want > 0.4 or mode == "engage"):
+			_us["dt"] = 1.6
+			_us["tries"] = int(_us["tries"]) + 1
+			if int(_us["tries"]) > 2:
+				_us["side"] = -float(_us["side"])
+				_us["tries"] = 0
+		else:
+			_us["tries"] = 0
+		_us["t"] = 0.0
+		_us["x"] = position.x
+		_us["z"] = position.z
+	if float(_us["dt"]) > 0.0:
+		_us["dt"] = float(_us["dt"]) - dt
+		var dd := Vector3(t.global_position.x - position.x, 0, t.global_position.z - position.z)
+		if dd.length_squared() < 0.01:
+			dd = Vector3(0, 0, 1)
+		dd = dd.normalized()
+		var sd := float(_us["side"])
+		var side := Vector3(-dd.z * sd, 0, dd.x * sd)
+		var sp := maxf(2.4, want)
+		position += side * sp * dt + dd * sp * 0.25 * dt
+		vel = side * sp
+		yaw = atan2(side.x, side.z)
+
+
+func _colliders() -> Array:
+	if game and is_instance_valid(game.map) and "colliders" in game.map:
+		return game.map.colliders
+	return []
+
+
+func _ai(dt: float, target: Player, d: float, dir: Vector3, tp: Vector3) -> void:
+	if S.is_empty():
+		ai_init()
+	if (guard_t > 0.0) != _pg:
+		_pg = guard_t > 0.0
+		if _pg:
+			Fighter.st("bloqueos")
+	if mode != _pmode:
+		_pmode = mode
+		Fighter.st("modo_" + mode)
+	var now := _now()
+	for k in ["mode_t", "evade_t", "feint_t", "retreat_cd", "sprint_t", "fly_t", "wind_t", "earth_buff", "cast_t", "imbue_t", "imb_cd", "shot_cd", "msh_t"]:
+		set(k, float(get(k)) - dt)
+	if charging:
+		charge_t -= dt
+	if float(sx.get("noDash", 0.0)) > 0.0:
+		sprint_t = 0.0
+		fly_t = 0.0
+	if float(sx.get("noAtk", 0.0)) > 0.0:
+		charging = false
+		shot_cd = maxf(shot_cd, 0.2)
+	if blocked and guard_t <= 0.0:
+		blocked = false
+		if randf() < 0.6:
+			counter = true
+			combo_t = -1.0
+	if fly_t > 0.0:
+		stam = maxf(0.0, stam - 30.0 * dt)
+		if stam <= 0.0:
+			fly_t = 0.0
+	if sprint_t > 0.0:
+		stam = maxf(0.0, stam - 48.0 * dt)
+		if stam <= 0.0:
+			sprint_t = 0.0
+	if el == "magia":
+		if msh_t <= 0.0:
+			msh_on = false
+		if not msh_on:
+			msh = minf(150.0, msh + 9.0 * dt)
+		if msh_broken and msh >= 75.0:
+			msh_broken = false
+	# Reacciones pendientes (en oleadas no se cortan sus propios golpes)
+	var cm := _ol() and (not atk.is_empty() or charging)
+	for i in range(react_q.size() - 1, -1, -1):
+		react_q[i][0] = float(react_q[i][0]) - dt
+		if float(react_q[i][0]) <= 0.0:
+			var fn: Callable = react_q[i][1]
+			react_q.remove_at(i)
+			if alive and stun <= 0.0 and not cm:
+				fn.call()
+	if not alive:
+		return
+	var t = target
+	var W: Dictionary = Player.WP.get(weapon, Player.WP["espada"])
+	var melee: bool = (W["mode"] != "ranged" and has_spear) or (weapon == "lanza" and not has_spear)
+	var range_: float = 1.6 if (weapon == "lanza" and not has_spear) else (float(W["combo"][0]["range"]) if W["mode"] != "ranged" else 14.0)
+	var t_fwd: Vector3 = t.fwd_of(t.yaw)
+	var facing_me: bool = t_fwd.dot(-dir) > 0.6
+	var t_atk = t.atk if not t.atk.is_empty() else null
+	var pve: bool = _is_pve() and t == game.player
+
+	# Rondar sin turno en oleadas y jefes (circulo segun la raza)
+	if _ol() and pve and melee and atk.is_empty() and not charging and stun <= 0.0 and dash.is_empty() and d < 10.0 and not game.tok_ok(self):
+		circ_t -= dt
+		if circ_t <= 0.0:
+			circ_t = randf_range(1.0, 2.0) if fac in ["bandidos", "elfos_osc"] else randf_range(1.8, 3.6)
+			circ_dir = -1.0 if randf() < 0.5 else 1.0
+			circ_r = randf_range(3.0, 3.8) if fac in ["horda", "demonios"] else randf_range(3.6, 4.8)
+		var pp: Vector3 = t.global_position
+		var an := atan2(position.x - pp.x, position.z - pp.z) + circ_dir * 0.35
+		for o in game.enemies:
+			if o == self or not is_instance_valid(o) or not o.alive:
+				continue
+			var dd := Vector2(position.x - o.position.x, position.z - o.position.z).length()
+			if dd < 2.4 and dd > 0.01:
+				var ao := atan2(o.position.x - pp.x, o.position.z - pp.z)
+				var df := wrapf(an - ao, -PI, PI)
+				an += (1.0 if df >= 0.0 else -1.0) * 0.25
+		var cols := _colliders()
+		var blk := func(x: float, z: float) -> bool:
+			for c in cols:
+				if Vector2(x - float(c["x"]), z - float(c["z"])).length() < float(c["r"]) + 0.7:
+					return true
+			return false
+		var gx := pp.x + sin(an) * circ_r
+		var gz := pp.z + cos(an) * circ_r
+		if blk.call(gx, gz):
+			circ_dir *= -1.0
+			an += circ_dir * 0.9
+			gx = pp.x + sin(an) * circ_r
+			gz = pp.z + cos(an) * circ_r
+			if blk.call(gx, gz):
+				_tok_by = now + 2.5
+		if orb_s.is_empty() or now - float(orb_s["t"]) > 0.9:
+			if not orb_s.is_empty() and Vector2(position.x - float(orb_s["x"]), position.z - float(orb_s["z"])).length() < 0.35 and d < 3.2:
+				_tok_by = now + 2.5
+				circ_dir *= -1.0
+			orb_s = {"x": position.x, "z": position.z, "t": now}
+		if not (now < _tok_by):
+			var v := Vector3(gx - position.x, 0, gz - position.z)
+			var vd := maxf(0.001, v.length())
+			var sp: float = float(def["speed"]) * (0.75 if vd > 2.0 else 0.45)
+			vel = vel.lerp(v / vd * sp, minf(1.0, dt * 6.0))
+			position += vel * dt
+			yaw = lerp_angle(yaw, atan2(dir.x, dir.z), minf(1.0, dt * 8.0))
+			mode = "neutral"
+			_keep_in_arena()
+			_sync(dt)
+			return
+
+	# Reaccion al golpe del rival
+	if t_atk != null and not is_same(t_atk, _seen_atk) and d < 5.0 and facing_me and not passive:
+		_seen_atk = t_atk
+		if t == game.player:
+			BotStyle.rec("threat")
+		var rt := float(S["react"]) * randf_range(0.75, 1.35)
+		if randf() < (0.9 if _is_duel() and weapon == "dagas" else 0.55):
+			_react_push(rt, func():
+				var r := randf()
+				if el == "magia" and not msh_broken and r < 0.6:
+					msh_on = true
+					msh_t = 0.7
+					return
+				var v2 := Vector3(t.global_position.x - position.x, 0, t.global_position.z - position.z)
+				var d2 := v2.length()
+				var dr2 := v2 / d2 if d2 > 0.0 else Vector3(0, 0, 1)
+				if _is_duel() and weapon == "dagas" and atk.is_empty():
+					_evade(t, d2, dr2)
+					return
+				if weapon == "espada" and t.weapon == "lanza" and guard_broken_t <= 0.0 and guard > 25.0:
+					guard_t = 0.5
+					guard_at = _now() if randf() < 0.5 else _now() - 0.3
+					mode = "engage"
+					combo_left = maxi(combo_left, 3)
+					return
+				if r < float(S["dodgeThreat"]) * 0.8 + float(TT["dodge"]) * 0.3 and dash_cd <= 0.0:
+					_shift(t, d2, dr2, "dodge")
+					return
+				if weapon == "espada" and t.weapon == "martillo":
+					if dash_cd <= 0.0 and randf() < 0.5:
+						_shift(t, d2, dr2, "dodge")
+					else:
+						evade_t = 0.45
+					return
+				if r < 0.8 and randf() < 0.3 + float(TT["guard"]) + (0.1 if weapon == "espada" else 0.0) and (uk != "" or sg_type != "" or _is_duel()) and guard_broken_t <= 0.0:
+					guard_t = 0.5
+					guard_at = _now() if randf() < 0.3 else _now() - 0.3
+					return
+				if randf() < 0.3 and not air:
+					vy = 5.4
+					position.y += 0.01
+					air = true)
+	if t_atk == null:
+		_seen_atk = null
+	# Esquivar proyectiles del jugador
+	for p in game.projs:
+		if not is_instance_valid(p) or p.hostile:
+			continue
+		var pid: int = p.get_instance_id()
+		if seen_proj.has(pid):
+			continue
+		var rel := Vector3(position.x - p.position.x, 0, position.z - p.position.z)
+		var dd := rel.length()
+		if dd > 12.0:
+			continue
+		var vh := Vector3(p.vel.x, 0, p.vel.z)
+		if vh.length() < 1.0 or rel.normalized().dot(vh.normalized()) < 0.93:
+			continue
+		seen_proj[pid] = true
+		if randf() > float(S["dodgeThreat"]) + 0.15:
+			continue
+		var rt2 := float(S["react"]) * randf_range(0.8, 1.4)
+		if dd / vh.length() < rt2:
+			continue
+		_react_push(rt2, func():
+			if el == "magia" and not msh_broken:
+				msh_on = true
+				msh_t = 0.8
+			elif dash_cd <= 0.0 and randf() < 0.6:
+				_shift(t, d, dir, "dodge")
+			elif not air:
+				vy = 5.4
+				position.y += 0.01
+				air = true)
+	if seen_proj.size() > 64:
+		seen_proj.clear()
+
 	# Dash en curso
 	if not dash.is_empty():
 		position += (dash["dir"] as Vector3) * float(dash["v"]) * dt
 		dash["t"] = float(dash["t"]) - dt
+		if not dash.get("plain", false):
+			if randf() < 0.5:
+				Fx.burst(game, position + Vector3(0, 1, 0), _col(), 2, 1.0, 0.3)
+			if el == "rayo" and not _rayo_hit and Vector2(t.global_position.x - position.x, t.global_position.z - position.z).length() < 1.3:
+				_rayo_hit = true
+				t.hurt(12.0 * dmg_k, global_position, self, {"cat": "ability"})
 		if float(dash["t"]) <= 0.0:
 			dash = {}
+			if lunge_atk:
+				lunge_atk = false
+				mode = "engage"
+				combo_left = maxi(combo_left, 3)
+				mode_t = maxf(mode_t, 1.2)
+				chase_hit = 0.6
+				think = 0.0
 		_keep_in_arena()
 		_sync(dt)
 		return
+	if chase_hit > 0.0:
+		chase_hit -= dt
 
-	var W: Dictionary = Player.WP.get(weapon, Player.WP["espada"])
-	var ranged: bool = W["mode"] == "ranged"
-	var rng: float = 14.0 if ranged else float(W["combo"][0]["range"])
-
-	# Reaccion al ataque del rival (humanAI de la web): solo una vez por cada
-	# golpe nuevo, con su tiempo de reaccion, y pocas veces bloquea.
-	var t_atk := not target.atk.is_empty()
-	var facing_me: bool = target.fwd_of(target.yaw).dot(-dir) > 0.6
-	if t_atk and not is_same(target.atk, _seen_atk) and d < 5.0 and facing_me and not passive:
-		_seen_atk = target.atk
-		if randf() < 0.55:
-			_react_t = react_s * randf_range(0.75, 1.35)
-	if not t_atk:
-		_seen_atk = null
-	if _react_t >= 0.0:
-		_react_t -= dt
-		if _react_t < 0.0 and atk.is_empty() and float(sx.get("noBlk", 0.0)) <= 0.0:
-			var r := randf()
-			if r < dodge_tt * 0.8 and dash_cd <= 0.0 and float(sx.get("noDash", 0.0)) <= 0.0 and root_t <= 0.0:
-				var side := Vector3(-dir.z, 0, dir.x) * strafe
-				_start_dash(side * 0.7 - dir * 0.3)
-			elif r < 0.8 and randf() < 0.3 + guard_tt + (0.1 if weapon == "espada" else 0.0) and guard_broken_t <= 0.0:
-				guard_t = 0.5
-
-	# Ataque en curso
-	if not atk.is_empty():
-		_tick_attack(dt, target)
-	elif passive:
-		vel = vel.lerp(Vector3.ZERO, minf(1.0, dt * 6.0))
-	elif guard_t > 0.0:
-		vel = vel.lerp(-dir * 1.2, minf(1.0, dt * 6.0))
-	else:
-		var want := Vector3.ZERO
-		var spd: float = float(def["speed"]) * (0.5 if slow > 0.0 else 1.0) * (game.abk.slow_k(self) if game.abk else 1.0)
-		if strafe_t <= 0.0:
-			strafe_t = randf_range(1.0, 3.0)
-			strafe *= -1.0
-		if ranged:
-			if d > 16.0:
-				want = dir
-			elif d < 8.0:
-				want = -dir * 0.8 + Vector3(-dir.z, 0, dir.x) * strafe * 0.5
-			else:
-				want = Vector3(-dir.z, 0, dir.x) * strafe * 0.7
-			if combo_t <= 0.0 and d < 22.0:
-				_shoot(target)
-			if not perch.is_empty():
-				want = Vector3.ZERO
-		elif retreat_t > 0.0:
-			retreat_t -= dt
-			want = -dir * 0.9 + Vector3(-dir.z, 0, dir.x) * strafe * 0.3
-			spd *= 0.6
-		else:
-			var tgp := target.global_position
-			var sa_e := 0.0
-			if not is_nan(slot_a):
-				sa_e = wrapf(slot_a - atan2(position.x - tgp.x, position.z - tgp.z), -PI, PI)
-			if d > rng + 0.4:
-				want = dir
-				if d > 9.0:
-					spd *= 1.35
-				# Rodean al jugador repartiendose en puestos (humanAI de la web)
-				if not is_nan(slot_a) and d >= 7.0 and d < 18.0 and not is_boss:
-					var pq := tgp + Vector3(sin(slot_a), 0, cos(slot_a)) * 5.0 - position
-					pq.y = 0.0
-					var w := minf(1.0, absf(sa_e) * 1.3)
-					want = dir * (1.0 - w) + pq.normalized() * w
-			else:
-				var ob := strafe * 0.45
-				if not is_nan(slot_a):
-					ob = clampf(sa_e * 1.6, -0.9, 0.9) * 0.7
-				want = Vector3(-dir.z, 0, dir.x) * ob
-				if (combo_t <= 0.0 or combo > 0) and float(sx.get("noAtk", 0.0)) <= 0.0 and _may_strike(target):
-					_attack()
-			# Sin turno: rondar alrededor a media distancia (humanAI de la web)
-			if _pve(target) and d < 7.0 and atk.is_empty() and not is_boss and not game.tok_ok(self):
-				var now: float = game.clock()
-				if now > _orb_t:
-					_orb = -1.0 if randf() < 0.5 else 1.0
-					_orb_t = now + randf_range(1.5, 3.0)
-				var near_f := fac == "horda" or fac == "demonios"
-				var r_in := 3.0 if near_f else 3.6
-				var r_out := 3.8 if near_f else 4.8
-				if fac == "bandidos" or fac == "elfos_osc":
-					_orb_t = minf(_orb_t, now + 2.0)
-				var k := -0.9 if d < r_in else (0.5 if d > r_out else 0.0)
-				var ob2 := _orb * 0.7
-				if not is_nan(slot_a):
-					ob2 = clampf(sa_e * 1.6, -0.9, 0.9)
-				want = Vector3(dir.x * k - dir.z * ob2, 0, dir.z * k + dir.x * ob2)
-		# Habilidades del elemento (E, F y definitiva)
-		if not no_ab and abil_cd <= 0.0 and game.abk and float(sx.get("noAtk", 0.0)) <= 0.0:
-			_try_abilities(target, d)
-		# Acercarse rapido con dash
-		if not no_ab and d > 8.0 and dash_cd <= 0.0 and randf() < 0.02 and float(sx.get("noDash", 0.0)) <= 0.0:
-			_start_dash(dir)
-			game.abk.sparks_hit(self)
-		vel = vel.lerp(want * spd, minf(1.0, dt * 6.0))
-	if root_t > 0.0:
-		vel = Vector3.ZERO
-	position += vel * dt
-	if atk.is_empty() or float(atk["t"]) < float(atk["step"]["hit"]):
+	# Aviso del golpe (windup)
+	if not atk.is_empty() and float(atk.get("w", 0.0)) > 0.0:
+		atk["w"] = float(atk["w"]) - dt
+		vel *= 0.8
+		if chase_hit > 0.0 and d > range_ * 0.6:
+			position += dir * dt * 7.0
 		yaw = lerp_angle(yaw, atan2(dir.x, dir.z), minf(1.0, dt * 10.0))
+		_drive()
+		if float(atk["w"]) <= 0.0:
+			Sfx.swing(atk["step"].get("heavy", false), weapon)
+		_keep_in_arena()
+		_sync(dt)
+		return
+	# Guardia: el martillo y las dagas no aguantan mucho bloqueando en duelo
+	if guard_t > 0.0 and _is_duel() and weapon == "martillo" and guard < 40.0:
+		guard_t = 0.0
+		mode = "engage"
+		combo_left = 2
+	if guard_t > 0.0 and _is_duel() and (guard < 40.0 or weapon == "dagas"):
+		if weapon == "dagas" and guard >= 40.0 and d < 2.6 and randf() < 0.6:
+			guard_t = 0.0
+			mode = "engage"
+			counter = true
+			combo_left = 3
+			mode_t = 2.0
+		else:
+			_evade(t, d, dir)
+	if guard_t > 0.0:
+		vel *= 0.8
+		yaw = lerp_angle(yaw, atan2(dir.x, dir.z), minf(1.0, dt * 12.0))
+		_keep_in_arena()
+		_sync(dt)
+		return
+	if msh_on:
+		vel *= 0.85
+		yaw = lerp_angle(yaw, atan2(dir.x, dir.z), minf(1.0, dt * 10.0))
+		_sync(dt)
+		return
+	# Martillo cargando el golpe pesado
+	if charging:
+		yaw = lerp_angle(yaw, atan2(dir.x, dir.z), minf(1.0, dt * 8.0))
+		vel *= 0.85
+		position += dir * dt * 1.5
+		if model and model.has_anim("block"):
+			model.drive("block", 0.06)
+		if charge_t <= 0.0:
+			charging = false
+			if d < range_ + 1.2:
+				atk = {"step": HAMMER_HEAVY, "t": 0.0, "done": false, "w": 0.0}
+				Sfx.swing(true, "martillo")
+		elif d > range_ + 4.0:
+			charging = false
+		_keep_in_arena()
+		_sync(dt)
+		return
+	# Golpe en curso
+	if not atk.is_empty():
+		var st: Dictionary = atk["step"]
+		var k := (1.35 if wind_t > 0.0 else 1.0) * (1.6 if imbue_t > 0.0 and el == "aire" and weapon == "martillo" else 1.0)
+		var t0 := float(atk["t"])
+		_tick_attack(dt * k, target)
+		if not atk.is_empty() and float(atk["t"]) < float(st["hit"]) and root_t <= 0.0:
+			position += fwd() * dt * 2.2
+		if t0 < float(st["hit"]) and not atk.is_empty() and atk["done"] and imbue_t > 0.0 and el == "aire" and weapon in ["espada", "dagas"]:
+			var from := global_position + Vector3(0, 1.3, 0)
+			game.enemy_shoot(from, (t.global_position + Vector3(0, 1.1, 0)) - from, 30.0, float(st["dmg"]) * 0.6 * dmg_k, Game.el_color("aire"), 0.25)
+		if atk.is_empty():
+			combo_t = 0.5
+		vel *= 0.8
+		yaw = lerp_angle(yaw, atan2(dir.x, dir.z), minf(1.0, dt * 10.0))
+		_keep_in_arena()
+		_sync(dt)
+		return
+	if cast_t > 0.0:
+		vel *= 0.85
+		_sync(dt)
+		return
+	# Lanza clavada en el suelo: ir a buscarla
+	if weapon == "lanza" and not has_spear and spear_at != null:
+		var sa: Vector3 = spear_at
+		if Vector2(position.x - sa.x, position.z - sa.z).length() < 1.4:
+			has_spear = true
+			spear_cd = now + 12.0
+			if is_instance_valid(spear_node):
+				spear_node.queue_free()
+			spear_node = null
+			if model and model.weapon_r:
+				model.weapon_r.visible = true
+			spear_at = null
+		elif d > 1.6 or t_atk == null:
+			var sd := Vector2(position.x - sa.x, position.z - sa.z).length()
+			var v3 := Vector3(sa.x - position.x, 0, sa.z - position.z).normalized()
+			if sd > 5.0 and dash_cd <= 0.0 and root_t <= 0.0:
+				if _shift(t, sd, v3, "close") and not dash.is_empty():
+					dash["t"] = minf(float(dash["t"]), (sd - 0.8) / float(dash["v"]))
+			vel = vel.lerp(v3 * float(def["speed"]), minf(1.0, dt * 6.0))
+			position += vel * dt
+			yaw = lerp_angle(yaw, atan2(v3.x, v3.z), minf(1.0, dt * 8.0))
+			_keep_in_arena()
+			_sync(dt)
+			return
+	far_t = far_t + dt if d > 8.0 else 0.0
+	# Contra un martillo en duelo: esquivar el golpe y castigar la recuperacion
+	if _is_duel() and melee and weapon != "martillo":
+		if t.weapon == "martillo":
+			var swinging: bool = not t.atk.is_empty() and not t.atk.get("done", false)
+			var recov: bool = not t.atk.is_empty() and t.atk.get("done", false)
+			if swinging and d < 4.4 and evade_t <= 0.0 and randf() < dt * 6.0:
+				evade_t = 0.45
+				mode = "neutral"
+				mode_t = 0.35
+			elif recov and d < 4.6:
+				evade_t = 0.0
+				mode = "engage"
+				combo_left = maxi(combo_left, 3 if weapon == "espada" else 2)
+				counter = true
+	# Espada contra lanza: meterse dentro de su alcance
+	if melee and weapon == "espada" and mode != "retreat" and t.weapon == "lanza" and d < 9.0:
+		evade_t = 0.0
+		if d > range_ - 0.2:
+			mode = "engage"
+			combo_left = maxi(combo_left, 3)
+			mode_t = maxf(mode_t, 1.5)
+		if d > 4.0 and dash_cd <= 0.0 and randf() < dt * 1.5 and _shift(t, d, dir, "close"):
+			_sync(dt)
+			return
+	# Contra arco o baculo: acercarse siempre
+	if melee and mode != "retreat" and t.weapon in ["arco", "baculo"] and d > 5.0:
+		mode = "engage"
+		combo_left = maxi(combo_left, 3)
+		mode_t = maxf(mode_t, 1.5)
+		evade_t = 0.0
+	# Perseguir al que huye (kite): embestida, vuelo de fuego, sprint de rayo
+	if not (uk != "" and not el_move) and root_t <= 0.0:
+		var tv: Vector3 = t.velocity
+		var away := tv.dot(dir) > 1.5
+		var mk := "pl" if t == game.player else str(t.weapon) + "|" + str(t.el)
+		var L := int(BotStyle.KITEM.get(mk, 0))
+		if melee and mode != "retreat" and d > range_ + 1.0:
+			if away:
+				away_t += dt
+				if away_t > 0.8:
+					away_t = 0.0
+					kite += 1
+		else:
+			away_t = 0.0
+			if d <= range_ + 0.3:
+				kite = 0
+		if dash_was_close and dash.is_empty() and launch_t <= 0.0:
+			dash_was_close = false
+			if d > range_ + 1.0:
+				kite += 1
+		var thr := 1 if L >= 2 else (2 if L >= 1 else 3)
+		if melee and mode != "retreat" and away and d > range_ + 0.6 and d < 7.0 and fly_t <= 0.0 and sprint_t <= 0.0 and dash_cd <= 0.0 and randf() < dt * 4.0 and Game.sel_mode != "asedio" and _lunge(t, range_):
+			_sync(dt)
+			return
+		if melee and mode != "retreat" and kite >= thr and d > maxf(4.0, range_ + 1.5) and fly_t <= 0.0 and sprint_t <= 0.0:
+			if el == "fuego" and stam > 30.0:
+				fly_t = 8.0
+				chase_fly = true
+				chase_mob = true
+				kite = 0
+				BotStyle.KITEM[mk] = L + 1
+			elif el == "rayo" and stam > 30.0:
+				sprint_t = 8.0
+				chase_mob = true
+				kite = 0
+				BotStyle.KITEM[mk] = L + 1
+		if d < 4.0 and (mode == "retreat" or not melee) and fly_t <= 0.0 and sprint_t <= 0.0 and randf() < dt * 2.0:
+			if el == "fuego" and stam > 40.0:
+				fly_t = 1.6
+				chase_fly = false
+			elif el == "rayo" and stam > 40.0:
+				sprint_t = 1.2
+	if chase_mob and (fly_t > 0.0 or sprint_t > 0.0):
+		if not melee or mode == "retreat":
+			fly_t = 0.0
+			sprint_t = 0.0
+			chase_mob = false
+		elif d <= range_ + 0.25 or (d < 6.5 and dash_cd <= 0.0):
+			fly_t = 0.0
+			sprint_t = 0.0
+			chase_mob = false
+			mode = "engage"
+			combo_left = maxi(combo_left, 3)
+			close_t = 1.0
+			think = 0.0
+			chase_hit = 0.6
+			if d > range_ + 0.3 and _lunge(t, range_):
+				_sync(dt)
+				return
+	else:
+		chase_mob = false
+	if fly_t <= 0.0:
+		chase_fly = false
+	# Lanza contra espada o dagas pegadas: tomar distancia
+	if melee and weapon == "lanza" and has_spear and t.weapon in ["espada", "dagas"] and d < range_ * 0.6 and evade_t <= 0.0:
+		if dash_cd <= 0.0 and randf() < dt * 3.0 and _shift(t, d, dir, "away"):
+			_sync(dt)
+			return
+		evade_t = 0.4
+		mode = "neutral"
+		mode_t = 0.3
+	# Cerca del rival: entrar a pelear
+	if d < range_ + 0.4 and mode != "retreat" and evade_t <= 0.0 and not (_is_duel() and weapon == "dagas" and t_atk != null):
+		close_t += dt
+		if close_t > 0.6 and mode != "engage":
+			mode = "engage"
+			combo_left = maxi(2, int(round(float(S["comboLen"]))))
+			mode_t = randf_range(1.5, 3.0)
+	else:
+		close_t = 0.0
+
+	# Pensar: definitiva, poderes, cargar el arma, retirarse y modo de pelea
+	if think <= 0.0:
+		think = randf_range(0.12, 0.26)
+		var pm := mode
+		var hp_f := hp / max_hp
+		var t_hp: float = t.hp / t.max_hp
+		var t_vuln: bool = t.stun_t > 0.0 or t.root_t > 0.0 or (not t.on_ground and not t.fly)
+		if _think_abilities(t, d, dir, range_, melee, hp_f, t_hp, t_vuln, t_atk != null):
+			_sync(dt)
+			return
+		if melee and d < 6.0 and randf() < float(S["imbueRate"]) * 0.25:
+			_imbue()
+		if retreat_cd <= 0.0 and not _no_back() and hp_f < maxf(float(S["retreatHp"]), float(TT["retreat"])) and t_hp > hp_f and not (_is_duel() and weapon == "martillo") and not (t.weapon in ["arco", "baculo"]):
+			mode = "retreat"
+			mode_t = randf_range(0.9, 1.5) if weapon == "dagas" else randf_range(2.0, 3.5)
+			retreat_cd = 14.0 if weapon == "dagas" else 10.0
+		elif mode != "retreat" or mode_t <= 0.0:
+			if t_vuln or t_hp < (0.4 if _is_duel() else 0.25):
+				mode = "engage"
+				combo_left = int(round(float(S["comboLen"]))) + 1
+				mode_t = 3.0
+			elif mode == "neutral" and randf() < maxf(0.55 if _is_duel() else 0.35, float(S["aggr"]) * 0.4 + float(TT["aggression"]) * 0.3):
+				mode = "engage"
+				combo_left = maxi(2, int(round(float(S["comboLen"]) + randf_range(-1.0, 1.0))))
+				mode_t = randf_range(2.5, 4.5)
+			elif mode_t <= 0.0:
+				mode = "neutral"
+				mode_t = randf_range(0.25, 0.7) if _is_duel() else randf_range(0.5, 1.3)
+		if _is_duel() and melee and mode == "neutral" and not facing_me and d < 9.0 and randf() < 0.5:
+			mode = "engage"
+			combo_left = 3
+			mode_t = 2.5
+		if _is_duel() and mode == "engage" and pm != "engage" and weapon == "dagas":
+			combo_left += 3
+		if _is_duel() and weapon == "martillo" and mode == "neutral" and randf() < 0.5:
+			mode = "engage"
+			combo_left = 2
+			mode_t = randf_range(2.0, 3.5)
+		if _is_duel() and weapon == "lanza" and has_spear and mode == "neutral" and d < range_ + 1.2 and d > range_ * 0.5 and randf() < 0.5:
+			mode = "engage"
+			combo_left = 3
+			mode_t = randf_range(2.0, 3.0)
+		if _is_duel() and not melee and d < 6.0 and dash_cd <= 0.0 and randf() < 0.5:
+			if _shift(t, d, dir, "away"):
+				_sync(dt)
+				return
+		if melee and d > 9.0 and mode == "engage" and randf() < 0.4 + float(S["dashRate"]) * 0.5:
+			if _shift(t, d, dir, "close"):
+				_sync(dt)
+				return
+		if el == "aire" and wind_t > 0.0 and melee and d > 5.0 and d < 14.0 and randf() < 0.5:
+			if _shift(t, d, dir, "close"):
+				_sync(dt)
+				return
+		# Dagas: lanzar cuchillos de lejos
+		if weapon == "dagas":
+			if knives < 6:
+				knife_t += dt
+				if knife_t >= 3.0:
+					knife_t = 0.0
+					knives += 1
+			if knives > 0 and d > 4.0 and d < 12.0 and randf() < 0.02:
+				knives -= 1
+				cast_t = 0.2
+				Sfx.swing(false, "dagas")
+				var from := global_position + Vector3(0, 1.5, 0)
+				game.enemy_shoot(from, _aim(t, 38.0) - from, 38.0, 15.1 * dmg_k, _col(), 0.3)
+		# Lanza: arrojarla desde lejos y luego ir a buscarla
+		if weapon == "lanza" and has_spear and d > 8.0 and d < 20.0:
+			var go := false
+			if pve:
+				go = d > 9.0 and now > spear_cd and not _spear_flying() and randf() < 0.006
+			elif _is_duel():
+				go = (far_t > 1.2 or t.velocity.dot(dir) > 2.0) and randf() < 0.35
+			else:
+				go = d > 9.0 and randf() < 0.05
+			if go:
+				_throw_spear(t)
+				_sync(dt)
+				return
+		if not air and root_t <= 0.0 and randf() < float(S["jumpRate"]) * 0.08:
+			vy = 5.4
+			position.y += 0.01
+			air = true
+
+	# Distancia que busca y movimiento
+	var ranged := not melee
+	var want_d: float = clampf(float(S["prefDist"]) * 1.4, 8.0, 14.0) if ranged else (range_ * 0.75 if mode == "engage" else maxf(range_ + 1.2, minf(float(S["prefDist"]) + 1.0, 6.0)))
+	if weapon == "lanza" and has_spear:
+		want_d = range_ * 0.85 if mode == "engage" else range_ + 1.6
+	if _is_duel():
+		if weapon == "martillo":
+			want_d = range_ * 0.7 if mode == "engage" else range_ * 0.9
+		elif weapon == "dagas":
+			want_d = range_ * 0.6 if mode == "engage" else 3.6
+		elif ranged:
+			want_d = 12.0
+	var nb := _no_back()
+	if nb:
+		want_d = minf(want_d, range_ * 0.8)
+		if mode == "retreat":
+			mode = "engage"
+	var mv := Vector3.ZERO
+	var perp := Vector3(-dir.z, 0, dir.x)
+	if evade_t > 0.0:
+		mv = -dir + perp * strafe * 0.7
+	elif mode == "retreat":
+		mv = -dir + perp * strafe * 0.5
+		if el == "luz" and cd_e <= 0.0 and not no_ab:
+			_cast_slot(1, t)
+	elif d > want_d + 0.5:
+		mv = dir
+	elif d < want_d - 1.2:
+		mv = -dir
+	else:
+		if strafe_t <= 0.0:
+			strafe_t = randf_range(0.7, 2.0)
+			strafe *= -1.0
+			if randf() < 0.25:
+				feint_t = 0.35
+		mv = perp * strafe * (0.45 + float(TT["flank"]) * 0.4 + (0.35 if weapon == "dagas" else 0.0))
+		if feint_t > 0.0:
+			mv += dir * 0.9
+	if nb:
+		var fw := mv.dot(dir)
+		if fw < 0.0:
+			mv -= dir * fw
+		if d > range_ * 0.85:
+			mv += dir * 0.85
+	# Dagas en duelo: ir a la espalda
+	if _is_duel() and weapon == "dagas" and mode == "engage" and d > 1.3 and evade_t <= 0.0:
+		var bp := Vector3(tp.x - t_fwd.x * 1.3 - position.x, 0, tp.z - t_fwd.z * 1.3 - position.z)
+		if bp.length_squared() > 0.04:
+			mv = bp.normalized()
+	# A distancia: no quedar contra el borde
+	if not melee:
+		var rr := Vector2(position.x, position.z).length()
+		var lim := Game.arena_r - 8.0
+		if rr > lim and rr > 0.0 and not (game and game.siege):
+			var ix := -position.x / rr
+			var iz := -position.z / rr
+			var kk := minf(2.0, (rr - lim) / 3.0)
+			var o := mv.x * ix + mv.z * iz
+			if o < 0.0:
+				mv.x -= ix * o
+				mv.z -= iz * o
+			var tx := -iz
+			var tz := ix
+			var sg := -1.0 if tx * dir.x + tz * dir.z > 0.0 else 1.0
+			mv.x += ix * kk + tx * sg * 0.6
+			mv.z += iz * kk + tz * sg * 0.6
+	# Atascado contra algo: rodearlo
+	if _stk.is_empty():
+		_stk = {"x": position.x, "z": position.z, "t": now, "n": 0}
+	var cols2 := _colliders()
+	if now < _un_t:
+		mv = _un_d
+	elif now - float(_stk["t"]) > 1.1:
+		var moved := Vector2(position.x - float(_stk["x"]), position.z - float(_stk["z"])).length()
+		if mv.length_squared() > 0.15 and moved < 0.35 and atk.is_empty() and not charging:
+			_stk["n"] = int(_stk["n"]) + 1
+			var m := mv.normalized()
+			var best := Vector3(-m.z, 0, m.x)
+			var bs := -1.0
+			for sgn in [1.0, -1.0]:
+				var c := (Vector3(-m.z * sgn, 0, m.x * sgn) + m * 0.35).normalized()
+				var fr := 99.0
+				for kc in cols2:
+					fr = minf(fr, Vector2(float(kc["x"]) - (position.x + c.x * 2.0), float(kc["z"]) - (position.z + c.z * 2.0)).length() - float(kc["r"]))
+				if fr > bs:
+					bs = fr
+					best = c
+			_un_d = best
+			_un_t = now + 0.7 + 0.25 * int(_stk["n"])
+			mv = best
+			if int(_stk["n"]) >= 3:
+				var nd := 1e9
+				var nc = null
+				for kc in cols2:
+					var dd := Vector2(float(kc["x"]) - position.x, float(kc["z"]) - position.z).length() - float(kc["r"])
+					if dd < nd:
+						nd = dd
+						nc = kc
+				if nc != null and nd < 0.8:
+					var ox := position.x - float(nc["x"])
+					var oz := position.z - float(nc["z"])
+					var ol := maxf(0.001, Vector2(ox, oz).length())
+					position.x = float(nc["x"]) + ox / ol * (float(nc["r"]) + 0.9)
+					position.z = float(nc["z"]) + oz / ol * (float(nc["r"]) + 0.9)
+				_stk["n"] = 0
+		else:
+			_stk["n"] = 0
+		_stk["x"] = position.x
+		_stk["z"] = position.z
+		_stk["t"] = now
+	# Puestos alrededor del jugador (surSlots) y espera sin turno
+	var sa_e := 0.0
+	if not is_nan(slot_a):
+		sa_e = wrapf(slot_a - atan2(position.x - t.global_position.x, position.z - t.global_position.z), -PI, PI)
+	if pve and melee and d < 7.0 and atk.is_empty() and not charging and not is_boss and pat.is_empty() and not game.tok_ok(self):
+		if now > _orb_t:
+			_orb = -1.0 if randf() < 0.5 else 1.0
+			_orb_t = now + randf_range(1.5, 3.0)
+		var k2 := -0.9 if d < 4.2 else (0.5 if d > 5.4 else 0.0)
+		var ob := _orb * 0.7
+		if not is_nan(slot_a):
+			ob = clampf(sa_e * 1.6, -0.9, 0.9)
+		mv = Vector3(dir.x * k2 - dir.z * ob, 0, dir.z * k2 + dir.x * ob)
+	if pve and melee and d >= 7.0 and d < 18.0 and not is_nan(slot_a) and atk.is_empty() and not charging and mode != "retreat" and not is_boss:
+		var pq := Vector3(t.global_position.x + sin(slot_a) * 5.0 - position.x, 0, t.global_position.z + cos(slot_a) * 5.0 - position.z)
+		var ql := maxf(0.001, pq.length())
+		var w := minf(1.0, absf(sa_e) * 1.3)
+		mv = Vector3(dir.x * (1.0 - w) + pq.x / ql * w, 0, dir.z * (1.0 - w) + pq.z / ql * w)
+	# Rodear columnas y muros
+	if mv.length_squared() > 0.01 and position.y < 1.5:
+		for c in cols2:
+			var ox := float(c["x"]) - position.x
+			var oz := float(c["z"]) - position.z
+			var od := Vector2(ox, oz).length()
+			var cr := float(c["r"])
+			if od > cr + 3.0 or od < 0.01:
+				continue
+			var ml := mv.length()
+			if (ox * mv.x + oz * mv.z) / ml <= 0.0:
+				continue
+			if absf(ox * mv.z - oz * mv.x) / ml > cr + 0.9:
+				continue
+			var tx := -oz / od
+			var tz := ox / od
+			if tx * mv.x + tz * mv.z < 0.0 or (absf(tx * mv.x + tz * mv.z) < 0.05 and strafe < 0.0):
+				tx = -tx
+				tz = -tz
+			var kk := 1.6 * (1.0 - od / (cr + 3.0)) + 0.4
+			mv.x += tx * kk * ml
+			mv.z += tz * kk * ml
+	# Separarse de los companeros
+	for o in game.enemies:
+		if o == self or not is_instance_valid(o) or not o.alive:
+			continue
+		var dx: float = position.x - o.position.x
+		var dz: float = position.z - o.position.z
+		var dd := Vector2(dx, dz).length()
+		if dd < 1.4 and dd > 0.0:
+			mv.x += dx / dd * (1.4 - dd)
+			mv.z += dz / dd * (1.4 - dd)
+	if mv.length_squared() > 1.0:
+		mv = mv.normalized()
+	var spd: float = float(def["speed"]) * (0.5 if slow > 0.0 else 1.0) * (game.abk.slow_k(self) if game.abk else 1.0) * (0.85 if ranged else 1.0) * (1.5 if wind_t > 0.0 else 1.0)
+	if evade_t > 0.0:
+		spd *= 1.2
+	if sprint_t > 0.0:
+		spd = 15.0
+	if fly_t > 0.0:
+		spd = 10.0
+	if root_t > 0.0:
+		spd = 0.0
+		vel = Vector3.ZERO
+	if passive:
+		spd = 0.0
+	vel = vel.lerp(mv * spd, minf(1.0, dt * 7.0))
+	position += vel * dt
+	if fly_t > 0.0:
+		var ty := 1.4 if chase_fly else 5.0
+		position.y = lerpf(position.y, ty, minf(1.0, dt * 2.0))
+		if randf() < 0.5:
+			Fx.burst(game, position + Vector3(0, 0.05, 0), Game.el_color("fuego"), 3, 6.0, 0.35)
+	elif position.y > 0.05 and not air:
+		air = true
+	if sprint_t > 0.0 and randf() < 0.4:
+		Fx.burst(game, position + Vector3(0, 0.5, 0), Game.el_color("rayo"), 2, 2.0, 0.15)
+	if wind_t > 0.0 and randf() < 0.4:
+		Fx.burst(game, position + Vector3(0, randf_range(0.2, 1.5), 0), Game.el_color("aire"), 1, 2.0, 0.3)
+	yaw = lerp_angle(yaw, atan2(dir.x, dir.z), minf(1.0, dt * (10.0 if d < 10.0 else 5.0)))
+	_unstick(dt, t)
+	# Dagas en duelo: buscar la apertura y salir del peligro
+	if _is_duel() and weapon == "dagas" and mode != "engage" and d < (4.5 if facing_me else 9.0) and atk.is_empty():
+		var opening: bool = (t_atk != null and t_atk.get("done", false)) or not facing_me or t.stun_t > 0.0 or t.guard_broken_t > 0.0
+		if opening:
+			evade_t = 0.0
+			mode = "engage"
+			combo_left = 4
+			mode_t = 2.0
+			if d > 2.6 and dash_cd <= 0.0:
+				_shift(t, d, dir, "close")
+	if _is_duel() and weapon == "dagas" and mode == "engage" and atk.is_empty():
+		var danger: bool = (t_atk != null and not t_atk.get("done", false) and d < 4.0 and facing_me) or now - press_at < 0.4
+		if danger:
+			_evade(t, d, dir)
+	# Atacar
+	if melee and not passive:
+		var can: bool = d < range_ + 0.25 + (1.3 if chase_hit > 0.0 else 0.0) and mode != "retreat"
+		if can and pve:
+			can = now >= next_atk and game.tok_ok(self) and (now - float(game.last_wind) > 0.33 or not pat.is_empty())
+		if can and (mode == "engage" or counter or randf() < dt * (3.0 if _is_duel() else 1.5)) and float(sx.get("noAtk", 0.0)) <= 0.0:
+			if weapon == "martillo" and has_spear and (randf() < 0.3 or t.stun_t > 0.0 or t.blocking) and not charging and (not _is_pve() or _chg_ok()):
+				if _is_pve():
+					_chg_use()
+				charging = true
+				Fighter.st("martillo_carga")
+				charge_t = 1.1 if _is_pve() else 0.6
+				if _is_pve():
+					next_atk = now + randf_range(1.4, 2.2)
+			else:
+				_attack()
+				counter = false
+				combo_left -= 1
+				if combo_left <= 0 and mode == "engage":
+					mode = "neutral"
+					mode_t = randf_range(0.4, 1.0)
+				if t == game.player and d < 4.0:
+					BotStyle.rec("threat")
+	elif not passive:
+		# Arco y baculo: tensar (con aviso en oleadas) y disparar
+		if draw_t > 0.0:
+			draw_t -= dt
+			vel *= 0.9
+			if draw_t <= 0.0:
+				cast_t = 0.35
+				_shoot(t)
+		elif d < 24.0 and shot_cd <= 0.0 and float(sx.get("noAtk", 0.0)) <= 0.0:
+			var hz := _ol() and uk != ""
+			shot_cd = float(W.get("cd", 1.0)) * randf_range(1.05, 1.4) * (2.0 if hz else 1.0)
+			if weapon == "arco" and (hz or (_is_duel() and d > 7.0 and randf() < 0.6)):
+				draw_t = randf_range(0.85, 1.05) if hz else randf_range(0.55, 0.85)
+				shot_cd += draw_t
+				_cue(false, false)
+			else:
+				cast_t = 0.35
+				_shoot(t)
 	_keep_in_arena()
 	_sync(dt)
+
+
+func _aim(t, sp: float) -> Vector3:
+	var p: Vector3 = t.global_position + Vector3(0, 1.1, 0)
+	var dd := position.distance_to(p)
+	var err := float(S.get("aimErr", 0.35))
+	return p + t.velocity * (dd / sp) * (1.0 - err * 0.5) + Vector3(randf_range(-err, err), 0, randf_range(-err, err))
+
+
+func _spear_flying() -> bool:
+	for e in game.enemies:
+		if is_instance_valid(e) and e != self and e.get("spear_at") == null and e.get("has_spear") == false:
+			return true
+	return false
+
+
+## Arroja la lanza (55 de dano, inmoviliza 1.5 s) y queda clavada donde cae
+func _throw_spear(t) -> void:
+	far_t = 0.0
+	var from := global_position + Vector3(0, 1.6, 0)
+	var dr := (_aim(t, 32.0) - from).normalized()
+	dr.y += 0.05
+	has_spear = false
+	if model and model.weapon_r:
+		model.weapon_r.visible = false
+	cast_t = 0.3
+	Sfx.swing(true, "lanza")
+	var pr := Projectile.new()
+	game.add_child(pr)
+	pr.setup(game, from, dr, 32.0, 55.0 * dmg_k, _col(), 0.35, true)
+	pr.grav = 5.0
+	pr.life = 2.2
+	pr.root = 1.5
+	var me := self
+	pr.on_end = func(p: Vector3):
+		if not is_instance_valid(me):
+			return
+		var q := Vector3(p.x, 0.0, p.z)
+		me.spear_at = q
+		var mk := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.03
+		cm.bottom_radius = 0.03
+		cm.height = 2.0
+		mk.mesh = cm
+		me.game.add_child(mk)
+		mk.global_position = q + Vector3(0, 0.6, 0)
+		mk.rotation = Vector3(0.6, atan2(dr.x, dr.z), 0)
+		me.spear_node = mk
+	game.projs.append(pr)
+
+
+## Definitiva, poderes Q y E segun el elemento (botR, botE, botQ)
+func _think_abilities(t, d: float, dir: Vector3, range_: float, melee: bool, hp_f: float, t_hp: float, t_vuln: bool, t_atk: bool) -> bool:
+	if no_ab or not game.abk or float(sx.get("noAtk", 0.0)) > 0.0:
+		return false
+	var R: Array = AbKit.RNG.get(el, AbKit.RNG["luz"])
+	if ult_t <= 0.0 and not _is_duel_noult():
+		if ult_ready_t < 0.0:
+			ult_ready_t = _now()
+		var rr: float = float(R[2][ab[2]])
+		var near := 1 if Vector2(t.global_position.x - position.x, t.global_position.z - position.z).length() < rr else 0
+		var wait := _now() - ult_ready_t
+		var good := (near >= 1 and t_hp < 0.4) if el in ["rayo", "tierra", "aire", "magia"] else (d < rr + 8.0 and (t_hp < 0.45 or t_vuln))
+		if (good and wait > 0.4) or (wait > float(S["ultPatience"]) + 5.0 and d < rr + 6.0):
+			if _cast_slot(2, t):
+				ult_ready_t = -1.0
+				return true
+	if cd_e <= 0.0 and randf() < 0.35 + float(S["eRate"]) * 0.6:
+		var use := false
+		match el:
+			"luz":
+				use = hp_f < 0.45
+			"tierra":
+				use = d < 4.0 and (t_atk or hp_f < 0.6)
+			"magia":
+				use = hp_f < 0.65 or d < 5.0
+			"fuego":
+				use = d < 5.5
+			"rayo":
+				use = (d > 4.0 and d < 9.0) or (hp_f < 0.3 and d < 4.0)
+			"aire":
+				use = d < 12.0 and d > 3.0
+			"oscuridad":
+				use = d > 4.0 and d < 15.0
+		if use and el in ["oscuridad", "rayo", "fuego", "aire"] and not _abil_wise(d, range_, melee, t_vuln):
+			use = false
+		if use and _cast_slot(1, t):
+			return true
+	if cd_q <= 0.0 and d < float(R[0][ab[0]]) and randf() < float(S["qRate"]) * 0.55 * (float(TT["ability"]) + 0.5) and _abil_wise(d, range_, melee, t_vuln):
+		if _cast_slot(0, t):
+			return true
+	return false
+
+
+func _is_duel_noult() -> bool:
+	return false
+
+
+func _abil_wise(d: float, range_: float, melee: bool, t_vuln: bool) -> bool:
+	if not _is_duel() or t_vuln or not melee:
+		return true
+	if weapon == "dagas":
+		return (mode != "engage" and d < 8.0) or (d > 10.0 and randf() < 0.4)
+	if d <= range_ + 1.2:
+		return randf() < 0.15
+	return randf() < 0.5
+
+
+func _cast_slot(i: int, t) -> bool:
+	var j: int = ab[i]
+	if not game.abk.cast(self, el, i, j, t):
+		if i == 0:
+			cd_q = 2.0
+		elif i == 1:
+			cd_e = 2.0
+		return false
+	var k: String = ["q", "e", "r"][i]
+	Fighter.st("poder_" + k)
+	var cd: float = game.abil.cd_of(el, k) if game.get("abil") and game.abil.has_method("cd_of") else [8.0, 14.0, 30.0][i]
+	if i == 0:
+		cd_q = cd
+	elif i == 1:
+		cd_e = cd
+	else:
+		ult_t = maxf(cd, 26.0)
+	return true
 
 
 func _try_abilities(target: Player, d: float) -> void:
@@ -875,23 +2049,22 @@ const PAT := {
 
 func _attack() -> void:
 	var W: Dictionary = Player.WP.get(weapon, Player.WP["espada"])
-	var steps: Array = W["combo"]
+	var steps: Array = [FISTS] if (weapon == "lanza" and not has_spear) else W["combo"]
 	if combo_t <= 0.0:
 		combo = 0
 	var st: Dictionary = steps[combo % steps.size()]
 	combo = (combo + 1) % steps.size()
-	combo_t = float(st["t"]) + (randf_range(0.6, 1.4) if combo == 0 else 0.15)
-	var pve: bool = game != null and game.has_method("clock") and _pve(game.player)
+	combo_t = float(st["t"]) + 0.6
 	var wind := 0.0
-	var unb := false
-	if pve:
-		# Patron de golpes por arma (pvePattern de la web): L ligero, H pesado,
-		# C cargado imbloqueable. Cada golpe se anuncia antes (windup).
+	if game and game.has_method("clock") and _is_pve():
+		# Patron de golpes por arma (pvePattern): L ligero, H pesado, C cargado
+		# imbloqueable. Cada golpe se anuncia antes (windup y botCue).
 		var wk: String = wp_model if PAT.has(wp_model) else weapon
 		if pat.is_empty():
 			var L: Array = PAT.get(wk, PAT["espada"])
 			pat = (L[randi() % L.size()] as Array).duplicate()
-			if wk != "dagas" and randf() < 0.16 * 1.2:
+			var K := BotStyle.wave_k(game.wave if "wave" in game else 1)
+			if wk != "dagas" and randf() < 0.16 * (1.2 + float(K["agg"])):
 				pat[pat.size() - 1] = "C"
 		var tk: String = pat.pop_front()
 		var last := pat.is_empty()
@@ -901,24 +2074,40 @@ func _attack() -> void:
 			st = hv[randi() % hv.size()]
 		elif tk == "L" and not lt.is_empty():
 			st = lt[(combo + lt.size() - 1) % lt.size()]
-		unb = tk == "C" and not (wk in ["arco", "baculo", "martillo", "dagas"])
+		var pl = game.player
+		var punish: bool = pl != null and (pl.stun_t > 0.0 or pl.guard_broken_t > 0.0)
+		var can_u := not (wk in ["arco", "baculo", "martillo", "dagas"])
+		var unb := can_u and (tk == "C" or (punish and randf() < 0.5)) and _chg_ok()
 		if unb:
+			_chg_use()
 			st = st.duplicate()
 			st["heavy"] = true
 			st["unb"] = true
 			st["dmg"] = float(st["dmg"]) * 1.5
 		wind = 1.0 if unb else (0.72 if st.get("heavy", false) else 0.52)
 		var now: float = game.clock()
+		var K2 := BotStyle.wave_k(game.wave if "wave" in game else 1)
+		next_atk = now + (randf_range(1.5, 2.4) * (1.15 - float(K2["agg"]) * 0.45) if last else randf_range(0.38, 0.6))
+		if last and not _no_back() and randf() < 0.5:
+			mode = "retreat"
+			mode_t = randf_range(0.5, 0.9) + wind + float(st["t"])
 		game.last_wind = now
-		next_atk = now + wind + (randf_range(1.5, 2.4) if last else randf_range(0.38, 0.6))
-		if last:
-			combo = 0
-			if randf() < 0.5:
-				retreat_t = randf_range(0.5, 0.9) + wind + float(st["t"])
-		_cue(st.get("heavy", false), unb)
+		if not unb:
+			_cue(st.get("heavy", false), false)
+		else:
+			_cue(true, true)
+	else:
+		wind = 0.24 if st.get("heavy", false) else 0.12
+		_cue(st.get("heavy", false), false)
+	if imbue_t > 0.0:
+		st = st.duplicate()
+		st["dmg"] = float(st["dmg"]) * 1.25
+	if earth_buff > 0.0:
+		st = st.duplicate()
+		st["dmg"] = float(st["dmg"]) * 1.3
+		earth_buff = 0.0
 	atk = {"step": st, "t": 0.0, "done": false, "w": wind}
-	if wind <= 0.0:
-		Sfx.swing(st.get("heavy", false), weapon)
+	Fighter.st("golpes_cargados" if st.get("unb", false) else ("golpes_pesados" if st.get("heavy", false) else "golpes_ligeros"))
 	_drive()
 
 
@@ -979,7 +2168,7 @@ func _tick_attack(dt: float, target: Player) -> void:
 	vel = vel.lerp(Vector3.ZERO, minf(1.0, dt * 8.0))
 	if not atk["done"] and float(atk["t"]) >= float(st["hit"]):
 		atk["done"] = true
-		var c := Game.el_color(el)
+		var c := _col()
 		var rng: float = st["range"]
 		Fx.arc(game, global_position + Vector3(0, 1.15, 0) + fwd() * 0.2, yaw, rng, st["arc"], c, 0.22)
 		var v := Vector3(target.global_position.x - position.x, 0, target.global_position.z - position.z)
@@ -1002,14 +2191,14 @@ func _shoot(target: Player) -> void:
 	combo_t = float(W["cd"]) * randf_range(1.0, 1.6)
 	var from := global_position + Vector3(0, 1.45, 0) + fwd() * 0.6
 	var tg := target.global_position + Vector3(0, 1.1, 0) + target.velocity * 0.2
-	game.enemy_shoot(from, tg - from, float(W["speed"]), float(W["dmg"]) * dmg_k, Game.el_color(el), 0.22)
+	game.enemy_shoot(from, tg - from, float(W["speed"]), float(W["dmg"]) * dmg_k, _col(), 0.22)
 	if model:
 		model.play("slash", 0.06, 2.0)
 
 
 ## Habilidad simple de cada elemento contra el jugador.
 func _ability(target: Player, d: float, dir: Vector3) -> void:
-	var c := Game.el_color(el)
+	var c := _col()
 	var tp := target.global_position
 	var from := global_position + Vector3(0, 1.35, 0) + fwd() * 0.6
 	match el:
