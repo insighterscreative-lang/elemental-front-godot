@@ -93,6 +93,8 @@ var score := 0
 var kills := 0
 var dead_t := 0.0
 var duel_round := 0
+var duel_load_b: Array = []  # equipo de cada rival, se mantiene entre rondas
+var duel_lock_b: Array = []
 var duel_a := 0
 var duel_b := 0
 var duel_t := 0.0
@@ -352,6 +354,10 @@ func start_game() -> void:
 	player.hp = player.max_hp
 	duel_round = 0
 	BotStyle.brain_init()
+	duel_load_b = [_rand_loadout()]
+	duel_lock_b = [false]
+	if Game.sel_mode == "duelo" and not net.in_game:
+		BotStyle.algo_opening(Game.sel_wp, duel_load_b, duel_lock_b, BotStyle.max_r(_wins_needed()))
 	duel_a = 0
 	duel_b = 0
 	if joust:
@@ -1662,6 +1668,25 @@ func _start_jefes() -> void:
 		hud.banner("EL GENERAL DEL NORTE", "SENOR DEL NORTE")
 
 
+## Elemento y arma al azar para un rival (randLoadout de la web, sin magia)
+func _rand_loadout() -> Array:
+	var els: Array = Game.EL_ORDER.filter(func(k): return k != "magia")
+	var el: String = els[randi() % els.size()]
+	var ws: Array = Game.WP_ORDER.filter(func(k): return k != "baculo" or el == "magia")
+	return [el, ws[randi() % ws.size()]]
+
+
+## Fin de ronda del duelo: el algoritmo ajusta a los rivales
+func _algo_end(won: bool) -> void:
+	if Game.sel_mode != "duelo" or net.in_game:
+		return
+	var hl := 0.0
+	for e in enemies:
+		if is_instance_valid(e) and e.alive:
+			hl += e.hp
+	BotStyle.algo_adapt(won, {"M": BotStyle.max_r(_wins_needed()), "round": duel_round, "a": duel_a, "b": duel_b, "duel_hp": player.max_hp, "pl_hp": player.hp, "hp_left": hl}, duel_load_b, duel_lock_b)
+
+
 func _wins_needed() -> int:
 	var r := int(menu.opts.get("rounds", 3)) if menu else 3
 	return r if r > 0 else 1 << 30
@@ -1817,10 +1842,10 @@ func _next_duel() -> void:
 		if hud:
 			hud.banner("RONDA %d" % duel_round, "EN LÍNEA")
 		return
-	var els: Array = Game.EL_ORDER.duplicate()
-	var el: String = els[randi() % els.size()]
-	var wps := ["espada", "lanza", "martillo", "dagas"]
-	var wp: String = wps[randi() % wps.size()]
+	if duel_load_b.is_empty():
+		duel_load_b = [_rand_loadout()]
+	var el: String = duel_load_b[0][0]
+	var wp: String = duel_load_b[0][1]
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("wp="):
 			wp = a.substr(3)
@@ -1839,8 +1864,8 @@ func _next_duel() -> void:
 	enemies.append(f)
 	wave_state = "duel"
 	if hud:
-		var tn := str(BotStyle.BR.get("taunt", "")) if Game.sel_mode == "duelo" and duel_round > 1 else ""
-		hud.banner("RONDA %d" % duel_round, tn.to_upper())
+		var wn := _wins_needed()
+		hud.banner("RONDA FINAL" if wn < (1 << 29) and duel_a == wn - 1 and duel_b == wn - 1 else "RONDA %d" % duel_round, "")
 
 
 func enemy_shoot(from: Vector3, dir: Vector3, speed: float, dmg: float, c: Color, r: float, net_echo := true) -> void:
@@ -1919,8 +1944,7 @@ func on_player_dead() -> void:
 		return
 	if Game.sel_mode in ["duelo", "entreno"]:
 		duel_b += 1
-		if Game.sel_mode == "duelo":
-			BotStyle.brain_round(false, player.el)
+		_algo_end(false)
 	if hud:
 		if Game.sel_mode == "duelo":
 			hud.banner("DERROTA", "RONDA %d" % duel_round)
@@ -2017,8 +2041,7 @@ func _tick_play(dt: float) -> void:
 		if alive_n == 0 and not player.dead:
 			wave_state = "duel_won"
 			duel_a += 1
-			if Game.sel_mode == "duelo":
-				BotStyle.brain_round(true, player.el)
+			_algo_end(true)
 			duel_t = 3.0
 			if hud:
 				hud.banner("VICTORIA", "RONDA %d" % duel_round)

@@ -825,6 +825,7 @@ func hurt(amount: float, from: Vector3, src = null, o := {}) -> void:
 			Sfx.play("block")
 			Fx.flash(game, global_position + Vector3(0, 1.4, 0) + fwd_of(yaw) * 0.5, Color(1, 0.95, 0.7), 4.0, 6.0, 0.2)
 			Fx.number(game, global_position + Vector3(0, 2.3, 0), "PERFECTO", Color8(0xff, 0xd3, 0x4d))
+			BotStyle.brain_cnt("parry")
 			if game and game.powers and Game.sel_mode == "oleadas":
 				game.powers.on_parry()
 			if float(sx.get("spasm", 0.0)) > 0.0 and src != null and game.abk:
@@ -835,6 +836,7 @@ func hurt(amount: float, from: Vector3, src = null, o := {}) -> void:
 		if v.dot(fwd_of(yaw)) > 0.3:
 			var aw: String = str(src.get("weapon")) if src != null and is_instance_valid(src) and src.get("weapon") != null else "espada"
 			d = game.abk.guard_hit(self, d, aw, o.get("heavy", false), src) if game and game.abk else d * 0.25
+			BotStyle.brain_cnt("block")
 			Sfx.play("block")
 			Fx.burst(game, global_position + Vector3(0, 1.3, 0) + fwd_of(yaw) * 0.5, Color(1, 0.9, 0.6), 10, 4.0, 0.25)
 			if float(sx.get("spasm", 0.0)) > 0.0 and src != null and game.abk:

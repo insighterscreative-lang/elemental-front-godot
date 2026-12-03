@@ -190,6 +190,38 @@ func load_cfg() -> void:
 		sel_mode = "oleadas"
 
 
+## Elemento y arma guardados por modo de juego (selSave y selLoad de la web)
+const SEL_MODES := ["oleadas", "duelos", "jefes", "entreno", "asedio", "justa", "cust"]
+
+
+func sel_save(m: String) -> void:
+	if not m in SEL_MODES:
+		return
+	if not cfg.has("selM") or not (cfg["selM"] is Dictionary):
+		cfg["selM"] = {}
+	cfg["selM"][m] = {"el": sel_el, "wp": sel_wp}
+	save_cfg()
+
+
+## Devuelve true si cambio el elemento
+func sel_load(m: String) -> bool:
+	var S: Dictionary = {"el": "rayo", "wp": "espada"}
+	if cfg.has("selM") and cfg["selM"] is Dictionary and (cfg["selM"] as Dictionary).has(m):
+		S = cfg["selM"][m]
+	var e := str(S.get("el", "rayo"))
+	if not EL_ORDER.has(e):
+		e = "rayo"
+	var w := str(S.get("wp", "espada"))
+	if not WP_ORDER.has(w):
+		w = "espada"
+	if w == "baculo" and e != "magia":
+		w = "espada"
+	var ch := e != sel_el
+	sel_el = e
+	sel_wp = w
+	return ch
+
+
 func save_cfg() -> void:
 	var d := cfg.duplicate(true)
 	d["sel_el"] = sel_el

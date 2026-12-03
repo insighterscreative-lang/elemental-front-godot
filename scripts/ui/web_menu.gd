@@ -446,6 +446,12 @@ func open_mode(m: String) -> void:
 	_online.visible = true
 	if not m in ["cust", "cfg"]:
 		Game.sel_mode = {"duelos": "duelo"}.get(m, m)
+	if m in Game.SEL_MODES:
+		var ch := Game.sel_load(m)
+		if m == "cust":
+			Game.sel_wp = "espada"
+		if ch:
+			element_changed.emit(Game.sel_el)
 	Game.save_cfg()
 	_build_panel()
 
@@ -624,7 +630,9 @@ func _el_row() -> Control:
 		b.set_on(k == Game.sel_el)
 		b.pressed.connect(func():
 			Game.sel_el = k
-			Game.save_cfg()
+			if Game.sel_wp == "baculo" and k != "magia":
+				Game.sel_wp = "espada"
+			Game.sel_save(_mode)
 			element_changed.emit(k)
 			_build_panel())
 		g.add_child(b)
@@ -670,7 +678,7 @@ func _wp_row(el: Color) -> Control:
 		b.set_on(k == Game.sel_wp)
 		b.pressed.connect(func():
 			Game.sel_wp = k
-			Game.save_cfg()
+			Game.sel_save(_mode)
 			_build_panel())
 		g.add_child(b)
 	return g

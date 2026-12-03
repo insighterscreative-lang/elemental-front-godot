@@ -127,6 +127,8 @@ static func rec_tick(dt: float, pl, enemies: Array) -> void:
 
 static func rec(k: String) -> void:
 	_load()
+	if k in ["dash", "q", "e"]:
+		brain_cnt(k)
 	match k:
 		"dash":
 			REC["dash"] = int(REC["dash"]) + 1
@@ -198,11 +200,22 @@ static var BR := {}
 
 
 static func brain_init() -> void:
-	BR = {"t": TDEF.duplicate(), "stats": _new_stats(), "taunt": "", "reason": ""}
+	BR = {"t": TDEF.duplicate(), "stats": _new_stats(), "taunt": "", "reason": "", "swapI": 0, "sty": null, "loadChanges": []}
 
 
 static func _new_stats() -> Dictionary:
-	return {"dmg": {"melee": 0.0, "ranged": 0.0, "ability": 0.0, "elemental": 0.0}, "distSum": 0.0, "distN": 0.0, "air": 0.0, "time": 0.0}
+	return {"dmg": {"melee": 0.0, "ranged": 0.0, "ability": 0.0, "elemental": 0.0}, "distSum": 0.0, "distN": 0.0, "air": 0.0, "time": 0.0, "dash": 0, "cnt": {}}
+
+
+## Cuenta acciones del jugador en la ronda (dash, bloqueos, bloqueos perfectos, poderes)
+static func brain_cnt(k: String) -> void:
+	if BR.is_empty():
+		return
+	var st: Dictionary = BR["stats"]
+	if k == "dash":
+		st["dash"] = int(st["dash"]) + 1
+		return
+	st["cnt"][k] = int(st["cnt"].get(k, 0)) + 1
 
 
 static func brain_t() -> Dictionary:
@@ -235,49 +248,209 @@ static func brain_tick(dt: float, pl, md: float) -> void:
 		st["air"] = float(st["air"]) + dt
 
 
-## Fin de ronda: adaptan su estrategia (heuristicAdapt). won = gano el jugador
-static func brain_round(won: bool, pl_el: String) -> void:
+# ------------------------------------------------------------------
+# Algoritmo de ajuste de los rivales en duelo (algoOpening, algoAdapt,
+# algoSwap, algoPick de la web): se preparan contra tu arma, cambian de arma
+# para contrarrestarte y se adaptan mas rapido si quedan pocas rondas.
+# ------------------------------------------------------------------
+const ALGO_W := {"espada": "martillo", "martillo": "dagas", "dagas": "lanza", "lanza": "espada", "arco": "dagas", "baculo": "dagas"}
+const WPN := {"espada": "espada", "lanza": "lanza", "martillo": "martillo", "dagas": "dagas", "arco": "arco", "baculo": "báculo"}
+
+
+static func clamp_t(t: Dictionary) -> Dictionary:
+	var o := {}
+	for k in TDEF:
+		var v := float(t.get(k, TDEF[k]))
+		o[k] = clampf(v, 0.0, 0.5 if k == "retreat" else 1.0)
+	return o
+
+
+static func max_r(wins: int) -> int:
+	return maxi(1, wins * 2 - 1) if wins < (1 << 29) else 7
+
+
+static func algo_k(M: int, round_: int, a: int, b: int) -> float:
+	var left := maxi(1, M - round_)
+	var k := clampf(2.4 / M, 0.3, 1.0)
+	if left <= 2:
+		k = maxf(k, 0.75)
+	var lead := a - b
+	if lead >= 1:
+		k = minf(1.0, k * (1.0 + 0.25 * lead))
+	return k
+
+
+static func _swap(load: Array, lock: Array, i: int, w: String, why: String) -> bool:
+	if i < 0 or i >= load.size() or (i < lock.size() and lock[i]):
+		return false
+	var L: Array = load[i]
+	if L.is_empty() or L[1] == w or w == "baculo":
+		return false
+	load[i] = [L[0], w]
+	(BR["loadChanges"] as Array).append(i)
+	if why != "":
+		BR["swapWhy"] = why
+	return true
+
+
+static func _pick(load: Array, lock: Array, w: String) -> int:
+	var n := load.size()
+	var best := -1
+	for k in n:
+		var i := (int(BR.get("swapI", 0)) + k) % n
+		if i < lock.size() and lock[i]:
+			continue
+		if load[i][1] != w:
+			best = i
+			break
+	BR["swapI"] = (best + 1) % maxi(1, n)
+	return best
+
+
+## Al empezar el duelo: se preparan contra tu arma
+static func algo_opening(w: String, load: Array, lock: Array, M: int) -> void:
+	if BR.is_empty():
+		brain_init()
+	BR["loadChanges"] = []
+	var t: Dictionary = BR["t"]
+	var k := clampf(2.4 / M, 0.3, 1.0)
+	var cw: String = ALGO_W.get(w, "espada")
+	var n := maxi(1, int(round(load.size() * 0.5 * k + 0.3)))
+	var c := 0
+	for j in n:
+		var i := _pick(load, lock, cw)
+		if i >= 0 and _swap(load, lock, i, cw, ""):
+			c += 1
+	match w:
+		"arco", "baculo":
+			t["aggression"] = float(t["aggression"]) + 0.15 * k
+			t["dodge"] = float(t["dodge"]) + 0.15 * k
+			t["flank"] = float(t["flank"]) + 0.1 * k
+		"martillo":
+			t["dodge"] = float(t["dodge"]) + 0.15 * k
+			t["guard"] = float(t["guard"]) - 0.05
+		"espada":
+			t["guard"] = float(t["guard"]) + 0.1 * k
+		"dagas":
+			t["guard"] = float(t["guard"]) + 0.15 * k
+			t["focus"] = float(t["focus"]) + 0.05
+		"lanza":
+			t["aggression"] = float(t["aggression"]) + 0.1 * k
+			t["flank"] = float(t["flank"]) + 0.15 * k
+	BR["t"] = clamp_t(t)
+	var wn: String = WPN.get(w, w)
+	BR["reason"] = ("Vienes con %s: %s %s para contrarrestarte." % [wn, ("%d rivales cambian a" % c) if c > 1 else "un rival cambia a", WPN[cw]]) if c > 0 else ("Vienes con %s: los rivales ajustan su forma de pelear para contrarrestarte." % wn)
+	BR["taunt"] = ["Sabemos lo que traes", "Te estábamos esperando", "Veamos si eso te alcanza"][randi() % 3]
+
+
+## Fin de ronda: se endurecen o aflojan segun como ganaste o perdiste, y
+## cambian de arma segun tu estilo (algoAdapt)
+static func algo_adapt(won: bool, info: Dictionary, load: Array, lock: Array) -> void:
 	if BR.is_empty():
 		brain_init()
 	var st: Dictionary = BR["stats"]
 	var t: Dictionary = BR["t"]
+	var k := algo_k(int(info["M"]), int(info["round"]), int(info["a"]), int(info["b"]))
+	BR["loadChanges"] = []
+	BR["swapWhy"] = ""
 	var dm: Dictionary = st["dmg"]
-	var tot: float = maxf(1.0, float(dm["melee"]) + float(dm["ranged"]) + float(dm["ability"]) + float(dm["elemental"]))
-	var mel := float(dm["melee"]) / tot
-	var rng := float(dm["ranged"]) / tot
-	var abl := float(dm["ability"]) / tot
-	var avg_d := float(st["distSum"]) / float(st["distN"]) if float(st["distN"]) > 0.0 else 8.0
-	var k := 1.0 if won else 0.4
+	var tot := float(dm["melee"]) + float(dm["ranged"]) + float(dm["ability"]) + float(dm["elemental"])
+	if tot <= 0.0:
+		tot = 1.0
+	var mn := maxf(0.5, float(st["time"]) / 60.0)
+	var c: Dictionary = st["cnt"]
+	var cur := {
+		"mel": float(dm["melee"]) / tot,
+		"rng": float(dm["ranged"]) / tot,
+		"abl": (float(dm["ability"]) + float(dm["elemental"])) / tot,
+		"dist": float(st["distSum"]) / float(st["distN"]) if float(st["distN"]) > 0.0 else 8.0,
+		"air": float(st["air"]) / mn,
+		"dash": float(st["dash"]) / mn,
+		"par": float(c.get("parry", 0)) / mn,
+		"blk": float(c.get("block", 0)) / mn,
+	}
+	if not (BR.get("sty") is Dictionary):
+		BR["sty"] = cur.duplicate()
+	var S: Dictionary = BR["sty"]
+	var al := clampf(k + 0.15, 0.35, 1.0)
+	for q in cur:
+		S[q] = float(S[q]) + (float(cur[q]) - float(S[q])) * al
+	var duel_hp := float(info["duel_hp"])
+	var hp_max := duel_hp * float(load.size())
+	var p := 0.0
+	var how := ""
+	if won:
+		var r := maxf(0.0, float(info["pl_hp"])) / duel_hp
+		p = 1.0 if (float(st["time"]) < 60.0 or r > 0.6) else (0.6 if r > 0.3 else 0.3)
+		how = ("ganaste en %d s" % int(round(float(st["time"])))) if float(st["time"]) < 60.0 else (("ganaste con %d%% de vida" % int(round(r * 100.0))) if r > 0.6 else "ganaste por poco")
+	else:
+		var r2 := float(info["hp_left"]) / hp_max
+		p = -0.8 if r2 > 0.7 else (-0.3 if r2 > 0.4 else 0.1)
+		how = "te ganaron con mucha vida de sobra" if r2 > 0.7 else ("te ganaron con ventaja" if r2 > 0.4 else "te ganaron por poco")
+	t["aggression"] = float(t["aggression"]) + 0.14 * p * k
+	t["focus"] = float(t["focus"]) + 0.12 * p * k
+	t["dodge"] = float(t["dodge"]) + 0.08 * p * k
+	t["ability"] = float(t["ability"]) + 0.08 * p * k
 	var why := []
-	if mel > 0.5:
-		why.append("usas mucho el cuerpo a cuerpo")
-	if rng > 0.4 or avg_d > 9.0:
-		why.append("peleas a distancia")
-	if abl > 0.4:
+	var sw = null
+	if float(S["mel"]) > 0.5:
+		t["guard"] = float(t["guard"]) + 0.22 * k
+		t["aggression"] = float(t["aggression"]) - 0.06 * k
+		why.append("el %d%% de tu daño suele ser cuerpo a cuerpo" % int(round(float(S["mel"]) * 100.0)))
+		if float(S["par"]) < 1.5 and sw == null:
+			sw = ["lanza", "para mantenerte a raya"]
+	if float(S["rng"]) > 0.4 or float(S["dist"]) > 9.0:
+		t["aggression"] = float(t["aggression"]) + 0.18 * k
+		t["dodge"] = float(t["dodge"]) + 0.18 * k
+		t["flank"] = float(t["flank"]) + 0.15 * k
+		why.append(("peleas a %d m de distancia" % int(round(float(S["dist"])))) if float(S["dist"]) > 9.0 else "pegas mucho a distancia")
+		sw = ["dagas", "para cerrarte la distancia"]
+	if float(S["abl"]) > 0.4:
+		t["dodge"] = float(t["dodge"]) + 0.22 * k
 		why.append("dependes de tus poderes")
-	if float(st["air"]) > 5.0:
-		why.append("pasas tiempo en el aire")
-	if won and float(st["time"]) < 45.0:
-		why.append("ganaste la ronda muy rápido")
-	BR["reason"] = ("Ajustan su estrategia porque " + ", ".join(why) + ".") if not why.is_empty() else ("Refuerzan lo básico tras perder la ronda." if won else "Mantienen su estrategia porque ganaron.")
-	if mel > 0.5:
-		t["guard"] = float(t["guard"]) + 0.2 * k
+	if float(S["air"]) > 4.0:
+		t["ability"] = float(t["ability"]) + 0.15 * k
+		why.append("pasas mucho tiempo en el aire")
+		if sw == null:
+			sw = ["arco", "para alcanzarte en el aire"]
+	if float(S["par"]) > 1.2:
 		t["aggression"] = float(t["aggression"]) - 0.1 * k
-	if rng > 0.4 or avg_d > 9.0:
-		t["aggression"] = float(t["aggression"]) + 0.15 * k
-		t["dodge"] = float(t["dodge"]) + 0.15 * k
-	if abl > 0.4:
-		t["dodge"] = float(t["dodge"]) + 0.2 * k
-		t["ability"] = float(t["ability"]) + 0.1 * k
-	if won and float(st["time"]) < 45.0:
-		t["focus"] = float(t["focus"]) + 0.2
-		t["retreat"] = minf(0.35, float(t["retreat"]) + 0.15)
-	if not won:
-		t["aggression"] = float(t["aggression"]) - 0.05
-	t["flank"] = float(t["flank"]) + 0.1 * k
-	for key in t:
-		t[key] = clampf(float(t[key]), 0.0, 0.5 if key == "retreat" else 1.0)
-	BR["t"] = t
-	var taunts := ["Ya entendí tu estilo", "No volverás a sorprendernos", "Ahora vamos en serio", "Te tenemos estudiado"] if won else ["Ni siquiera necesitamos esforzarnos", "Vuelve cuando aprendas", "Así de fácil"]
-	BR["taunt"] = taunts[randi() % taunts.size()]
+		t["ability"] = float(t["ability"]) + 0.15 * k
+		var np := int(c.get("parry", 0))
+		why.append(("bloqueaste perfecto %d %s" % [np, "veces" if np > 1 else "vez"]) if np > 0 else "sueles bloquear perfecto")
+		sw = ["martillo", "que rompe guardias"]
+	elif float(S["blk"]) > 3.0:
+		if sw == null:
+			sw = ["martillo", "que rompe guardias"]
+		why.append("bloqueas mucho")
+	if float(S["dash"]) > 8.0:
+		t["focus"] = float(t["focus"]) + 0.1 * k
+		t["flank"] = float(t["flank"]) + 0.1 * k
+		why.append("usas mucho el dash")
+	if not won and p < 0.0:
+		t["retreat"] = maxf(0.0, float(t["retreat"]) - 0.1 * k)
+	elif won and p > 0.5:
+		t["retreat"] = minf(0.35, float(t["retreat"]) + 0.12 * k)
+	BR["t"] = clamp_t(t)
+	var swapped := 0
+	if sw != null and (won or p > -0.5):
+		var n := 2 if (k >= 0.7 and won) else 1
+		for j in n:
+			var i := _pick(load, lock, sw[0])
+			if i >= 0 and _swap(load, lock, i, sw[0], sw[1]):
+				swapped += 1
+	var lvl := "Se endurecen" if p > 0.5 else ("Ajustan" if p > 0.0 else ("Aflojan un poco" if p < -0.5 else "Mantienen el nivel"))
+	var txt := "%s porque %s" % [lvl, how]
+	if not why.is_empty():
+		txt += " y " + " y ".join(why.slice(0, 2))
+	txt += "."
+	if swapped > 0:
+		txt += " %s a %s %s." % [("%d rivales cambian" % swapped) if swapped > 1 else "Un rival cambia", WPN[sw[0]], sw[1]]
+	BR["reason"] = txt.left(260)
+	var T: Array = (["Eso no se repetirá", "Ya entendí tu estilo", "Ahora vamos en serio"] if p > 0.6 else ["Casi", "La próxima es nuestra", "Te tenemos estudiado"]) if won else (["Te daremos una oportunidad", "Muéstranos algo más"] if p < -0.5 else ["Bien peleado", "Estuvo cerca"])
+	if int(c.get("parry", 0)) >= 3:
+		T.append("%d bloqueos perfectos no te salvarán" % int(c["parry"]))
+	if float(S["dist"]) > 9.0:
+		T.append("Ya no podrás escapar")
+	BR["taunt"] = T[randi() % T.size()]
 	BR["stats"] = _new_stats()
