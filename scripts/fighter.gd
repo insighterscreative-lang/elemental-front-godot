@@ -106,7 +106,7 @@ func setup(g, element: String, wp: String, at: Vector3) -> void:
 	position = at
 	model = CharacterModel.new()
 	add_child(model)
-	model.setup("rayog" if el == "rayo" else el)
+	model.setup(CharacterModel.kind_for(el, weapon))
 	model.set_weapon(weapon, el)
 	_finish_setup()
 

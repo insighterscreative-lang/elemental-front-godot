@@ -23,6 +23,8 @@ var spect_fn: Callable
 
 
 func _ready() -> void:
+	# Despues de animar los personajes, para leer la cabeza ya movida
+	process_priority = 50
 	fov = 62.0
 	near = 0.05
 	far = 600.0
@@ -79,14 +81,23 @@ func _process(dt: float) -> void:
 		tp = pivot
 		fov += (62.0 - fov) * (1.0 - exp(-dt * 10.0))
 	if fp:
+		# Como la web: el cuerpo sigue a la vista (brazos y arma), solo se
+		# encoge la cabeza y la camara va en el hueso de la cabeza
 		target.yaw = yaw
-		var e := target.global_position + Vector3(0, 1.62, 0) + Vector3(sin(yaw), 0, cos(yaw)) * 0.12
+		var e := target.global_position + Vector3(0, 1.62, 0)
+		if target.model:
+			target.model.visible = true
+			target.model.hide_head = true
+			e = target.model.head_world()
+			# El guerrero del rayo con espada: la web pone la camara en la
+			# cabeza del modelo comun, de pie y erguido
+			if target.model.kind == "rayog":
+				e = target.global_position + Vector3(0, 1.6, 0) + Vector3(sin(yaw), 0, cos(yaw)) * 0.1
+		e += Vector3(sin(yaw), 0, cos(yaw)) * 0.03
+		e.y += 0.1
 		global_position = e
 		pivot = e
 		look_at(e + fwd3 * 30.0, Vector3.UP)
-		if target.model:
-			target.model.visible = fp_body
-			target.model.hide_head = fp_body
 		return
 	if target.model and not spect_fn.is_valid():
 		target.model.visible = true

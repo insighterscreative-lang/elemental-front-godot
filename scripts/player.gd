@@ -161,9 +161,18 @@ func set_element(e: String, sw := "") -> void:
 		model.queue_free()
 	model = CharacterModel.new()
 	add_child(model)
-	model.setup("rayog" if e == "rayo" else e)
+	model.setup(CharacterModel.kind_for(e, weapon))
 	model.rotation.y = yaw
 	model.set_weapon(weapon, e, sw if sw != "" else str(Game.cust_of(e).get("sw", "el")))
+
+
+## Cambia de arma; si el modelo debe ser otro (rayo con o sin espada) lo rehace
+func equip_weapon(w: String) -> void:
+	weapon = w
+	if model == null or model.kind != CharacterModel.kind_for(el, w):
+		set_element(el)
+	else:
+		model.set_weapon(w, el, str(Game.cust_of(el).get("sw", "el")))
 
 
 ## Companero remoto (coopMateTick de la web): sigue la presencia de la red
@@ -331,6 +340,8 @@ func _physics_process(dt: float) -> void:
 			var tn := tv.normalized()
 			move -= tn * move.dot(tn)
 	if stunned or root_t > 0.0:
+		move = Vector3.ZERO
+	if game and game.get("siege") and is_instance_valid(game.siege) and game.siege.lock_move():
 		move = Vector3.ZERO
 	if game and is_instance_valid(game.map) and game.map.has_method("tower_tick"):
 		var tc: int = game.map.tower_tick(self, move, dt, want_jump)

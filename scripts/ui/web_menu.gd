@@ -544,6 +544,8 @@ func _build_panel() -> void:
 			var sp0 := Control.new()
 			sp0.custom_minimum_size = Vector2(PW, 20)
 			_panel.add_child(sp0)
+			# El boton para empezar tambien al elegir a un rival o al observar
+			_start.add_child(_start_btn(el))
 			_center_later()
 			return
 	if _mode == "entreno":
@@ -1242,7 +1244,7 @@ func _pv_tick(dt: float) -> void:
 			_pv_model.queue_free()
 		_pv_model = CharacterModel.new()
 		root.add_child(_pv_model)
-		_pv_model.setup("rayog" if Game.sel_el == "rayo" else Game.sel_el)
+		_pv_model.setup(CharacterModel.kind_for(Game.sel_el, Game.sel_wp))
 		if Game.sel_wp != "arco":
 			_pv_model.set_weapon(Game.sel_wp, Game.sel_el, str(Game.cust_of(Game.sel_el).get("sw", "el")))
 		_pv_model.play("idle", 0.0)

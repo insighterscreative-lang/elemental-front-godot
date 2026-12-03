@@ -338,9 +338,7 @@ func start_game() -> void:
 	hud.visible = true
 	if player.el != Game.sel_el:
 		player.set_element(Game.sel_el)
-	player.weapon = Game.sel_wp
-	if player.model:
-		player.model.set_weapon(player.weapon, player.el, str(Game.cust_of(player.el).get("sw", "el")))
+	player.equip_weapon(Game.sel_wp)
 	player.hp = player.max_hp
 	player.dead = false
 	player.mana = player.max_mana
@@ -977,9 +975,26 @@ func _shots(dt: float) -> void:
 				_test_t = 0.0
 				_test_step = 110
 				return
+			if _test_t > 2.0 and "--fp" in OS.get_cmdline_user_args():
+				Game.sel_mode = "entreno"
+				Game.sel_el = "rayo"
+				Game.sel_wp = "martillo"
+				start_game()
+				_test_t = 0.0
+				_test_step = 135
+				return
 			if _test_t > 2.0 and "--publico" in OS.get_cmdline_user_args():
 				_test_t = 0.0
 				_test_step = 134
+				return
+			if _test_t > 2.0 and "--choque" in OS.get_cmdline_user_args():
+				Game.sel_mode = "asedio"
+				Game.sel_el = "rayo"
+				Game.sel_wp = "espada"
+				Game.cfg["tr"] = 0
+				start_game()
+				_test_t = 0.0
+				_test_step = 136
 				return
 			if _test_t > 2.0 and "--caidos" in OS.get_cmdline_user_args():
 				Game.sel_mode = "asedio"
@@ -1265,6 +1280,55 @@ func _shots(dt: float) -> void:
 				_test_step = 43
 		134:
 			_pub_test()
+		136:
+			if siege and siege.loaded and _sgk == 0:
+				_sgk = 1
+				siege.cin0 = true
+				siege.intro_done = false
+				siege.phase = 2
+				siege.hold = 25.0
+				player.max_hp = 99999
+				player.hp = 99999
+				var pp := player.global_position
+				var k := 0
+				for a in siege.A:
+					if a.team == 1 and a.alive and not a.big and a.role != "arch" and k < 6:
+						a.x = pp.x - 3.0 + k
+						a.z = pp.z - 4.0
+						k += 1
+				for i in 90:
+					siege.tick(1.0 / 30.0)
+				var C = siege.clash_e
+				print("CHOQUE arma=", player.weapon, " modelo=", player.model.kind, " clash=", C != null, " real=", C != null and C.real != null, " lock=", siege.lock_move())
+				if C and C.real:
+					print("CHOQUE dist=", snappedf(C.real.global_position.distance_to(player.global_position), 0.01), " anim=", C.real.model.cur)
+			if _sgk == 1 and siege.clash_e and siege.clash_e.real and int(_test_t) != int(_test_t - get_process_delta_time()):
+				var F = siege.clash_e.real
+				print("CHOQUE t=", int(_test_t), " anim=", F.model.cur, " atk=", not F.atk.is_empty(), " hp_pl=", int(player.hp), " fps=", Engine.get_frames_per_second())
+			if _sgk == 1 and _test_t > 14.0:
+				_sgk = 2
+				var C2 = siege.clash_e
+				if C2 and C2.real:
+					print("CHOQUE luego anim=", C2.real.model.cur, " atk=", not C2.real.atk.is_empty())
+				_shot("ch1")
+				get_tree().quit()
+		135:
+			var at := func(k: float) -> bool: return _test_t >= k and _test_t - get_process_delta_time() < k
+			if _test_t > 2.0:
+				cam.zoom_t = 0.0
+				cam.zoom = 0.0
+				cam.pitch = 0.35
+			if at.call(4.0):
+				_shot("f1_martillo")
+				player.equip_weapon("lanza")
+			if at.call(6.0):
+				_shot("f2_lanza")
+				player.equip_weapon("espada")
+			if at.call(8.0):
+				_shot("f3_espada")
+			if at.call(9.0):
+				_shot("f4_espada_b")
+				get_tree().quit()
 		133:
 			if siege and siege.loaded:
 				_sg_caidos(dt)

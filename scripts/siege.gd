@@ -1662,9 +1662,7 @@ func _pl_tick(dt: float) -> void:
 		intro_set = true
 		pl_w = pl.weapon
 		if pl.weapon != "lanza":
-			pl.weapon = "lanza"
-			if pl.model:
-				pl.model.set_weapon("lanza", pl.el)
+			pl.equip_weapon("lanza")
 		pl.atk = {}
 		pl_slot = Vector2(pl.global_position.x, pl.global_position.z)
 		game.cam.zoom_t = 0.0
@@ -1676,9 +1674,7 @@ func _pl_tick(dt: float) -> void:
 		_shield_mesh(false)
 		no_sh_t = 0.0
 		if pl_w != "" and pl_w != pl.weapon:
-			pl.weapon = pl_w
-			if pl.model:
-				pl.model.set_weapon(pl_w, pl.el)
+			pl.equip_weapon(pl_w)
 			pl.atk = {}
 		game.cam.fp_body = false
 		game.cam.zoom_t = CameraRig.CAM_DEF
@@ -1773,25 +1769,53 @@ func _clash_tick(dt: float) -> void:
 	var W := FRONT - 1.3
 	var sx := pp.x
 	var sz := minf(pp.z - 1.7, W - 0.6)
-	if clash_e and not clash_e.alive:
+	if clash_e and (not clash_e.alive or (clash_e.real == null and clash_e.hid)):
+		clash_e = null
+	# Como la web: el que choca contra tu escudo es un enemigo de verdad, con
+	# su inteligencia y sus animaciones (ataca, bloquea, recibe golpes)
+	if clash_e and clash_e.real != null and (not is_instance_valid(clash_e.real) or not clash_e.real.alive):
 		clash_e = null
 	if clash_e == null:
 		var bd := 20.0
-		for a in A:
-			if a.team != 1 or not a.alive or a.big or a.role == "arch" or a.flying:
+		for R in reals:
+			var a: Agent = R["a"]
+			var f = R["f"]
+			if a.team != 1 or R.get("pair", false) or a.big or not is_instance_valid(f) or not f.alive:
 				continue
-			var d := Vector2(a.x - sx, a.z - sz).length()
+			var d := Vector2(f.global_position.x - sx, f.global_position.z - sz).length()
 			if d < bd:
 				bd = d
 				clash_e = a
+		if clash_e == null:
+			var bo: Agent = null
+			for a in A:
+				if a.team != 1 or not a.alive or a.big or a.role == "arch" or a.flying or a.real != null:
+					continue
+				var d := Vector2(a.x - sx, a.z - sz).length()
+				if d < bd:
+					bd = d
+					bo = a
+			if bo:
+				_make_real(bo, atan2(pp.x - bo.x, pp.z - bo.z))
+				clash_e = bo
 	if clash_e == null:
 		return
 	var C := clash_e
 	var k := minf(1.0, dt * 5.0)
-	C.x += (sx - C.x) * k
-	C.z += (sz - C.z) * k
-	C.yaw = atan2(pp.x - C.x, pp.z - C.z)
-	C.tgt_pl = true
+	if C.real != null and is_instance_valid(C.real):
+		var F = C.real
+		var fp: Vector3 = F.global_position
+		F.global_position = Vector3(fp.x + (sx - fp.x) * k, fp.y, fp.z + (sz - fp.z) * k)
+		F.yaw = atan2(pp.x - fp.x, pp.z - fp.z)
+		F.velocity.x *= 0.5
+		F.velocity.z *= 0.5
+		C.x = F.global_position.x
+		C.z = F.global_position.z
+	else:
+		C.x += (sx - C.x) * k
+		C.z += (sz - C.z) * k
+		C.yaw = atan2(pp.x - C.x, pp.z - C.z)
+		C.tgt_pl = true
 	for o in each(C.x, C.z, 1.1):
 		if o == C or not o.alive or o.team != 1:
 			continue
@@ -1801,6 +1825,11 @@ func _clash_tick(dt: float) -> void:
 		if d < 1.1 and d > 0.001:
 			o.x = C.x + dx / d * 1.1
 			o.z = C.z + dz / d * 1.1
+
+
+## Durante el aguante con el escudo no se camina: WASD es para la secuencia
+func lock_move() -> bool:
+	return intro_set and hold > 0.0
 
 
 # ------------------------------------------------------------------
@@ -1952,13 +1981,19 @@ func _qte_end(ok: bool, quiet := false) -> void:
 	var pl = game.player
 	var T: Agent = Q["T"]
 	if ok:
-		if T.alive:
+		if T.real != null and is_instance_valid(T.real) and T.real.alive:
+			var F = T.real
+			F.hit(F.max_hp * 2.0, {"src_node": pl, "heavy": true})
+		elif T.alive:
 			damage(T, T.hp + 999.0, true)
 			Fx.burst(game, Vector3(T.x, 1.2, T.z), Color8(0xff, 0xd8, 0x90), 10, 4.0, 0.3)
 		game.shake(0.18)
 		Sfx.play("block", -2.0)
 		note("¡LANZAZO!")
 	else:
+		if T.real != null and is_instance_valid(T.real):
+			T.x = T.real.global_position.x
+			T.z = T.real.global_position.z
 		var src: Vector3 = Vector3(T.x, 1, T.z) if T.alive else pl.global_position + Vector3(0, 0, -2)
 		hurt_pl(round(pl.max_hp * [0.06, 0.1, 0.15][_dif()]), src, T if T.alive else null, false, true)
 		game.shake(0.35)
@@ -2562,7 +2597,8 @@ func _policy() -> Dictionary:
 	if phase < 2 and not endgame:
 		return {"c": [0, 0], "rz": 0.0}
 	if not endgame:
-		return {"c": [0, 0], "rz": 18.0}
+		# Como la web: en el aguante un enemigo de verdad choca contra tu escudo
+		return {"c": [0, 1], "rz": 18.0}
 	var big: bool = duel_real != null and is_instance_valid(duel_real) and duel_real.alive and SU.get(duel_real.sg_type, {}).has("big")
 	return {"c": [1 if big else 0, 1], "rz": 24.0}
 
@@ -2617,7 +2653,7 @@ func _promote_tick(dt: float) -> void:
 						f.queue_free())
 			reals.remove_at(i)
 			continue
-		var keep: bool = f == duel_real or f == duel_help
+		var keep: bool = f == duel_real or f == duel_help or (clash_e != null and f == clash_e.real)
 		var near := false
 		for q in PL:
 			if f.global_position.distance_to(q.global_position) <= RZ + 10.0:

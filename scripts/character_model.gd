@@ -75,6 +75,12 @@ var cur := ""
 var height := 1.8
 
 
+## Como la web (modelFor y rgActive): el guerrero del rayo con su modelo
+## propio solo cuando lleva espada; con otra arma usa el modelo comun del rayo
+static func kind_for(el: String, wp: String) -> String:
+	return "rayog" if el == "rayo" and wp == "espada" else el
+
+
 func setup(model_name: String) -> void:
 	kind = model_name
 	process_priority = 10
@@ -972,6 +978,17 @@ func shield_node() -> Node3D:
 	f.transform = Transform3D.IDENTITY
 	f.scale = Vector3.ONE * 0.8
 	return g
+
+
+## Posicion de la cabeza en el mundo (la camara en primera persona va ahi)
+func head_world() -> Vector3:
+	if skel == null:
+		return global_position + Vector3(0, 1.62, 0)
+	if _head_b == -2:
+		_head_b = _bone("Head")
+	if _head_b < 0:
+		return global_position + Vector3(0, 1.62, 0)
+	return skel.global_transform * skel.get_bone_global_pose(_head_b).origin
 
 
 func left_hand_xf() -> Transform3D:
