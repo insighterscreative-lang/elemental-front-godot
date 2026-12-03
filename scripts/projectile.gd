@@ -13,7 +13,8 @@ var grav := 0.0
 var root := 0.0  # inmoviliza al jugador al acertar (lanza arrojada)
 var on_end: Callable  # al terminar, con la posicion final
 var on_hit: Callable  # al golpear al jugador: (jugador, dano hecho)
-var orient := false  # el modelo apunta hacia donde vuela
+var orient := false
+var src_node = null  # quien disparo (bots: para su definitiva y su equipo)  # el modelo apunta hacia donde vuela
 
 
 func setup(g, from: Vector3, dir: Vector3, speed: float, damage: float, c: Color, r: float, is_hostile := true) -> void:
@@ -63,12 +64,21 @@ func tick(dt: float) -> bool:
 	if life <= 0.0 or position.y < -0.2 or Vector2(position.x, position.z).length() > 45.0:
 		return _end()
 	if hostile:
+		# Aliados del jugador en los duelos por equipos
+		for a in game.get("duel_allies") if game.get("duel_allies") != null else []:
+			if is_instance_valid(a) and a.alive and position.distance_to(a.center()) < radius + 0.55:
+				var ha: float = a.hp
+				a.hurt(dmg, position, src_node, {"cat": "ranged"})
+				if on_hit.is_valid() and a.hp < ha:
+					on_hit.call(a, ha - a.hp)
+				Fx.burst(game, position, color, 8, 3.0)
+				return _end()
 		var p: Player = game.player
-		if not p.dead:
+		if not p.dead and not game.get("duel_spect"):
 			var c := p.global_position + Vector3(0, 1.0, 0)
 			if position.distance_to(c) < radius + 0.55:
 				var h0: float = p.hp
-				p.hurt(dmg, position)
+				p.hurt(dmg, position, src_node)
 				if on_hit.is_valid() and p.hp < h0:
 					on_hit.call(p, h0 - p.hp)
 				if root > 0.0:
@@ -79,7 +89,10 @@ func tick(dt: float) -> bool:
 		for e in game.enemies:
 			if e.alive and position.distance_to(e.center()) < radius + float(e.def["radius"]):
 				if dmg > 0.0:
-					e.damage(dmg, vel.normalized() * 3.0, color)
+					if src_node != null and is_instance_valid(src_node) and e is Fighter:
+						e.hurt(dmg, position, src_node, {"cat": "ranged", "knock": vel.normalized() * 3.0})
+					else:
+						e.damage(dmg, vel.normalized() * 3.0, color)
 				Fx.burst(game, position, color, 8, 3.0)
 				return false
 	return true

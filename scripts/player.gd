@@ -71,6 +71,7 @@ var dash_max := 1.0
 var dash := {}  # {dir, v, t}
 var blocking := false
 var block_at := -9.0
+var block_rel := -9.0  # cuando solto el bloqueo (el perfecto exige medio segundo sin bloquear)
 var sprint := false
 var fly := false
 var fly_armed := false
@@ -290,9 +291,18 @@ func _physics_process(dt: float) -> void:
 		want_dash = Input.is_action_just_pressed("k_dash") and dash_ok
 		held_dash = Input.is_action_pressed("k_dash") and dash_ok
 		var was := blocking
-		blocking = (Input.is_action_pressed("m_blk") or sim_block) and atk.is_empty() and not stunned and float(sx.get("noBlk", 0.0)) <= 0.0 and guard_broken_t <= 0.0
+		var blk_down: bool = Input.is_action_pressed("m_blk") or sim_block
+		var now_b := Time.get_ticks_msec() / 1000.0
+		# Como la web: bloquear corta la recuperacion del golpe propio
+		if blk_down and not atk.is_empty() and dash.is_empty() and not stunned:
+			var hs := float((atk["step"] as Dictionary).get("hit", 0.0))
+			if float(atk["t"]) >= hs + 0.03:
+				atk = {}
+		blocking = blk_down and atk.is_empty() and dash.is_empty() and not stunned and float(sx.get("noBlk", 0.0)) <= 0.0 and guard_broken_t <= 0.0
 		if blocking and not was:
-			block_at = Time.get_ticks_msec() / 1000.0
+			block_at = now_b if now_b - block_rel > 0.5 else -9.0
+		elif was and not blocking:
+			block_rel = now_b
 		if Input.is_action_just_pressed("m_atk") and not no_atk:
 			_attack(cam_yaw)
 		if Input.is_action_just_pressed("k_q") and weapon == "dagas":
@@ -813,14 +823,33 @@ func hurt(amount: float, from: Vector3, src = null, o := {}) -> void:
 			return
 	var dot: bool = o.get("dot", false)
 	var blk_on := blocking
-	if float(sx.get("noBlk", 0.0)) > 0.0 or o.get("unb", false):
+	if float(sx.get("noBlk", 0.0)) > 0.0:
 		blk_on = false
-	var pwin := 0.2 * (1.0 + 0.1 * Game.card_lv(self, "refl"))
+	# Ventana de bloqueo perfecto como la web: contra la horda 0.25 s (la mitad
+	# si el golpe es cargado), en duelo segun el arma, y las flechas de la
+	# horda no se pueden bloquear perfecto
+	var pve: bool = Game.sel_mode in ["oleadas", "jefes", "asedio"]
+	var chg: bool = o.get("unb", false) or o.get("charged", false)
+	var pw0 := 0.22 if weapon == "espada" else 0.18
+	pw0 *= 1.0 + 0.1 * Game.card_lv(self, "refl")
 	if float(sx.get("react", 0.0)) > 0.0:
-		pwin = maxf(0.32, pwin * 2.6)
+		pw0 = maxf(0.32, pw0 * 2.6)
+	var pwin := 0.25 * (0.5 if chg else 1.0) if pve else (pw0 if (Game.sel_mode == "duelo" or weapon == "arco") else 0.18)
+	var t_now := Time.get_ticks_msec() / 1000.0
+	var ranged_pve: bool = pve and (str(o.get("cat", "")) == "ranged" or (src != null and is_instance_valid(src) and src.get("weapon") == "arco"))
+	# Golpe cargado contra la guardia sin bloqueo perfecto: rompe la guardia
+	if blocking and not dot and pve and chg and src != null and src != self and not (t_now - block_at < 0.25 * 0.5):
+		blocking = false
+		blk_on = false
+		guard_broken_t = 2.0
+		stun_t = maxf(stun_t, 0.6)
+		d *= 0.9 if str(src.get("weapon")) == "martillo" else 0.7
+		Fx.number(game, global_position + Vector3(0, 2.3, 0), "GUARDIA ROTA", Color8(0xff, 0x6a, 0x5a))
+		if game:
+			game.shake(0.35)
 	if blk_on and not dot:
 		var v := Vector3(from.x - global_position.x, 0, from.z - global_position.z).normalized()
-		if v.dot(fwd_of(yaw)) > 0.3 and Time.get_ticks_msec() / 1000.0 - block_at < pwin:
+		if v.dot(fwd_of(yaw)) > 0.25 and not ranged_pve and t_now - block_at < pwin:
 			# Bloqueo perfecto: no recibes dano
 			Sfx.play("block")
 			Fx.flash(game, global_position + Vector3(0, 1.4, 0) + fwd_of(yaw) * 0.5, Color(1, 0.95, 0.7), 4.0, 6.0, 0.2)
@@ -833,7 +862,7 @@ func hurt(amount: float, from: Vector3, src = null, o := {}) -> void:
 			if src != null and is_instance_valid(src) and src.get("net_ghost"):
 				game.net.ev({"k": "pr"})
 			return
-		if v.dot(fwd_of(yaw)) > 0.3:
+		if v.dot(fwd_of(yaw)) > 0.25:
 			var aw: String = str(src.get("weapon")) if src != null and is_instance_valid(src) and src.get("weapon") != null else "espada"
 			d = game.abk.guard_hit(self, d, aw, o.get("heavy", false), src) if game and game.abk else d * 0.25
 			BotStyle.brain_cnt("block")

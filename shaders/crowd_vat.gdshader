@@ -15,8 +15,11 @@ ivec2 crc(int id, float f) {
 	return ivec2(id % 1024, id / 1024 + int(f + 0.5) * rows);
 }
 
+varying float v_dk;
+
 void vertex() {
 	int id = VERTEX_ID;
+	v_dk = INSTANCE_CUSTOM.w;
 	vec3 pa = texelFetch(tPos, crc(id, INSTANCE_CUSTOM.x), 0).xyz;
 	vec3 pb = texelFetch(tPos, crc(id, INSTANCE_CUSTOM.y), 0).xyz;
 	VERTEX = mix(pa, pb, INSTANCE_CUSTOM.z);
@@ -30,7 +33,8 @@ void fragment() {
 	if (has_tex) {
 		c *= texture(tex, UV).rgb;
 	}
-	ALBEDO = c;
+	// Los caidos se ven mas oscuros (tinte 0.6 de la web)
+	ALBEDO = c * (1.0 - 0.4 * v_dk);
 	ROUGHNESS = rough;
 	METALLIC = metal;
 }

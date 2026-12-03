@@ -438,6 +438,72 @@ func _draw_seps() -> void:
 # Mensaje grande, mira y destello
 # ------------------------------------------------------------------
 
+## Barra para observar (spCtl de la web): velocidad x1 x2 x4 x8 y terminar ronda
+var sim_speed := 1
+var sim_skip := false
+var _sp: HBoxContainer
+var _sp_btns := []
+
+
+func set_spect(on: bool) -> void:
+	if _sp == null:
+		_sp = HBoxContainer.new()
+		_sp.add_theme_constant_override("separation", 6)
+		var bg := PanelContainer.new()
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.04, 0.05, 0.08, 0.72)
+		sb.border_color = Color(1, 1, 1, 0.1)
+		sb.set_border_width_all(1)
+		sb.set_corner_radius_all(12)
+		sb.set_content_margin_all(5)
+		bg.add_theme_stylebox_override("panel", sb)
+		bg.add_child(_sp)
+		bg.name = "SpBar"
+		add_child(bg)
+		for v in [1, 2, 4, 8]:
+			_sp_btns.append(_sp_btn("x%d" % v, 52, func(): _set_speed(v)))
+		_sp_btns.append(_sp_btn("FINALIZAR RONDA", 170, func(): sim_skip = true))
+		_set_speed(1)
+	(get_node("SpBar") as Control).visible = on
+	# Observando no hay barras propias del jugador (como la web)
+	for n in [_status, _abil, _emb]:
+		if n:
+			n.visible = not on
+	if not on:
+		sim_speed = 1
+		sim_skip = false
+
+
+func _sp_btn(t: String, w: float, fn: Callable) -> Button:
+	var b := Button.new()
+	b.text = t
+	b.custom_minimum_size = Vector2(w, 34)
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", 12)
+	for st in ["normal", "hover", "pressed"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(1, 1, 1, 0.08) if t.begins_with("FIN") else Color(0, 0, 0, 0)
+		sb.set_corner_radius_all(8)
+		b.add_theme_stylebox_override(st, sb)
+	b.pressed.connect(fn)
+	_sp.add_child(b)
+	return b
+
+
+func _set_speed(v: int) -> void:
+	sim_speed = v
+	for i in 4:
+		var b: Button = _sp_btns[i]
+		var on: bool = [1, 2, 4, 8][i] == v
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color("6fd3ff") if on else Color(0, 0, 0, 0)
+		sb.set_corner_radius_all(8)
+		for st in ["normal", "hover", "pressed"]:
+			b.add_theme_stylebox_override(st, sb)
+		b.add_theme_color_override("font_color", Color("0a0a12") if on else Color(1, 1, 1, 0.55))
+		b.add_theme_color_override("font_hover_color", Color("0a0a12") if on else Color.WHITE)
+
+
 func _build_banner() -> void:
 	_ban = VBoxContainer.new()
 	_ban.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -619,6 +685,10 @@ func scare() -> void:
 
 func _layout() -> void:
 	var vs := get_viewport_rect().size
+	if has_node("SpBar"):
+		var spb: Control = get_node("SpBar")
+		spb.reset_size()
+		spb.position = Vector2((vs.x - spb.size.x) * 0.5, vs.y - spb.size.y - 22)
 	# Arriba
 	_wave.reset_size()
 	_wave.size.x = 600

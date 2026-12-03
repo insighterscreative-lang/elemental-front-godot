@@ -117,6 +117,8 @@ class Agent:
 	var wsp := false
 	var dead_t := 0.0
 	var fall := 0.0
+	var dk := 0  # forma de caer al morir (0 atras, 1 adelante, 2 de lado, 3 de rodillas)
+	var dsd := 1.0
 	var fvx := 0.0
 	var fvz := 0.0
 	var fvy := 0.0
@@ -579,6 +581,66 @@ func _nearest(a: Agent, r: float) -> Agent:
 # Combate
 # ------------------------------------------------------------------
 
+func no_bot_dmg() -> bool:
+	return hold > 0.0 or hold_on or endgame
+
+
+## Desgaste parejo (sgAttrition): cada pocos segundos cae uno de cada bando
+## cerca de su pelea, o un par de luchadores completos que no son tu rival
+var att_t := 3.0
+
+
+func _attrition(dt: float) -> void:
+	if not no_bot_dmg() or guest or over:
+		return
+	att_t -= dt
+	if att_t > 0.0:
+		return
+	att_t = randf_range(2.4, 3.8)
+	if randf() < 0.4:
+		var ea := []
+		var aa := []
+		for R in reals:
+			var f = R.get("f")
+			if f == null or not is_instance_valid(f) or not f.alive or R.get("pair", false):
+				continue
+			if f == duel_real:
+				continue
+			if f.is_ally:
+				aa.append(f)
+			else:
+				ea.append(f)
+		if not ea.is_empty() and not aa.is_empty():
+			var e = ea[randi() % ea.size()]
+			var al = aa[randi() % aa.size()]
+			var k0: int = game.kills
+			var s0: int = game.score
+			e.hit(e.hp + 9999.0, {"src_node": al})
+			game.kills = k0
+			game.score = s0
+			al.hit(al.hp + 9999.0, {"src_node": e})
+			return
+	var pick := func(tm: int) -> Agent:
+		var L := []
+		for a: Agent in A:
+			if a.team != tm or not a.alive or a.real != null or a.hid or a.role == "arch" or randf() > 0.08:
+				continue
+			var tg: Agent = a.tgt
+			if tg == null or not tg.alive or tg.real != null or tg.team == tm:
+				tg = _nearest(a, 3.2)
+			if tg == null or not tg.alive or tg.real != null or tg.hid or tg.team == tm:
+				continue
+			L.append(tg)
+			if L.size() > 40:
+				break
+		return L[randi() % L.size()] if not L.is_empty() else null
+	var v1: Agent = pick.call(0)
+	var v0: Agent = pick.call(1)
+	if v1 != null and v0 != null and not v1.big:
+		_kill(v1, false)
+		_kill(v0, false)
+
+
 func damage(a: Agent, d: float, by_pl := false) -> void:
 	if not a.alive:
 		return
@@ -586,6 +648,12 @@ func damage(a: Agent, d: float, by_pl := false) -> void:
 		if by_pl:
 			game.net.ev({"k": "sgh", "i": a.idx, "d": int(round(d))})
 			a.stg = maxf(a.stg, 0.25)
+		return
+	# Como la web (sgNoBotDmg): en el aguante y en la carga final los soldados
+	# solo fingen pelear; las bajas las pone el desgaste parejo
+	if not by_pl and no_bot_dmg():
+		a.stg = maxf(a.stg, 0.25)
+		a.hp = maxf(a.mhp * 0.25, a.hp - d * 0.6)
 		return
 	a.stg = maxf(a.stg, 0.25)
 	if a.team == 0 and (a.role == "front" or a.role == "second") and not endgame:
@@ -604,6 +672,9 @@ func _kill(a: Agent, by_pl: bool) -> void:
 	a.hp = 0.0
 	a.dead_t = 0.0
 	a.fall = randf_range(-0.4, 0.4)
+	var r := randf()
+	a.dk = 0 if r < 0.4 else (1 if r < 0.62 else (2 if r < 0.82 else 3))
+	a.dsd = -1.0 if randf() < 0.5 else 1.0
 	a.eng = false
 	if a.team == 1:
 		kills += 1
@@ -1046,6 +1117,7 @@ func tick(dt: float) -> void:
 	_separate(pp)
 	_sector_bars(secs)
 	_cnt.text = "LUZ %d      LUCIFER %d" % [alive_n[0], alive_n[1]]
+	_attrition(dt)
 	_arrows_tick(dt)
 	_render()
 	if not over:
@@ -1057,10 +1129,9 @@ func tick(dt: float) -> void:
 			for a in A:
 				if a.team == 0:
 					a.free = true
-		if alive_n[1] <= maxi(3, int(init_n[1] * 0.03)):
-			_end(true)
-		elif alive_n[0] <= int(init_n[0] * 0.08):
-			_end(false)
+		# Como la web: la multitud no decide la partida. Se pierde solo si cae
+		# el jugador y se gana al final de la batalla en el cielo.
+		pass
 
 
 func _goal(a: Agent, spd: float, dt: float) -> void:
@@ -1291,7 +1362,7 @@ func _render() -> void:
 	for v in nv:
 		by_vis[v] = []
 	for a in A:
-		if a.vis >= 0 and a.real == null and not a.hid and (a.alive or a.dead_t < 60.0):
+		if a.vis >= 0 and a.real == null and not a.hid and (a.alive or a.dead_t < 90.0):
 			(by_vis[a.vis] as Array).append(a)
 	for v in nv:
 		var cap: int = visuals[v]["cap"]
@@ -1311,9 +1382,37 @@ func _render() -> void:
 			var y := a.fy
 			var z := a.z
 			var fr := Vector3.ZERO
+			var dark := 0.0
 			if not a.alive:
-				bs = Basis(Vector3.UP, a.yaw + a.fall) * Basis(Vector3.RIGHT, -PI * 0.5 * minf(1.0, a.dead_t * 2.5))
-				y = 0.15
+				# Caida como la web: hacia atras, adelante, de lado o de rodillas
+				var T := a.dead_t
+				var t0 := 0.38 if a.dk == 3 else 0.1
+				var k := clampf((T - t0) / 0.42, 0.0, 1.0)
+				var kk := k * k
+				var bo := 0.06 * sin(clampf((T - t0 - 0.42) / 0.22, 0.0, 1.0) * PI) if k >= 1.0 else 0.0
+				var lean := 0.0
+				var roll := 0.0
+				y = 0.0
+				if T < t0:
+					lean = 0.12 if (a.dk == 1 or a.dk == 3) else -0.2
+					if a.dk == 3:
+						y = -0.34 * clampf(T / 0.3, 0.0, 1.0)
+				elif a.dk == 0:
+					lean = -1.45 * kk - bo
+					y = 0.12 * k
+				elif a.dk == 1:
+					lean = 1.45 * kk + bo
+					y = 0.12 * k
+				elif a.dk == 2:
+					roll = a.dsd * (1.42 * kk + bo)
+					lean = -0.15 * k
+					y = 0.12 * k
+				else:
+					lean = 1.4 * kk + bo
+					y = -0.34 * (1.0 - k) + 0.1 * k
+				bs = Basis.from_euler(Vector3(lean, a.yaw + a.fall, roll), EULER_ORDER_YXZ)
+				dark = 1.0
+				fr = Vector3.ZERO
 			else:
 				bs = Basis(Vector3.UP, a.yaw)
 				fr = _frame(a)
@@ -1329,7 +1428,7 @@ func _render() -> void:
 				vb[o] = bs.x.x; vb[o + 1] = bs.y.x; vb[o + 2] = bs.z.x; vb[o + 3] = x
 				vb[o + 4] = bs.x.y; vb[o + 5] = bs.y.y; vb[o + 6] = bs.z.y; vb[o + 7] = y
 				vb[o + 8] = bs.x.z; vb[o + 9] = bs.y.z; vb[o + 10] = bs.z.z; vb[o + 11] = z
-				vb[o + 12] = fr.x; vb[o + 13] = fr.y; vb[o + 14] = fr.z; vb[o + 15] = 0.0
+				vb[o + 12] = fr.x; vb[o + 13] = fr.y; vb[o + 14] = fr.z; vb[o + 15] = dark
 				continue
 			# Lejos: pose fija mas cercana del cuadro elegido
 			var f := int(fr.x if fr.z < 0.5 else fr.y)

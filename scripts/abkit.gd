@@ -126,15 +126,30 @@ func alive(x) -> bool:
 	return x.alive
 
 
+## Lado A: el jugador y sus aliados de duelo. Lado B: los rivales.
+func side_a(C) -> bool:
+	return is_pl(C) or (C is Fighter and C.team == "A")
+
+
+func _duel_allies() -> Array:
+	var out := []
+	for a in game.get("duel_allies") if game.get("duel_allies") != null else []:
+		if is_instance_valid(a) and a.alive:
+			out.append(a)
+	return out
+
+
 func foes(C) -> Array:
 	var out := []
-	if is_pl(C):
+	if side_a(C):
 		for e in game.enemies:
 			if is_instance_valid(e) and e.alive:
 				out.append(e)
-	elif alive(game.player):
+		return out
+	if alive(game.player) and not game.get("duel_spect"):
 		out.append(game.player)
-	if not is_pl(C) and game.get("coop_on") and not game.coop_guest:
+	out.append_array(_duel_allies())
+	if game.get("coop_on") and not game.coop_guest:
 		for m in game.mates.values():
 			if alive(m):
 				out.append(m)
@@ -143,7 +158,12 @@ func foes(C) -> Array:
 
 func allies(C) -> Array:
 	if is_pl(C):
-		return [C]
+		return [C] + _duel_allies()
+	if C is Fighter and C.team == "A":
+		var o := _duel_allies()
+		if alive(game.player) and not game.get("duel_spect"):
+			o.append(game.player)
+		return o
 	var out := []
 	for e in game.enemies:
 		if is_instance_valid(e) and e.alive:
@@ -343,12 +363,13 @@ func hurt(C, x, d: float, o := {}) -> void:
 		oo["cat"] = "ability"
 	oo["src_node"] = C
 	if is_pl(x):
-		if is_pl(C) or C.get("net_ghost"):
+		if is_pl(C) or C.get("net_ghost") or side_a(C):
 			return
 		x.hurt_ab(d * float(C.get("dmg_k") if C.get("dmg_k") != null else 1.0), C, oo)
-	elif is_pl(C):
+	elif side_a(C) != side_a(x):
+		# Jugador o bot contra un bot del otro equipo
 		oo["color"] = Game.el_color(C.el)
-		x.hit(d, oo)
+		x.hit(d * (float(C.get("dmg_k")) if not is_pl(C) and C.get("dmg_k") != null else 1.0), oo)
 
 
 func self_hurt(C, d: float) -> void:
@@ -598,7 +619,8 @@ func rock_throw(C) -> void:
 	if is_pl(C):
 		dir = game.abil.aim_dir(from)
 	else:
-		dir = (ctr(game.player) - from).normalized() if alive(game.player) else fwd(C)
+		var ft = C.get("target_node") if C.get("target_node") != null and alive(C.get("target_node")) else (game.player if alive(game.player) else null)
+		dir = (ctr(ft) - from).normalized() if ft != null else fwd(C)
 	var vel := dir.normalized() * 24.0
 	Sfx.play("rock")
 	var hit := [false]

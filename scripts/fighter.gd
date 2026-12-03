@@ -333,7 +333,7 @@ func damage(amount: float, knock := Vector3.ZERO, col := Color.WHITE) -> float:
 
 
 func hit(amount: float, o: Dictionary) -> float:
-	var hs = o.get("src")
+	var hs = o.get("src", o.get("src_node"))
 	if hs is Fighter and hs != self and is_instance_valid(hs):
 		var h0 := hp
 		var r := _hit(amount, o)
@@ -360,11 +360,12 @@ func _hit(amount: float, o: Dictionary) -> float:
 	if float(sx.get("noBlk", 0.0)) > 0.0:
 		guard_t = 0.0
 	# Bloqueo de frente: reduce el dano como en la web
-	if guard_t > 0.0 and not o.get("dot", false) and game and game.player:
-		var v: Vector3 = game.player.global_position - global_position
+	var atk_src = src if (src != null and is_instance_valid(src)) else game.player
+	if guard_t > 0.0 and not o.get("dot", false) and game and atk_src:
+		var v: Vector3 = atk_src.global_position - global_position
 		v.y = 0
 		if v.normalized().dot(fwd()) > 0.3:
-			d = game.abk.guard_hit(self, d, game.player.weapon, o.get("heavy", false), game.player) if game.abk else d * 0.25
+			d = game.abk.guard_hit(self, d, atk_src.weapon, o.get("heavy", false), atk_src) if game.abk else d * 0.25
 			Sfx.play("block")
 			blocked = true
 			_blk_hit = Time.get_ticks_msec() / 1000.0
@@ -411,7 +412,8 @@ func _hit(amount: float, o: Dictionary) -> float:
 		game.player.heal(d * float(o["drain"]))
 	flash = 0.15
 	Fx.number(game, global_position + Vector3(0, 2.4, 0), str(int(round(d))), col)
-	if not o.get("dot", false) and game and game.player:
+	var hsrc = o.get("src_node", null)
+	if not o.get("dot", false) and game and game.player and (hsrc == null or hsrc == game.player):
 		game.player.ult = minf(100.0, game.player.ult + d * 0.05 * (1.0 + 0.06 * Game.card_lv(game.player, "vol")) * (1.0 + float(game.shop.m["ult"])))
 	if hp <= 0.0:
 		_die_now()
@@ -419,6 +421,94 @@ func _hit(amount: float, o: Dictionary) -> float:
 
 
 var is_ally := false
+## Equipo en los duelos: "A" tu lado (aliados), "B" los rivales
+var team := "B"
+var shock := 0.0
+var shock_tick := 0.5
+var target_node = null
+var _tgt_t := 0.0
+
+# Misma forma que el jugador, para que los bots puedan pelear entre ellos
+var velocity: Vector3:
+	get:
+		return vel
+	set(v):
+		vel = v
+var dead: bool:
+	get:
+		return not alive
+var stun_t: float:
+	get:
+		return stun
+	set(v):
+		stun = v
+var on_ground: bool:
+	get:
+		return position.y <= 0.05 and not air
+var fly: bool:
+	get:
+		return fly_t > 0.0
+var blocking: bool:
+	get:
+		return guard_t > 0.0
+
+
+func fwd_of(y: float) -> Vector3:
+	return Vector3(sin(y), 0, cos(y))
+
+
+func hurt(amount: float, _from: Vector3, src = null, o := {}) -> void:
+	var q: Dictionary = o.duplicate()
+	if src != null:
+		q["src_node"] = src
+	hit(amount, q)
+
+
+func hurt_ab(d: float, src, o: Dictionary) -> void:
+	hurt(d, global_position, src, o)
+
+
+## Rivales de este luchador (foesOf de la web)
+func foes() -> Array:
+	var out := []
+	if team == "A":
+		for e in game.enemies:
+			if is_instance_valid(e) and e.alive:
+				out.append(e)
+	else:
+		if game.player and not game.player.dead and not game.get("duel_spect"):
+			out.append(game.player)
+		for a in game.get("duel_allies") if game.get("duel_allies") != null else []:
+			if is_instance_valid(a) and a.alive:
+				out.append(a)
+	return out
+
+
+## Compañeros de equipo
+func mates() -> Array:
+	return game.duel_allies if team == "A" and game.get("duel_allies") != null else game.enemies
+
+
+## Elige al rival mas cercano cada segundo; al jugador lo prioriza segun su
+## tactica de foco (humanAI de la web)
+func pick_target(dt: float):
+	_tgt_t -= dt
+	var ok: bool = target_node != null and is_instance_valid(target_node) and not target_node.dead
+	if ok and _tgt_t > 0.0:
+		return target_node
+	_tgt_t = 1.0
+	var bd := 1e9
+	var bt = null
+	var fk := float(TT.get("focus", 0.5)) if not TT.is_empty() else 0.5
+	for x in foes():
+		var dd := Vector2(x.global_position.x - position.x, x.global_position.z - position.z).length()
+		if x == game.player:
+			dd *= 1.0 - fk * 0.6
+		if dd < bd:
+			bd = dd
+			bt = x
+	target_node = bt
+	return bt
 var _ring: MeshInstance3D
 var _ring_m: ShaderMaterial
 const PVE_PW := 0.25
@@ -444,18 +534,33 @@ func ring_tick() -> void:
 	var tot := 1.0
 	var exe := false
 	var unb := false
-	var near: bool = pl != null and not pl.dead and global_position.distance_to(pl.global_position) < (30.0 if weapon == "arco" else 7.0)
-	if near and not atk.is_empty():
-		var h := float(atk["step"].get("hit", 0.15))
-		tti = h - float(atk["t"])
-		tot = maxf(h, 0.3)
-		unb = bool(atk["step"].get("charged", false))
-		if tti < 0.0:
-			exe = true
-			tti = -99.0
+	var near: bool = pl != null and not pl.dead and global_position.distance_to(pl.global_position) < (30.0 if weapon == "arco" else 7.0) and (target_node == null or target_node == pl)
+	# Aro de ataque como la web: tension del arco, aviso del golpe, carga del
+	# martillo (rojo) y el golpe en curso
+	if near:
+		if draw_t > 0.0:
+			tti = draw_t
+			tot = maxf(0.8, draw_t)
+		elif not atk.is_empty() and float(atk.get("w", 0.0)) > 0.0:
+			var h0 := float(atk["step"].get("hit", 0.15))
+			tti = float(atk["w"]) + h0
+			tot = float(atk.get("w0", atk["w"])) + h0
+			unb = bool(atk["step"].get("unb", false)) or bool(atk["step"].get("charged", false))
+		elif charging:
+			tti = charge_t + float(HAMMER_HEAVY["hit"])
+			tot = maxf(tti, 0.8)
+			unb = true
+		elif not atk.is_empty() and not atk.get("done", false):
+			var h := float(atk["step"].get("hit", 0.15))
+			tti = h - float(atk["t"])
+			tot = maxf(h, 0.3)
+			unb = bool(atk["step"].get("unb", false)) or bool(atk["step"].get("charged", false))
+			if tti < 0.0:
+				exe = true
+				tti = -99.0
 	var win := -1.0 if weapon == "arco" else PVE_PW * (0.5 if unb else 1.0)
 	_ring_m.set_shader_parameter("uChg", 1.0 if unb else 0.0)
-	if exe and float(atk["t"]) - float(atk["step"].get("hit", 0.15)) < 0.28:
+	if exe and not atk.is_empty() and float(atk["t"]) - float(atk["step"].get("hit", 0.15)) < 0.28:
 		_ring_m.set_shader_parameter("uSt", 3.0)
 	elif tti > -0.03:
 		if tti <= win:
@@ -637,7 +742,7 @@ func _ghost_tick(dt: float) -> void:
 	_sync(dt)
 
 
-func tick(dt: float, target: Player, _others: Array) -> void:
+func tick(dt: float, target, _others: Array) -> void:
 	ring_tick()
 	if ext_ai:
 		return
@@ -676,6 +781,14 @@ func tick(dt: float, target: Player, _others: Array) -> void:
 			hit(2.55, {"dot": true, "color": Color8(0x7a, 0x2f, 0xd9)})
 			if not alive:
 				return
+	if shock > 0.0:
+		shock -= dt
+		shock_tick -= dt
+		if shock_tick <= 0.0:
+			shock_tick = 0.5
+			hit(3.0, {"dot": true, "color": Game.el_color("rayo")})
+			if not alive:
+				return
 	if launch_t > 0.0:
 		position += launch_v * dt
 	if float(sx.get("hold", 0.0)) > 0.0:
@@ -709,7 +822,12 @@ func tick(dt: float, target: Player, _others: Array) -> void:
 			position.y = g0
 			vy = 0.0
 			air = false
-	var tp := target.global_position
+	if target == null or not is_instance_valid(target):
+		vel *= 0.8
+		_keep_in_arena()
+		_sync(dt)
+		return
+	var tp: Vector3 = target.global_position
 	var to_t := Vector3(tp.x - position.x, 0, tp.z - position.z)
 	var d := to_t.length()
 	var dir := to_t / d if d > 0.0 else Vector3(0, 0, 1)
@@ -824,7 +942,7 @@ var _pmode := ""
 static func st(k: String) -> void:
 	STAT[k] = int(STAT.get(k, 0)) + 1
 const FISTS := {"t": 0.42, "hit": 0.18, "dmg": 9.0, "range": 1.6, "arc": 1.2, "pose": "fhA"}
-const HAMMER_HEAVY := {"t": 0.6, "hit": 0.16, "dmg": 85.0, "range": 3.2, "arc": 0.9, "pose": "m3", "heavy": true}
+const HAMMER_HEAVY := {"t": 0.6, "hit": 0.16, "dmg": 85.0, "range": 3.2, "arc": 0.9, "pose": "m3", "heavy": true, "charged": true}
 
 
 ## Color del luchador: gris acero si su bando no usa elementos
@@ -1143,7 +1261,7 @@ func _colliders() -> Array:
 	return []
 
 
-func _ai(dt: float, target: Player, d: float, dir: Vector3, tp: Vector3) -> void:
+func _ai(dt: float, target, d: float, dir: Vector3, tp: Vector3) -> void:
 	if S.is_empty():
 		ai_init()
 	if (guard_t > 0.0) != _pg:
@@ -1817,7 +1935,7 @@ func _ai(dt: float, target: Player, d: float, dir: Vector3, tp: Vector3) -> void
 			mv.x += tx * kk * ml
 			mv.z += tz * kk * ml
 	# Separarse de los companeros
-	for o in game.enemies:
+	for o in mates():
 		if o == self or not is_instance_valid(o) or not o.alive:
 			continue
 		var dx: float = position.x - o.position.x
@@ -2060,7 +2178,7 @@ func _cast_slot(i: int, t) -> bool:
 	return true
 
 
-func _try_abilities(target: Player, d: float) -> void:
+func _try_abilities(target, d: float) -> void:
 	var slots := []
 	if ult_t <= 0.0:
 		slots.append(2)
@@ -2175,7 +2293,7 @@ func _attack() -> void:
 	else:
 		wind = 0.24 if st.get("heavy", false) else 0.12
 		_cue(st.get("heavy", false), false)
-	atk = {"step": st, "t": 0.0, "done": false, "w": wind}
+	atk = {"step": st, "t": 0.0, "done": false, "w": wind, "w0": wind}
 	Fighter.st("golpes_cargados" if st.get("unb", false) else ("golpes_pesados" if st.get("heavy", false) else "golpes_ligeros"))
 	_drive()
 
@@ -2223,7 +2341,7 @@ func _drive() -> void:
 	model.drive(clip, tt)
 
 
-func _tick_attack(dt: float, target: Player) -> void:
+func _tick_attack(dt: float, target) -> void:
 	var st: Dictionary = atk["step"]
 	if float(atk.get("w", 0.0)) > 0.0:
 		atk["w"] = float(atk["w"]) - dt
@@ -2240,40 +2358,61 @@ func _tick_attack(dt: float, target: Player) -> void:
 		var c := _col()
 		var rng: float = st["range"]
 		Fx.arc(game, global_position + Vector3(0, 1.15, 0) + fwd() * 0.2, yaw, rng, st["arc"], c, 0.22)
-		var v := Vector3(target.global_position.x - position.x, 0, target.global_position.z - position.z)
-		var dd := v.length() - 0.45
-		if dd <= rng and absf(target.global_position.y - position.y) < 2.6:
-			if dd <= 0.5 or acos(clampf(v.normalized().dot(fwd()), -1.0, 1.0)) <= float(st["arc"]) / 2.0:
-				var heavy: bool = st.get("heavy", false)
-				# Multiplicadores de botMelee: arma cargada, coraza de tierra y
-				# en duelo punta de lanza, espalda y entrada de dagas, martillo
-				var m := (1.6 if el == "rayo" and weapon == "lanza" else 1.35) if imbue_t > 0.0 else 1.0
-				if earth_buff > 0.0 and weapon in ["espada", "lanza", "martillo"]:
-					m *= 1.3
-					earth_buff = 0.0
-				if _is_duel():
-					if weapon == "martillo":
-						m *= 0.94
-					if weapon == "dagas":
-						m *= 1.35
-						if (position - target.global_position).normalized().dot(target.fwd_of(target.yaw)) < -0.2:
-							m *= 1.5
-						if entry_t > 0.0:
-							m *= 1.4
-							entry_t = 0.0
-					if weapon == "lanza" and has_spear:
-						if dd > rng * 0.62:
-							m *= 1.25
-						elif dd < 1.2:
-							m *= 0.7
-				var h0: float = target.hp
-				target.hurt(float(st["dmg"]) * dmg_k * m, global_position, self, {"heavy": heavy, "unb": st.get("unb", false)})
-				target.velocity += v.normalized() * (7.0 if heavy else 3.0)
+		# Golpea a todos los rivales dentro del arco (botMelee)
+		var fl: Array = foes() if (team == "A" or game.get("duel_allies") != null and not (game.duel_allies as Array).is_empty()) else [target]
+		var cands := []
+		for x in fl:
+			var vx := Vector3(x.global_position.x - position.x, 0, x.global_position.z - position.z)
+			var ddx := vx.length() - 0.45
+			if ddx > rng or absf(x.global_position.y - position.y) >= 2.6:
+				continue
+			if ddx > 0.5 and acos(clampf(vx.normalized().dot(fwd()), -1.0, 1.0)) > float(st["arc"]) / 2.0:
+				continue
+			cands.append([ddx, x, vx])
+		cands.sort_custom(func(a, b): return a[0] < b[0])
+		var mode_h: String = str(st.get("mode", Player.WP.get(weapon, {}).get("mode", "aoe")))
+		var tg: Array = cands.slice(0, 1) if mode_h == "single" else cands
+		var eb_used := false
+		for cnd in tg:
+			var dd: float = cnd[0]
+			var v: Vector3 = cnd[2]
+			var target_h = cnd[1]
+			var heavy: bool = st.get("heavy", false)
+			# Multiplicadores de botMelee: arma cargada, coraza de tierra y
+			# en duelo punta de lanza, espalda y entrada de dagas, martillo
+			var m := (1.6 if el == "rayo" and weapon == "lanza" else 1.35) if imbue_t > 0.0 else 1.0
+			if mode_h == "falloff" and absf(dd - float(cands[0][0])) >= 0.08:
+				m *= 0.55
+			if earth_buff > 0.0 and weapon in ["espada", "lanza", "martillo"]:
+				m *= 1.3
+				eb_used = true
+			if _is_duel():
 				if weapon == "martillo":
-					target.sx["slow"] = maxf(float(target.sx.get("slow", 0.0)), 0.8)
-				if target.hp < h0:
-					pl_status(target, h0 - target.hp, "melee")
-				Fx.burst(game, target.global_position + Vector3(0, 1.1, 0), c, 8, 4.0, 0.3)
+					m *= 0.94
+				if weapon == "dagas":
+					m *= 1.35
+					if (position - target_h.global_position).normalized().dot(target_h.fwd_of(target_h.yaw)) < -0.2:
+						m *= 1.5
+					if entry_t > 0.0:
+						m *= 1.4
+						entry_t = 0.0
+				if weapon == "lanza" and has_spear:
+					if dd > rng * 0.62:
+						m *= 1.25
+					elif dd < 1.2:
+						m *= 0.7
+			var h0: float = target_h.hp
+			target_h.hurt(float(st["dmg"]) * dmg_k * m, global_position, self, {"heavy": heavy, "unb": st.get("unb", false), "charged": st.get("unb", false) or st.get("charged", false)})
+			target_h.velocity += v.normalized() * (7.0 if heavy else 3.0)
+			if weapon == "martillo":
+				target_h.sx["slow"] = maxf(float(target_h.sx.get("slow", 0.0)), 0.8)
+			if target_h.hp < h0:
+				pl_status(target_h, h0 - target_h.hp, "melee")
+			Fx.burst(game, target_h.global_position + Vector3(0, 1.1, 0), c, 8, 4.0, 0.3)
+		if eb_used:
+			earth_buff = 0.0
+		if not tg.is_empty():
+			Sfx.hit(st.get("heavy", false), weapon)
 	if atk.is_empty():
 		return
 	if float(atk["t"]) >= float(st["t"]) + 0.08:
@@ -2282,13 +2421,17 @@ func _tick_attack(dt: float, target: Player) -> void:
 			model.cur = ""
 
 
-func _shoot(target: Player) -> void:
+func _shoot(target) -> void:
 	var W: Dictionary = Player.WP["arco"]
 	combo_t = float(W["cd"]) * randf_range(1.0, 1.6)
 	var from := global_position + Vector3(0, 1.45, 0) + fwd() * 0.6
-	var tg := target.global_position + Vector3(0, 1.1, 0) + target.velocity * 0.2
+	var tg: Vector3 = target.global_position + Vector3(0, 1.1, 0) + target.velocity * 0.2
 	game.enemy_shoot(from, tg - from, float(W["speed"]), float(W["dmg"]) * dmg_k, _col(), 0.22)
 	var pr = game.projs[game.projs.size() - 1] if not game.projs.is_empty() else null
+	if pr:
+		pr.src_node = self
+		if team == "A":
+			pr.hostile = false
 	if pr:
 		var me := self
 		pr.on_hit = func(t, dmg_done: float):
@@ -2299,9 +2442,9 @@ func _shoot(target: Player) -> void:
 
 
 ## Habilidad simple de cada elemento contra el jugador.
-func _ability(target: Player, d: float, dir: Vector3) -> void:
+func _ability(target, d: float, dir: Vector3) -> void:
 	var c := _col()
-	var tp := target.global_position
+	var tp: Vector3 = target.global_position
 	var from := global_position + Vector3(0, 1.35, 0) + fwd() * 0.6
 	match el:
 		"rayo":
@@ -2325,7 +2468,7 @@ func _ability(target: Player, d: float, dir: Vector3) -> void:
 				target.hurt(50.0, global_position)
 		"oscuridad":
 			Fx.sphere(game, global_position + Vector3(0, 1, 0), c, 0.4, 2.0, 0.3, 0.6)
-			var back := tp - target.fwd_of(target.yaw) * 1.6
+			var back: Vector3 = tp - target.fwd_of(target.yaw) * 1.6
 			position = Vector3(back.x, 0, back.z)
 			Fx.sphere(game, global_position + Vector3(0, 1, 0), c, 0.4, 2.0, 0.3, 0.6)
 			if not passive:

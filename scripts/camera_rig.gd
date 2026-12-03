@@ -18,6 +18,8 @@ var shake := 0.0
 var active := false
 ## Primera persona con el cuerpo a la vista (muro de escudos del asedio)
 var fp_body := false
+## Modo observar: devuelve las posiciones de los bots vivos para seguir el centro
+var spect_fn: Callable
 
 
 func _ready() -> void:
@@ -29,7 +31,7 @@ func _ready() -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if not active:
 		return
-	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if e is InputEventMouseMotion and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or (spect_fn.is_valid() and (e as InputEventMouseMotion).button_mask != 0)):
 		var m := e as InputEventMouseMotion
 		var s := SENS * float(Game.cfg.get("sens", 1.0))
 		yaw -= m.relative.x * s
@@ -58,6 +60,24 @@ func _process(dt: float) -> void:
 	var want_fov := 86.0 if fp else 62.0
 	fov += (want_fov - fov) * (1.0 - exp(-dt * 10.0))
 	var tp := target.global_position + Vector3(0, 1.48, 0)
+	if spect_fn.is_valid():
+		# Observar: la camara sigue el centro de la pelea y se aleja segun lo
+		# separados que esten los bots
+		var L: Array = spect_fn.call()
+		var c := Vector3.ZERO
+		var sp := 0.0
+		if not L.is_empty():
+			for q in L:
+				c += q
+			c /= L.size()
+			for q in L:
+				sp = maxf(sp, Vector2(q.x - c.x, q.z - c.z).length())
+		c.y += 1.4
+		pivot = pivot.lerp(c, 1.0 - exp(-dt * 4.0))
+		D = clampf(8.0 + sp * 1.1, 8.0, 22.0)
+		fp = false
+		tp = pivot
+		fov += (62.0 - fov) * (1.0 - exp(-dt * 10.0))
 	if fp:
 		target.yaw = yaw
 		var e := target.global_position + Vector3(0, 1.62, 0) + Vector3(sin(yaw), 0, cos(yaw)) * 0.12
@@ -68,10 +88,11 @@ func _process(dt: float) -> void:
 			target.model.visible = fp_body
 			target.model.hide_head = fp_body
 		return
-	if target.model:
+	if target.model and not spect_fn.is_valid():
 		target.model.visible = true
 		target.model.hide_head = false
-	pivot = pivot.lerp(tp, 1.0 - exp(-dt * 18.0))
+	if not spect_fn.is_valid():
+		pivot = pivot.lerp(tp, 1.0 - exp(-dt * 18.0))
 	var off := right * 1.05 * minf(1.0, zoom)
 	var des := pivot - fwd3 * D + off
 	if des.y < 0.35:

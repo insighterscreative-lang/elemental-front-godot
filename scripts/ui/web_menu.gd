@@ -48,7 +48,7 @@ var _preview: SubViewportContainer
 var _pv_model: CharacterModel
 var _pv_key := ""
 var _online: Control
-var opts := {"rounds": 3, "ult": true, "size": 1, "who": 0, "view": 0,
+var opts := {"rounds": 3, "ult": true, "size": 1, "who": -1, "view": 0, "riv_sel": [[null, null], [null, null], [null, null], [null, null]], "blue_sel": [[null, null], [null, null], [null, null], [null, null]],
 	"tr_blk": false, "tr_atk": true, "tr_ab": true, "tr_cd": true, "tr_gd": false}
 
 
@@ -499,11 +499,53 @@ func _build_panel() -> void:
 			t = "ENTRENAMIENTO"
 	_panel.add_child(_mode_title(t, el))
 	if _mode == "duelos":
-		_panel.add_child(WUI.seg(["JUGAR", "OBSERVAR"], int(opts["view"]), PW, el, func(i): _opt("view", i)))
+		_panel.add_child(WUI.seg(["JUGAR", "OBSERVAR"], int(opts["view"]), PW, el, func(i):
+			opts["who"] = 10 if i == 1 else -1
+			_opt("view", i)))
 		_panel.add_child(WUI.seg(["3 RONDAS", "5 RONDAS", "10 RONDAS", "INFINITAS"], [3, 5, 10, 0].find(int(opts["rounds"])), PW, el, func(i): _opt("rounds", [3, 5, 10, 0][i])))
 		_panel.add_child(WUI.seg(["CON DEFINITIVA", "SIN DEFINITIVA"], 0 if opts["ult"] else 1, PW, el, func(i): _opt("ult", i == 0)))
 		_panel.add_child(WUI.seg(["1 VS 1", "2 VS 2", "3 VS 3", "4 VS 4"], int(opts["size"]) - 1, PW, el, func(i): _opt("size", i + 1)))
-		_panel.add_child(WUI.seg(["TÚ", "RIVAL"], int(opts["who"]), PW, el, func(i): _opt("who", i)))
+		# A quien le eliges el equipo: a ti, a cada rival, o a cada bot al observar
+		var n := int(opts["size"])
+		var spect := int(opts["view"]) == 1
+		var who := int(opts["who"])
+		if spect and not ((who >= 10 and who < 10 + n) or (who >= 0 and who < n)):
+			who = 10
+		elif not spect and who >= n:
+			who = -1
+		opts["who"] = who
+		var labs := []
+		var vals := []
+		var nm := func(t: String, i: int) -> String: return t + (" %d" % (i + 1) if n > 1 else "")
+		if spect:
+			for i in n:
+				labs.append(nm.call("AZUL", i))
+				vals.append(10 + i)
+			for i in n:
+				labs.append(nm.call("ROJO", i))
+				vals.append(i)
+		else:
+			labs.append("TÚ")
+			vals.append(-1)
+			for i in n:
+				labs.append(nm.call("RIVAL", i))
+				vals.append(i)
+		_panel.add_child(WUI.seg(labs, vals.find(who), PW, el, func(i): _opt("who", vals[i])))
+		if who >= 0:
+			var R: Array = opts["blue_sel"][who - 10] if who >= 10 else opts["riv_sel"][who]
+			_panel.add_child(_lbl("MAPA"))
+			_panel.add_child(_map_row(el))
+			_panel.add_child(_lbl("ELEMENTO"))
+			_panel.add_child(_riv_el_row(R))
+			_panel.add_child(_lbl("ARMA"))
+			_panel.add_child(_riv_wp_row(R))
+			_panel.add_child(_lbl("PODERES"))
+			_panel.add_child(_riv_abil(R))
+			var sp0 := Control.new()
+			sp0.custom_minimum_size = Vector2(PW, 20)
+			_panel.add_child(sp0)
+			_center_later()
+			return
 	if _mode == "entreno":
 		_panel.add_child(WUI.seg(["CON DEFINITIVA", "SIN DEFINITIVA"], 0 if opts["ult"] else 1, PW, el, func(i): _opt("ult", i == 0)))
 		_panel.add_child(WUI.seg(["COMBATE LIBRE", "PRÁCTICA DE BLOQUEO"], 1 if opts["tr_blk"] else 0, PW, el, func(i): _opt("tr_blk", i == 1)))
@@ -637,6 +679,129 @@ func _el_row() -> Control:
 			_build_panel())
 		g.add_child(b)
 	return g
+
+
+## Dado de "Azar" (DICE de la web)
+func _dice(sz: float, c: Color) -> Control:
+	var d := Control.new()
+	d.size = Vector2(sz, sz)
+	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	d.draw.connect(func():
+		var k := sz / 24.0
+		var r := Rect2(Vector2(4, 4) * k, Vector2(16, 16) * k)
+		d.draw_rect(r, Color(c, 0.0), true)
+		var sb := StyleBoxFlat.new()
+		sb.draw_center = false
+		sb.border_color = c
+		sb.set_border_width_all(maxi(1, int(round(1.8 * k))))
+		sb.set_corner_radius_all(int(4 * k))
+		d.draw_style_box(sb, r)
+		for q in [Vector2(9, 9), Vector2(15, 15), Vector2(15, 9), Vector2(9, 15)]:
+			d.draw_circle(q * k, 1.2 * k, c))
+	return d
+
+
+## Elemento de un rival: azar o uno fijo
+func _riv_el_row(R: Array) -> Control:
+	var ks: Array = [null] + Game.EL_ORDER
+	var g := _grid(ks.size())
+	var w := floorf((PW - 10.0 * (ks.size() - 1)) / ks.size())
+	for k in ks:
+		var c: Color = Color("9aa3b8") if k == null else Game.el_color(k)
+		var b := _card(w, 92, c)
+		if k == null:
+			var dc := _dice(44, Color(1, 1, 1, 0.8))
+			dc.position = Vector2(w * 0.5 - 22, 10)
+			b.add_child(dc)
+		else:
+			var rn := TextureRect.new()
+			rn.texture = load(M + "rn_%s.webp" % k)
+			rn.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			rn.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			rn.position = Vector2(w * 0.5 - 22, 8)
+			rn.size = Vector2(44, 56)
+			rn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.add_child(rn)
+		var l := WUI.lbl("Azar" if k == null else EL_N[k], 10, WUI.MUT, WUI.inter(true), 1)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.position = Vector2(0, 68)
+		l.size = Vector2(w, 16)
+		b.add_child(l)
+		var base: Callable = b.on_change
+		b.on_change = func(x: WUI.Btn):
+			base.call(x)
+			l.add_theme_color_override("font_color", Color.WHITE if x.on else (WUI.TXT if x.hover else WUI.MUT))
+		b.set_on(k == R[0])
+		b.pressed.connect(func():
+			R[0] = k
+			if R[1] == "baculo" and R[0] != "magia":
+				R[1] = null
+			Sfx.play("magic")
+			_build_panel())
+		g.add_child(b)
+	return g
+
+
+## Arma de un rival: azar o una fija
+func _riv_wp_row(R: Array) -> Control:
+	var ks: Array = [null] + Game.WP_ORDER
+	var rc: Color = Color("9aa3b8") if R[0] == null else Game.el_color(R[0])
+	var g := _grid(ks.size())
+	var w := floorf((PW - 10.0 * (ks.size() - 1)) / ks.size())
+	for k in ks:
+		var b := _card(w, 92, rc)
+		if k == null:
+			var dc := _dice(36, Color(1, 1, 1, 0.8))
+			dc.position = Vector2(w * 0.5 - 18, 16)
+			b.add_child(dc)
+		else:
+			var ic := TextureRect.new()
+			ic.texture = load(M + "wm_%s.webp" % k)
+			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			ic.position = Vector2(w * 0.5 - 14, 20)
+			ic.size = Vector2(28, 28)
+			ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.add_child(ic)
+		var l := WUI.lbl("Azar" if k == null else WP_N[k], 10, WUI.MUT, WUI.inter(true), 1)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.position = Vector2(0, 64)
+		l.size = Vector2(w, 16)
+		b.add_child(l)
+		var base: Callable = b.on_change
+		b.on_change = func(x: WUI.Btn):
+			base.call(x)
+			l.add_theme_color_override("font_color", Color.WHITE if x.on else (WUI.TXT if x.hover else WUI.MUT))
+		b.set_on(k == R[1])
+		b.pressed.connect(func():
+			R[1] = k
+			Sfx.swing(false, "espada")
+			_build_panel())
+		g.add_child(b)
+	return g
+
+
+## Poderes de un rival: se eligen al azar al comenzar
+func _riv_abil(R: Array) -> Control:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	var c: Color = Color("9aa3b8") if R[0] == null else Game.el_color(R[0])
+	var aic: Texture2D = load(M + "aic.webp")
+	for i in 3:
+		var icon: Texture2D = null
+		if R[0] != null:
+			var at := AtlasTexture.new()
+			at.atlas = aic
+			at.region = Rect2(i * 96, ["rayo", "fuego", "tierra", "aire", "luz", "oscuridad", "magia"].find(R[0]) * 96, 96, 96)
+			icon = at
+		var row := _prow_base(["E", "F", "R"][i], icon, "AL AZAR", "", "Se elige al comenzar.", c, PW)
+		row.disabled = true
+		if icon == null:
+			var dc := _dice(40, Color(1, 1, 1, 0.8))
+			dc.position = Vector2(58, 20)
+			row.add_child(dc)
+		v.add_child(row)
+	return v
 
 
 func _wp_row(el: Color) -> Control:

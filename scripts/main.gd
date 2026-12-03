@@ -95,6 +95,11 @@ var dead_t := 0.0
 var duel_round := 0
 var duel_load_b: Array = []  # equipo de cada rival, se mantiene entre rondas
 var duel_lock_b: Array = []
+var duel_load_a: Array = []  # equipo de tus aliados (o del equipo azul al observar)
+var duel_allies: Array = []
+var duel_spect := false  # modo observar: dos equipos de bots
+var duel_size := 1
+var duel_intro := 0.0
 var duel_a := 0
 var duel_b := 0
 var duel_t := 0.0
@@ -289,6 +294,11 @@ func show_menu() -> void:
 		joust.cleanup()
 		joust = null
 	_end_siege()
+	# Al volver al menu no debe quedar abierta la tienda de oleadas
+	if shop:
+		shop.visible = false
+	if pause:
+		pause.visible = false
 	player.visible = true
 	if map.get_script().resource_path != MAP_SCRIPTS.get(Game.sel_map, ""):
 		_load_map(Game.sel_map)
@@ -303,6 +313,10 @@ func show_menu() -> void:
 
 
 func start_game() -> void:
+	if cam:
+		cam.spect_fn = Callable()
+	if hud:
+		hud.set_spect(false)
 	if over:
 		over.visible = false
 	coop_stop()
@@ -354,9 +368,25 @@ func start_game() -> void:
 	player.hp = player.max_hp
 	duel_round = 0
 	BotStyle.brain_init()
-	duel_load_b = [_rand_loadout()]
-	duel_lock_b = [false]
-	if Game.sel_mode == "duelo" and not net.in_game:
+	# Equipos del duelo (startDuel de la web)
+	var DO: Dictionary = menu.opts if menu else {}
+	var offline_duel: bool = Game.sel_mode == "duelo" and not net.in_game
+	duel_size = clampi(int(DO.get("size", 1)), 1, 4) if offline_duel else 1
+	duel_spect = offline_duel and int(DO.get("view", 0)) == 1
+	duel_load_b = []
+	duel_lock_b = []
+	duel_load_a = []
+	var RS: Array = DO.get("riv_sel", [])
+	var BS: Array = DO.get("blue_sel", [])
+	for i in duel_size:
+		var R: Array = RS[i] if i < RS.size() else [null, null]
+		duel_load_b.append(_sel_loadout(R))
+		duel_lock_b.append(R[0] != null or R[1] != null)
+		if duel_spect:
+			duel_load_a.append(_sel_loadout(BS[i] if i < BS.size() else [null, null]))
+		elif i < duel_size - 1:
+			duel_load_a.append(_rand_loadout())
+	if offline_duel and not duel_spect:
 		BotStyle.algo_opening(Game.sel_wp, duel_load_b, duel_lock_b, BotStyle.max_r(_wins_needed()))
 	duel_a = 0
 	duel_b = 0
@@ -426,7 +456,10 @@ func start_game() -> void:
 	hud.set_player(player)
 	if net_go and Game.sel_mode != "duelo":
 		coop_start()
-	if not Game.autotest:
+	if duel_spect and Game.sel_mode == "duelo":
+		player.input_enabled = false
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif not Game.autotest:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -437,7 +470,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		joust.input(e)
 	if e.is_action_pressed("ui_pause"):
 		_pause()
-	elif e is InputEventMouseButton and e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	elif e is InputEventMouseButton and e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not (duel_spect and Game.sel_mode == "duelo"):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -481,6 +514,17 @@ func _process(dt: float) -> void:
 		_menu_camera()
 	else:
 		_tick_play(dt)
+		# Observar: acelerar o terminar la ronda simulando mas pasos
+		if hud and duel_spect and Game.sel_mode == "duelo" and state != "menu" and wave_state in ["duel", "duel_end"]:
+			if hud.sim_skip:
+				var t0 := Time.get_ticks_msec()
+				while wave_state == "duel" and Time.get_ticks_msec() - t0 < 28:
+					_tick_play(1.0 / 60.0)
+				if wave_state != "duel":
+					hud.sim_skip = false
+			else:
+				for i in range(1, hud.sim_speed):
+					_tick_play(dt)
 	if Game.autotest:
 		_autotest(dt)
 	elif Game.shots_dir != "":
@@ -931,6 +975,14 @@ func _shots(dt: float) -> void:
 				_test_t = 0.0
 				_test_step = 110
 				return
+			if _test_t > 2.0 and "--caidos" in OS.get_cmdline_user_args():
+				Game.sel_mode = "asedio"
+				Game.cfg["tr"] = 0
+				start_game()
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				_test_t = 0.0
+				_test_step = 133
+				return
 			if _test_t > 2.0 and "--duelo" in OS.get_cmdline_user_args():
 				Game.sel_mode = "asedio"
 				Game.cfg["tr"] = 0
@@ -984,6 +1036,11 @@ func _shots(dt: float) -> void:
 				for a in A:
 					if a.begins_with("fac="):
 						Game.sel_fac = a.substr(4)
+				for a in A:
+					if a.begins_with("size="):
+						menu.opts["size"] = int(a.substr(5))
+					if a == "obs":
+						menu.opts["view"] = 1
 				start_game()
 				_test_t = 0.0
 				_test_step = 999
@@ -1200,6 +1257,11 @@ func _shots(dt: float) -> void:
 				start_game()
 				_test_t = 0.0
 				_test_step = 43
+		133:
+			if siege and siege.loaded:
+				_sg_caidos(dt)
+			elif _test_t > 300.0:
+				get_tree().quit()
 		132:
 			if siege and siege.loaded:
 				_sg_test3(dt)
@@ -1402,6 +1464,67 @@ func _sg_test(_dt: float) -> void:
 	if at.call(23.0):
 		print("SGTEST duelo=", siege.duel_real != null, " reales=", siege.reals.size(), " ayuda=", siege.duel_help != null)
 		_shot("s8_duelo")
+	if at.call(23.5):
+		var d0 := 0
+		for a in siege.A:
+			if not a.alive:
+				d0 += 1
+		var n2 := 0
+		while n2 < 600:
+			siege.tick(1.0 / 30.0)
+			n2 += 1
+		var d1 := 0
+		for a in siege.A:
+			if not a.alive:
+				d1 += 1
+		print("SGTEST caidos antes=", d0, " despues=", d1, " sin_dano_bots=", siege.no_bot_dmg(), " vivo=", not player.dead)
+	if at.call(25.0):
+		_shot("s9_caidos")
+		get_tree().quit()
+
+
+func _sg_caidos(_dt: float) -> void:
+	if _sgk == 0:
+		_sgk = 1
+		_test_t = 0.0
+		siege.cin0 = true
+		siege.intro_done = true
+		siege.phase = 2
+		siege.hold_done = true
+		siege.endgame = true
+		siege.eg_t0 = siege.t
+		player.max_hp = 99999
+		player.hp = 99999
+		var dead := func() -> Array:
+			var c := [0, 0]
+			for a in siege.A:
+				if not a.alive and a.real == null:
+					c[a.team] += 1
+			return c
+		var d0: Array = dead.call()
+		for i in 3000:
+			siege.tick(1.0 / 30.0)
+			if i % 600 == 0:
+				var en := [0, 0]
+				for a in siege.A:
+					if a.alive and a.eng:
+						en[a.team] += 1
+				print("SGCAIDOS i=", i, " enganchados=", en, " dead=", dead.call(), " att_t=", snappedf(siege.att_t, 0.1))
+		var d1: Array = dead.call()
+		print("SGCAIDOS sin_dano_bots=", siege.no_bot_dmg(), " luz ", d0[0], "->", d1[0], " lucifer ", d0[1], "->", d1[1])
+		# Camara sobre el caido mas reciente
+		var best = null
+		for a in siege.A:
+			if not a.alive and a.real == null and (best == null or a.dead_t < best.dead_t) and a.dead_t > 1.5:
+				best = a
+		if best:
+			player.global_position = Vector3(best.x, 0.1, best.z + 3.5)
+			cam.yaw = PI
+			cam.pitch = 0.45
+			print("SGCAIDOS dk=", best.dk, " t=", snappedf(best.dead_t, 0.1))
+	if _test_t > 4.0 and _sgk == 1:
+		_sgk = 2
+		_shot("c1_caidos")
 		get_tree().quit()
 
 
@@ -1569,6 +1692,10 @@ func _sg_test2(_dt: float) -> void:
 func _clear_enemies() -> void:
 	if abil:
 		abil.clear()
+	for a in duel_allies:
+		if is_instance_valid(a):
+			a.queue_free()
+	duel_allies.clear()
 	for e in enemies:
 		if is_instance_valid(e):
 			e.queue_free()
@@ -1668,6 +1795,55 @@ func _start_jefes() -> void:
 		hud.banner("EL GENERAL DEL NORTE", "SENOR DEL NORTE")
 
 
+## Ronda del duelo por equipos (updateDuel de la web)
+func _duel_team_tick(dt: float, b_alive: int) -> void:
+	if duel_intro > 0.0:
+		duel_intro -= dt
+		for f in enemies + duel_allies:
+			if is_instance_valid(f):
+				f.abil_cd = maxf(f.abil_cd, 1.0)
+		if not duel_spect:
+			player.global_position.x = minf(player.global_position.x, -12.0)
+		if duel_intro <= 0.0 and hud:
+			hud.banner("PELEA", "")
+			Sfx.play("chime")
+		return
+	var a_alive := 0 if (player.dead or duel_spect) else 1
+	for a in duel_allies:
+		if is_instance_valid(a) and a.alive:
+			a_alive += 1
+	if a_alive > 0 and b_alive > 0:
+		return
+	var win := b_alive == 0
+	if win:
+		duel_a += 1
+	else:
+		duel_b += 1
+	if hud:
+		hud.banner(("GANA AZUL" if win else "GANA ROJO") if duel_spect else ("RONDA GANADA" if win else "RONDA PERDIDA"), "")
+	Sfx.play("wave")
+	if not duel_spect:
+		BotStyle.commit()
+		_algo_end(win)
+	wave_state = "duel_end"
+	duel_t = 2.2
+
+
+## Equipo elegido en el menu, con azar donde no se eligio (selLoadout)
+func _sel_loadout(R: Array) -> Array:
+	var el = R[0] if R.size() > 0 else null
+	var wp = R[1] if R.size() > 1 else null
+	var els: Array = Game.EL_ORDER.filter(func(k): return k != "magia")
+	if el == null:
+		el = els[randi() % els.size()]
+	if wp == "baculo" and el != "magia":
+		wp = null
+	if wp == null:
+		var ws: Array = Game.WP_ORDER.filter(func(k): return k != "baculo" or el == "magia")
+		wp = ws[randi() % ws.size()]
+	return [el, wp]
+
+
 ## Elemento y arma al azar para un rival (randLoadout de la web, sin magia)
 func _rand_loadout() -> Array:
 	var els: Array = Game.EL_ORDER.filter(func(k): return k != "magia")
@@ -1720,7 +1896,8 @@ func _game_over(win: bool) -> void:
 	elif Game.sel_mode == "jefes":
 		lab = "FASE"
 		val = "1"
-	over.show_result("VICTORIA" if win else "DERROTA", win, lab, val, kills, score)
+	var ttl := ("GANA AZUL" if win else "GANA ROJO") if (Game.sel_mode == "duelo" and duel_spect) else ("VICTORIA" if win else "DERROTA")
+	over.show_result(ttl, win, lab, val, kills, score)
 
 
 func _net_round_wait() -> void:
@@ -1844,24 +2021,54 @@ func _next_duel() -> void:
 		return
 	if duel_load_b.is_empty():
 		duel_load_b = [_rand_loadout()]
-	var el: String = duel_load_b[0][0]
-	var wp: String = duel_load_b[0][1]
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("wp="):
-			wp = a.substr(3)
-	var f := Fighter.new()
-	add_child(f)
-	# Como la web: tu en (-13, 0, 0) mirando al rival en (13, 0, 0)
+			duel_load_b[0][1] = a.substr(3)
+	# Como la web: tu en (-13, 0, 0) mirando a los rivales en (13, z)
 	player.global_position = Vector3(-13, 0.1, 0)
 	player.yaw = PI * 0.5
 	cam.yaw = PI * 0.5
-	var at := Vector3(13, 0, 0)
-	f.setup(self, el, wp, at)
-	f.passive = Game.sel_mode == "entreno"
-	if f.passive:
-		f.hp = 100000.0
-		f.max_hp = 100000.0
-	enemies.append(f)
+	var n := duel_load_b.size()
+	var nA := n if duel_spect else duel_load_a.size()
+	for i in nA:
+		var z: float = (i - (n - 1) / 2.0) * 2.6 if duel_spect else (floor(i / 2.0) + 1.0) * 2.6 * (-1.0 if i % 2 == 1 else 1.0)
+		var al := Fighter.new()
+		add_child(al)
+		al.team = "A"
+		al.is_ally = true
+		al.setup(self, duel_load_a[i][0], duel_load_a[i][1], Vector3(-13, 0, z))
+		al.yaw = PI * 0.5
+		duel_allies.append(al)
+	var f: Fighter = null
+	for i in n:
+		var z2 := (i - (n - 1) / 2.0) * 2.6
+		f = Fighter.new()
+		add_child(f)
+		f.setup(self, duel_load_b[i][0], duel_load_b[i][1], Vector3(13, 0, z2))
+		f.yaw = -PI * 0.5
+		f.passive = Game.sel_mode == "entreno"
+		if f.passive:
+			f.hp = 100000.0
+			f.max_hp = 100000.0
+		enemies.append(f)
+	if duel_spect:
+		player.dead = true
+		player.hp = 0.0
+		player.global_position = Vector3(0, -50, 0)
+		player.visible = false
+	duel_intro = 2.2
+	if hud:
+		hud.set_spect(duel_spect)
+	if duel_spect:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		cam.spect_fn = func() -> Array:
+			var L := []
+			for fq in enemies + duel_allies:
+				if is_instance_valid(fq) and fq.alive:
+					L.append(fq.global_position)
+			return L
+	else:
+		cam.spect_fn = Callable()
 	wave_state = "duel"
 	if hud:
 		var wn := _wins_needed()
@@ -1942,6 +2149,8 @@ func on_player_dead() -> void:
 		if hud:
 			hud.banner("SEGUNDA OPORTUNIDAD", "")
 		return
+	if Game.sel_mode == "duelo" and not net.in_game:
+		return
 	if Game.sel_mode in ["duelo", "entreno"]:
 		duel_b += 1
 		_algo_end(false)
@@ -1991,7 +2200,11 @@ func _tick_play(dt: float) -> void:
 	var alive_n := 0
 	if has_meta("ia_t"):
 		set_meta("ia_t", float(get_meta("ia_t")) + dt)
-		player.hp = 999999.0
+		if not duel_spect:
+			player.hp = 999999.0
+		if float(get_meta("ia_t")) > 6.0 and not has_meta("ia_s1"):
+			set_meta("ia_s1", true)
+			_shot("ia_6s")
 		if float(get_meta("ia_t")) > 30.0 and not has_meta("ia_done"):
 			set_meta("ia_done", true)
 			var ne := 0
@@ -2016,9 +2229,17 @@ func _tick_play(dt: float) -> void:
 			enemies.remove_at(i)
 			e.queue_free()
 			continue
-		e.tick(dt, coop_pick(e) if coop_on and not coop_guest else player, enemies)
+		var tdu: bool = Game.sel_mode == "duelo" and not net.in_game and e is Fighter
+		e.tick(dt, e.pick_target(dt) if tdu else (coop_pick(e) if coop_on and not coop_guest else player), enemies)
 		if is_instance_valid(e) and e.alive:
 			alive_n += 1
+	# Aliados del duelo por equipos
+	for i in range(duel_allies.size() - 1, -1, -1):
+		var a = duel_allies[i]
+		if not is_instance_valid(a):
+			duel_allies.remove_at(i)
+			continue
+		a.tick(dt, a.pick_target(dt), duel_allies)
 	if Game.sel_mode == "oleadas":
 		powers.tick(dt)
 	for i in range(projs.size() - 1, -1, -1):
@@ -2037,6 +2258,16 @@ func _tick_play(dt: float) -> void:
 		duel_t -= dt
 		if duel_t <= 0.0:
 			_game_over(true)
+	elif wave_state == "duel" and Game.sel_mode == "duelo" and not net.in_game:
+		_duel_team_tick(dt, alive_n)
+	elif wave_state == "duel_end":
+		duel_t -= dt
+		if duel_t <= 0.0:
+			if duel_a >= _wins_needed() or duel_b >= _wins_needed():
+				_game_over(duel_a > duel_b)
+			else:
+				_revive_player()
+				_next_duel()
 	elif wave_state == "duel":
 		if alive_n == 0 and not player.dead:
 			wave_state = "duel_won"
@@ -2114,7 +2345,7 @@ func _tick_play(dt: float) -> void:
 		hud.set_score(score)
 		hud.set_orbs(shop.orbs if Game.sel_mode == "oleadas" else -1)
 		if Game.sel_mode in ["duelo", "entreno"]:
-			hud.set_wave("RONDA %d" % maxi(1, duel_round), "TÚ %d : %d RIVAL" % [duel_a, duel_b])
+			hud.set_wave("RONDA %d" % maxi(1, duel_round), ("AZUL %d : %d ROJO" if duel_spect else "TÚ %d : %d RIVAL") % [duel_a, duel_b])
 		elif Game.sel_mode == "jefes":
 			hud.set_wave("JEFE", "")
 		elif Game.sel_mode == "asedio":
@@ -2131,6 +2362,8 @@ func _tick_play(dt: float) -> void:
 		dead_t += dt
 		if net.in_game and wave_state == "duel" and dead_t > 3.0:
 			_net_round_wait()
+		elif not net.in_game and Game.sel_mode == "duelo":
+			pass
 		elif not net.in_game and Game.sel_mode in ["duelo", "entreno"] and wave_state != "over":
 			# Como la web: se pierde la ronda y sigue la siguiente hasta llegar a las rondas elegidas
 			if dead_t > 2.2:
