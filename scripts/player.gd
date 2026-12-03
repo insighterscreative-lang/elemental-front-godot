@@ -850,6 +850,8 @@ func hurt(amount: float, from: Vector3, src = null, o := {}) -> void:
 		if game.shop.bl.has("muro"):
 			d *= 0.8
 	hp -= d
+	if src is Fighter and is_instance_valid(src):
+		src.add_ult(d)
 	hurt_t = 0.3
 	Sfx.play("hurt", -3.0)
 	if game:

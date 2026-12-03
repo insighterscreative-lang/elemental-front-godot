@@ -83,6 +83,14 @@ var guard_broken_t := 0.0
 var cd_q := 3.0
 var cd_e := 6.0
 var ult_t := 22.0
+## Barra de la definitiva (0 a 100): se llena con el dano que hace, como en la web
+var ult := 0.0
+
+
+func add_ult(d: float) -> void:
+	if no_ab or d <= 0.0:
+		return
+	ult = minf(100.0, ult + d * (0.05 if _is_duel() else 0.055))
 var death_t := 0.0
 var flash := 0.0
 var model: CharacterModel
@@ -325,6 +333,16 @@ func damage(amount: float, knock := Vector3.ZERO, col := Color.WHITE) -> float:
 
 
 func hit(amount: float, o: Dictionary) -> float:
+	var hs = o.get("src")
+	if hs is Fighter and hs != self and is_instance_valid(hs):
+		var h0 := hp
+		var r := _hit(amount, o)
+		hs.add_ult(maxf(0.0, h0 - hp))
+		return r
+	return _hit(amount, o)
+
+
+func _hit(amount: float, o: Dictionary) -> float:
 	if not alive:
 		return 0.0
 	if net_ghost:
@@ -1970,7 +1988,7 @@ func _think_abilities(t, d: float, dir: Vector3, range_: float, melee: bool, hp_
 	if no_ab or not game.abk or float(sx.get("noAtk", 0.0)) > 0.0:
 		return false
 	var R: Array = AbKit.RNG.get(el, AbKit.RNG["luz"])
-	if ult_t <= 0.0 and not _is_duel_noult():
+	if ult >= 100.0 and not _is_duel_noult():
 		if ult_ready_t < 0.0:
 			ult_ready_t = _now()
 		var rr: float = float(R[2][ab[2]])
@@ -2038,7 +2056,7 @@ func _cast_slot(i: int, t) -> bool:
 	elif i == 1:
 		cd_e = cd
 	else:
-		ult_t = maxf(cd, 26.0)
+		ult = 0.0
 	return true
 
 
