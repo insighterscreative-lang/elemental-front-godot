@@ -774,6 +774,94 @@ func _shots(dt: float) -> void:
 				if _atk_n >= 3:
 					get_tree().quit()
 		return
+	if _test_step == 141:
+		_test_t += dt
+		var T := [_test_t - dt, _test_t]
+		var at := func(x: float) -> bool: return T[0] < x and T[1] >= x
+		if at.call(1.2):
+			for i in 3:
+				spawn_enemy("grunt", player.global_position + Vector3(-3.0 + i * 3.0, 0, 9.0 + (i % 2) * 1.5))
+		for e in enemies:
+			if e is Fighter and is_instance_valid(e):
+				e.global_position = player.global_position + Vector3(1.5, 0, 7.0)
+		cam.yaw = 0.0
+		player.yaw = 0.0
+		if at.call(1.5):
+			player._imbue()
+		for x in [2.2, 2.8]:
+			if at.call(x):
+				_shot("vff_arma_%d" % int(x * 10))
+		if at.call(3.0):
+			abil._fuego_q()
+		for x in [3.15, 3.3, 3.6, 4.0]:
+			if at.call(x):
+				_shot("vff_q_%d" % int(x * 100))
+		if at.call(5.0):
+			abil._fuego_e()
+		for x in [5.2, 5.5, 6.2]:
+			if at.call(x):
+				_shot("vff_e_%d" % int(x * 100))
+		if at.call(7.0):
+			abil._fuego_r()
+		for x in [7.5, 7.95, 8.3, 9.0]:
+			if at.call(x):
+				_shot("vff_r_%d" % int(x * 100))
+		if at.call(10.0):
+			abk.call("_fuego_0_3", player, null)
+		for x in [10.5, 11.0]:
+			if at.call(x):
+				_shot("vff_ll_%d" % int(x * 100))
+		if at.call(12.0):
+			player._start_dash(Vector3(1, 0, 0))
+		for x in [12.15, 12.5]:
+			if at.call(x):
+				_shot("vff_d_%d" % int(x * 100))
+		if _test_t > 13.0:
+			get_tree().quit()
+		return
+	if _test_step == 140:
+		_test_t += dt
+		var T := [_test_t - dt, _test_t]
+		var at := func(x: float) -> bool: return T[0] < x and T[1] >= x
+		if at.call(1.2):
+			for i in 3:
+				spawn_enemy("grunt", player.global_position + Vector3(-3.0 + i * 3.0, 0, 7.0 + (i % 2) * 1.5))
+			print("VFX enemigos ", enemies.size())
+		for e in enemies:
+			if e is Fighter and is_instance_valid(e):
+				e.global_position = player.global_position + Vector3(1.5, 0, 5.0)
+		cam.yaw = 0.0
+		player.yaw = 0.0
+		if at.call(1.5):
+			player._imbue()
+		for x in [1.7, 1.9, 2.6, 2.9]:
+			if at.call(x):
+				_shot("vfx_carga_%d" % int(x * 10))
+		if at.call(3.0):
+			abil._rayo_q()
+		for x in [3.03, 3.1, 3.2]:
+			if at.call(x):
+				_shot("vfx_q_%d" % int(x * 100))
+		if at.call(4.0):
+			VfxRayo.get_for(self).shock(player.global_position, 4.0)
+		for x in [4.15, 4.4]:
+			if at.call(x):
+				_shot("vfx_onda_%d" % int(x * 100))
+		if at.call(5.0):
+			abil._rayo_r()
+		for x in [5.25, 5.4, 5.9]:
+			if at.call(x):
+				_shot("vfx_r_%d" % int(x * 100))
+		if at.call(8.0):
+			abil._rayo_e()
+		for x in [8.05, 8.2]:
+			if at.call(x):
+				_shot("vfx_e_%d" % int(x * 100))
+		if at.call(8.6):
+			_shot("vfx_cuerpo")
+		if _test_t > 9.0:
+			get_tree().quit()
+		return
 	if _test_step >= 120 and _test_step < 130:
 		_test_t += dt
 		if _test_step == 120:
@@ -981,6 +1069,28 @@ func _shots(dt: float) -> void:
 				_test_t = 0.0
 				_test_step = 135
 				return
+			if _test_t > 2.0 and "--vfxf" in OS.get_cmdline_user_args():
+				Game.sel_mode = "entreno"
+				Game.sel_el = "fuego"
+				Game.sel_wp = "espada"
+				Game.sel_map = "santuario"
+				start_game()
+				_test_t = 0.0
+				_test_step = 141
+				return
+			if _test_t > 2.0 and "--vfx" in OS.get_cmdline_user_args():
+				Game.sel_mode = "entreno"
+				Game.sel_el = "rayo"
+				Game.sel_wp = "espada"
+				Game.sel_map = "santuario"
+				start_game()
+				_test_t = 0.0
+				_test_step = 140
+				return
+			if _test_t > 2.0 and "--centro" in OS.get_cmdline_user_args():
+				_test_t = 0.0
+				_test_step = 137
+				return
 			if _test_t > 2.0 and "--publico" in OS.get_cmdline_user_args():
 				_test_t = 0.0
 				_test_step = 134
@@ -1060,6 +1170,10 @@ func _shots(dt: float) -> void:
 						menu.opts["size"] = int(a.substr(5))
 					if a == "obs":
 						menu.opts["view"] = 1
+					if a.begins_with("map="):
+						Game.sel_map = a.substr(4)
+					if a.begins_with("el="):
+						Game.sel_el = a.substr(3)
 				start_game()
 				_test_t = 0.0
 				_test_step = 999
@@ -1278,6 +1392,26 @@ func _shots(dt: float) -> void:
 				_test_step = 43
 		134:
 			_pub_test()
+		137:
+			var ms := ["bastion", "liza", "camelot", "elfo", "santuario"]
+			var i := int(_test_t / 4.0)
+			if i >= ms.size():
+				get_tree().quit()
+			elif int((_test_t - get_process_delta_time()) / 4.0) != i or _test_t < get_process_delta_time() * 1.5:
+				Game.sel_map = ms[i]
+				_load_map(ms[i])
+				menu.visible = false
+				hud.visible = false
+				var c: Camera3D = get_node_or_null("PubCam")
+				if c == null:
+					c = Camera3D.new()
+					c.name = "PubCam"
+					add_child(c)
+				c.make_current()
+				c.global_position = Vector3(0, 4.5, 7)
+				c.look_at(Vector3(0, 0.3, 0))
+			elif fmod(_test_t, 4.0) > 3.0 and fmod(_test_t - get_process_delta_time(), 4.0) <= 3.0:
+				_shot("centro_" + ms[i])
 		136:
 			if siege and siege.loaded and _sgk == 0:
 				_sgk = 1
@@ -2315,6 +2449,30 @@ func _tick_play(dt: float) -> void:
 		if float(get_meta("ia_t")) > 6.0 and not has_meta("ia_s1"):
 			set_meta("ia_s1", true)
 			_shot("ia_6s")
+		if float(get_meta("ia_t")) > 28.0 and not has_meta("ia_s2"):
+			set_meta("ia_s2", true)
+			# Que hay en el centro de la arena
+			for n in get_tree().root.find_children("*", "Node3D", true, false):
+				var n3 := n as Node3D
+				if not n3.is_visible_in_tree():
+					continue
+				var gp := n3.global_position
+				if Vector2(gp.x, gp.z).length() < 1.2 and gp.y < 3.0 and (n3 is Light3D or n3 is GPUParticles3D or n3 is CPUParticles3D or n3 is Sprite3D or n3 is MeshInstance3D):
+					var extra := ""
+					if n3 is MeshInstance3D and n3.get_parent() == self:
+						var mi := n3 as MeshInstance3D
+						var mt = mi.material_override if mi.material_override else (mi.mesh.surface_get_material(0) if mi.mesh else null)
+						extra = " mesh=%s aabb=%s mat=%s emis=%s meta=%s" % [mi.mesh, mi.global_transform * mi.get_aabb(), mt, (mt.emission if mt is StandardMaterial3D else ""), mi.get_meta_list()]
+					print("CENTRO ", n3.get_class(), " ", n3.get_path(), " pos=", gp, extra)
+			menu.visible = false
+			var c := Camera3D.new()
+			add_child(c)
+			c.make_current()
+			c.global_position = Vector3(0, 3.5, 4.5)
+			c.look_at(Vector3.ZERO)
+		if float(get_meta("ia_t")) > 29.0 and not has_meta("ia_s3"):
+			set_meta("ia_s3", true)
+			_shot("ia_centro")
 		if float(get_meta("ia_t")) > 30.0 and not has_meta("ia_done"):
 			set_meta("ia_done", true)
 			var ne := 0

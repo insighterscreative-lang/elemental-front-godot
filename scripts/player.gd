@@ -270,7 +270,13 @@ func _physics_process(dt: float) -> void:
 			knife_t = 1.2
 	if imbue_t > 0.0:
 		imbue_t -= dt
-		if randf() < 0.5 and game and model:
+		if el == "rayo" and game:
+			var vr := VfxRayo.get_for(game)
+			if vr:
+				vr.blade_on(self)
+		elif el == "fuego" and game and VfxFuego.get_for(game):
+			VfxFuego.get_for(game).blade_on(self)
+		elif randf() < 0.5 and game and model:
 			var wp := model.weapon_r.global_position if model.weapon_r else global_position + Vector3(0, 1.3, 0)
 			Fx.burst(game, wp + Vector3(randf_range(-0.2, 0.2), randf_range(-0.1, 0.6), randf_range(-0.2, 0.2)), Game.el_color(el), 1, 1.0, 0.3, 0.15)
 	launch_t -= dt
@@ -368,6 +374,10 @@ func _physics_process(dt: float) -> void:
 	if sprint:
 		stam = maxf(0.0, stam - 48.0 * dt)
 		stam_delay = 1.3
+	if el == "rayo" and (sprint or not dash.is_empty()) and game:
+		var vr := VfxRayo.get_for(game)
+		if vr:
+			vr.run(self)
 	if fly:
 		stam = maxf(0.0, stam - 30.0 * dt)
 		stam_delay = 1.3
@@ -397,6 +407,11 @@ func _physics_process(dt: float) -> void:
 		var d: Vector3 = dash["dir"]
 		hv = d * float(dash["v"])
 		dash["t"] = float(dash["t"]) - dt
+		# Estela de fuego en el suelo al esquivar
+		if el == "fuego" and game:
+			var vf := VfxFuego.get_for(game)
+			if vf:
+				vf.run(self)
 		if float(dash["t"]) <= 0.0:
 			dash = {}
 	elif not atk.is_empty() and float(atk["t"]) < float((atk["step"] as Dictionary).get("hit", 0.0)) and root_t <= 0.0:
@@ -425,7 +440,10 @@ func _physics_process(dt: float) -> void:
 		if fly_snd <= 0.0:
 			fly_snd = 0.3
 			Sfx.play("fire", -8.0)
-		if game and randf() < 0.5:
+		var vf := VfxFuego.get_for(game) if game else null
+		if vf:
+			vf.run(self)
+		elif game and randf() < 0.5:
 			Fx.burst(game, global_position + Vector3(0, 0.6, 0), Game.el_color("fuego"), 3, 2.0, 0.3, 0.2)
 	else:
 		vy -= GRAVITY * dt
@@ -686,6 +704,15 @@ func _imbue() -> void:
 		return
 	imbue_t = 6.0 + 0.5 * Game.card_lv(self, "clarga")
 	_chg_hits = 0
+	if el == "rayo":
+		var vr := VfxRayo.get_for(game)
+		if vr:
+			vr.charge(self)
+			vr.blade_on(self)
+	elif el == "fuego":
+		var vf := VfxFuego.get_for(game)
+		if vf:
+			vf.blade_on(self)
 	var ch := Game.card_lv(self, "chisp")
 	if ch > 0:
 		for e in game.abil.in_radius(global_position, 4.0):
@@ -747,7 +774,9 @@ func imbue_hit(e) -> void:
 			e.slow = maxf(e.slow, 2.0 if weapon == "martillo" else 3.0)
 			if weapon == "martillo":
 				e.stun = maxf(e.stun, 0.5)
-			Fx.bolt(game, e.center(), e.center() + Vector3(randf_range(-0.6, 0.6), 0.8, randf_range(-0.6, 0.6)), Game.el_color("rayo"), 0.08, 0.2)
+			var vr := VfxRayo.get_for(game)
+			if vr:
+				vr.body(e, 0.6)
 		"fuego":
 			e.burn = maxf(e.burn, 5.0 + 0.5 * Game.card_lv(self, "brasa"))
 			e.burn_dps = maxf(e.burn_dps, 9.0)
@@ -761,15 +790,20 @@ func _dots(dt: float) -> void:
 	if shock > 0.0:
 		shock -= dt
 		shock_tick -= dt
-		if randf() < 0.25 and game:
-			Fx.burst(game, global_position + Vector3(randf_range(-0.4, 0.4), randf_range(0.6, 1.5), randf_range(-0.4, 0.4)), Game.el_color("rayo"), 2, 3.0, 0.1, 0.12)
+		if game:
+			var vr := VfxRayo.get_for(game)
+			if vr:
+				vr.body(self, shock)
 		if shock_tick <= 0.0:
 			shock_tick = 0.5
 			hurt_ab(3.0, null, {"dot": true, "cat": "dot"})
 	if burn > 0.0:
 		burn -= dt
 		burn_tick -= dt
-		if randf() < 0.3 and game:
+		var vf := VfxFuego.get_for(game) if game else null
+		if vf:
+			vf.burning(self, burn)
+		elif randf() < 0.3 and game:
 			Fx.burst(game, global_position + Vector3(randf_range(-0.3, 0.3), randf_range(0.3, 1.7), randf_range(-0.3, 0.3)), Color8(0xff, 0x7a, 0x2a), 1, 0.6, 0.5, 0.25)
 		if burn_tick <= 0.0:
 			burn_tick = 0.5
@@ -800,6 +834,10 @@ func hurt_ab(d: float, src, o: Dictionary) -> void:
 	if o.has("stun"):
 		stun_t = maxf(stun_t, float(o["stun"]) * (1.0 - 0.06 * Game.card_lv(self, "ten")))
 		atk = {}
+		if VfxRayo.is_volt(o.get("color", Color.WHITE)):
+			var vr := VfxRayo.get_for(game)
+			if vr:
+				vr.body(self, maxf(stun_t, 0.5))
 	if o.has("knock") and float(sx.get("steady", 0.0)) <= 0.0:
 		launch_v = o["knock"]
 		launch_t = maxf(launch_t, 0.35)

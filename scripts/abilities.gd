@@ -224,11 +224,16 @@ func blocked_at(p: Vector3, r: float) -> bool:
 
 func explode_at(p: Vector3, r: float, dmg: float, c: Color, o := {}) -> void:
 	Sfx.play("boom")
-	Fx.sphere(game, p, c, 0.5, r, 0.35, 0.7)
-	Fx.sphere(game, p, Color.WHITE, 0.3, r * 0.45, 0.22, 0.6)
-	Fx.ring(game, p, c, 0.4, r * 1.05, 0.45)
-	Fx.burst(game, p, c, int(o.get("n", 40)), r * 2.2, 0.6, 0.25)
-	Fx.flash(game, p + Vector3(0, 1, 0), c, 4.0, r * 4.0, 0.3)
+	var vf := VfxFuego.get_for(game) if VfxFuego.is_fire(c) else null
+	if vf:
+		# Explosion simulada (fuego realista)
+		vf.explode(p, clampf(r / 4.0, 0.7, 2.0))
+	else:
+		Fx.sphere(game, p, c, 0.5, r, 0.35, 0.7)
+		Fx.sphere(game, p, Color.WHITE, 0.3, r * 0.45, 0.22, 0.6)
+		Fx.ring(game, p, c, 0.4, r * 1.05, 0.45)
+		Fx.burst(game, p, c, int(o.get("n", 40)), r * 2.2, 0.6, 0.25)
+		Fx.flash(game, p + Vector3(0, 1, 0), c, 4.0, r * 4.0, 0.3)
 	game.shake(float(o.get("shake", 0.1)))
 	if game.siege:
 		game.siege.area(p, r, dmg)
@@ -287,6 +292,11 @@ func shoot(o: Dictionary) -> void:
 	l.light_energy = 1.6
 	l.omni_range = 4.0
 	n.add_child(l)
+	if r >= 0.3 and VfxFuego.is_fire(c):
+		var vf := VfxFuego.get_for(game)
+		if vf:
+			mi.visible = false
+			vf.fireball(n, r / 0.45)
 	o["node"] = n
 	o["vel"] = (o["dir"] as Vector3).normalized() * float(o["speed"])
 	o["hit"] = []
@@ -422,7 +432,11 @@ func _rayo_e() -> void:
 	for e in game.enemies:
 		if e.alive and seg_dist(Vector3(e.global_position.x, 0, e.global_position.z), Vector3(start.x, 0, start.z), Vector3(end.x, 0, end.z)) < 1.6 + float(e.def["radius"]):
 			e.hit(42.0, {"stun": 0.7, "color": c})
-	Fx.bolt(game, start + Vector3(0, 1, 0), end + Vector3(0, 1, 0), c, 0.25, 0.35)
+	var vr := VfxRayo.get_for(game)
+	if vr:
+		vr.trail(start + Vector3(0, 1, 0), end + Vector3(0, 1, 0), 0.7)
+	else:
+		Fx.bolt(game, start + Vector3(0, 1, 0), end + Vector3(0, 1, 0), c, 0.25, 0.35)
 	p.global_position = Vector3(end.x, p.global_position.y, end.z)
 	var tg = nearest(end, 30.0)
 	if tg:
@@ -452,8 +466,9 @@ func _rayo_r() -> void:
 			else:
 				q = Vector3(pp.x + randf_range(-12, 12), 0, pp.z + randf_range(-12, 12))
 			Fx.bolt(game, Vector3(q.x + randf_range(-2, 2), 16, q.z + randf_range(-2, 2)), Vector3(q.x, 0.1, q.z), c, 0.32, 0.3)
-			Fx.ring(game, q, c, 0.3, 3.0, 0.4)
-			Fx.burst(game, q + Vector3(0, 0.3, 0), c, 18, 6.0, 0.4)
+			if VfxRayo.get_for(game) == null:
+				Fx.ring(game, q, c, 0.3, 3.0, 0.4)
+				Fx.burst(game, q + Vector3(0, 0.3, 0), c, 18, 6.0, 0.4)
 			for e in in_radius(q, 2.6):
 				e.hit(46.0, {"stun": 0.45, "color": c})
 			game.shake(0.08)})
@@ -475,9 +490,13 @@ func _fuego_e() -> void:
 	var c := elc()
 	var pp := pl().global_position
 	set_cast()
-	Fx.ring(game, pp, c, 0.5, 7.0, 0.45)
-	Fx.ring(game, pp, Color8(0xff, 0xd2, 0x7a), 0.3, 5.0, 0.35)
-	Fx.burst(game, pp + Vector3(0, 0.4, 0), c, 90, 14.0, 0.45, 0.3)
+	var vf := VfxFuego.get_for(game)
+	if vf:
+		vf.ring(pp, 7.0)
+	else:
+		Fx.ring(game, pp, c, 0.5, 7.0, 0.45)
+		Fx.ring(game, pp, Color8(0xff, 0xd2, 0x7a), 0.3, 5.0, 0.35)
+		Fx.burst(game, pp + Vector3(0, 0.4, 0), c, 90, 14.0, 0.45, 0.3)
 	for e in in_radius(pp, 6.8):
 		e.hit(38.0, {"burn": 3.0, "burnDps": 8.0, "knock": out_dir(pp, e.global_position) * 10.0, "color": c})
 	Fx.flash(game, chest(), c, 4.0, 14.0, 0.3)
@@ -492,22 +511,32 @@ func _fuego_r() -> void:
 	var met := _area_mesh(SphereMesh.new(), c, 0.95)
 	(met.mesh as SphereMesh).radius = 1.6
 	(met.mesh as SphereMesh).height = 3.2
+	var vf := VfxFuego.get_for(game)
+	if vf:
+		met.visible = false
 	add_area({"dur": 0.9, "obj": met, "pos": start,
 		"on_update": func(a, _dt):
 			var k: float = float(a["t"]) / 0.9
 			met.global_position = start.lerp(t, k * k)
-			Fx.burst(game, met.global_position, c, 4, 2.0, 0.5, 0.5),
+			if vf == null:
+				Fx.burst(game, met.global_position, c, 4, 2.0, 0.5, 0.5),
 		"on_end": func(_a):
 			explode_at(t + Vector3(0, 0.5, 0), 7.5, 170.0, c, {"n": 120, "shake": 0.55, "knock": 12.0, "extra": {"burn": 4.0, "burnDps": 12.0, "lift": 5.0}})
 			var scorch := _area_mesh(CylinderMesh.new(), c, 0.35)
 			(scorch.mesh as CylinderMesh).height = 0.02
 			(scorch.mesh as CylinderMesh).top_radius = 5.0
 			(scorch.mesh as CylinderMesh).bottom_radius = 5.0
+			if vf:
+				scorch.visible = false
+				vf.ground_fire(t, 4.0, 3.5)
 			add_area({"dur": 3.5, "tick": 0.5, "obj": scorch, "pos": t + Vector3(0, 0.04, 0),
 				"on_tick": func(_b):
-					Fx.burst(game, t + Vector3(randf_range(-4, 4), 0.2, randf_range(-4, 4)), c, 6, 2.5, 0.6)
+					if vf == null:
+						Fx.burst(game, t + Vector3(randf_range(-4, 4), 0.2, randf_range(-4, 4)), c, 6, 2.5, 0.6)
 					for e in in_radius(t, 5.0):
 						e.hit(12.0, {"burn": 2.0, "burnDps": 8.0, "dot": true, "color": c})})})
+	if vf:
+		vf.meteor(met)
 
 
 # ------------------------------------------------------------------

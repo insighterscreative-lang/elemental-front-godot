@@ -154,6 +154,11 @@ func hit(amount: float, o: Dictionary) -> float:
 		kb += k
 	if o.has("stun"):
 		stun = maxf(stun, float(o["stun"]) * (0.3 if str(def["kind"]) == "boss" else 1.0))
+		# Chispas por el cuerpo mientras dura el aturdimiento electrico
+		if VfxRayo.is_volt(o.get("color", Color.WHITE)):
+			var vr := VfxRayo.get_for(game)
+			if vr:
+				vr.body(self, maxf(stun, 0.5))
 	if o.has("burn"):
 		burn = maxf(burn, float(o["burn"]))
 		burn_dps = maxf(burn_dps, float(o.get("burnDps", 8.0)))
@@ -247,6 +252,9 @@ func tick(dt: float, target: Player, others: Array) -> void:
 	if burn > 0.0:
 		burn -= dt
 		burn_tick -= dt
+		var vf := VfxFuego.get_for(game)
+		if vf:
+			vf.burning(self, burn)
 		if burn_tick <= 0.0:
 			burn_tick = 0.5
 			damage(burn_dps * 0.5, Vector3.ZERO, Color8(0xff, 0x9a, 0x4a))

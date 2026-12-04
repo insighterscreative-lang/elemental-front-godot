@@ -53,3 +53,18 @@ scene={
 "meshes/generate_lods": true,
 "animation/remove_immutable_tracks": false
 }
+
+[shader_globals]
+
+fire_light_pos={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+fire_light_col={
+"type": "vec3",
+"value": Vector3(1, 0.55, 0.25)
+}
+fire_light_e={
+"type": "float",
+"value": 0.0
+}

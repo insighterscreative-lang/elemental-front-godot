@@ -187,6 +187,12 @@ static func flash(parent: Node, pos: Vector3, c: Color, energy := 3.0, rng := 8.
 static func bolt(parent: Node, a: Vector3, b: Vector3, c: Color, width := 0.12, life := 0.25) -> void:
 	if parent == null or not parent.is_inside_tree():
 		return
+	# Electricidad realista para el rayo
+	if VfxRayo.is_volt(c):
+		var v := VfxRayo.get_for(parent)
+		if v:
+			v.bolt(a, b, width)
+			return
 	var im := ImmediateMesh.new()
 	var m := _mat(c)
 	var mi := MeshInstance3D.new()

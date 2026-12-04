@@ -397,6 +397,10 @@ func _hit(amount: float, o: Dictionary) -> float:
 		kb += (o["knock"] as Vector3) * (0.15 if is_boss else 0.6)
 	if o.has("stun"):
 		stun = maxf(stun, float(o["stun"]))
+		if VfxRayo.is_volt(col):
+			var vr := VfxRayo.get_for(game)
+			if vr:
+				vr.body(self, maxf(stun, 0.5))
 		atk = {}
 	if o.has("burn"):
 		burn = maxf(burn, float(o["burn"]))
@@ -805,6 +809,9 @@ func tick(dt: float, target, _others: Array) -> void:
 	if burn > 0.0:
 		burn -= dt
 		burn_tick -= dt
+		var vf := VfxFuego.get_for(game)
+		if vf:
+			vf.burning(self, burn)
 		if burn_tick <= 0.0:
 			burn_tick = 0.5
 			hit(burn_dps * 0.5, {"dot": true, "color": Color8(0xff, 0x9a, 0x4a)})
@@ -1216,7 +1223,15 @@ func _imbue() -> void:
 		return
 	imb_cd = 14.0
 	imbue_t = 8.0
-	Fx.burst(game, center(), _col(), 20, 4.0, 0.5)
+	if el == "rayo":
+		var vr := VfxRayo.get_for(game)
+		if vr:
+			vr.charge(self)
+			vr.blade_on(self)
+	elif el == "fuego" and VfxFuego.get_for(game):
+		VfxFuego.get_for(game).blade_on(self)
+	else:
+		Fx.burst(game, center(), _col(), 20, 4.0, 0.5)
 
 
 ## Sale de un atasco contra una pared o un grupo (unstick)
@@ -1456,7 +1471,13 @@ func _ai(dt: float, target, d: float, dir: Vector3, tp: Vector3) -> void:
 		position += (dash["dir"] as Vector3) * float(dash["v"]) * dt
 		dash["t"] = float(dash["t"]) - dt
 		if not dash.get("plain", false):
-			if randf() < 0.5:
+			if el == "rayo":
+				var vr := VfxRayo.get_for(game)
+				if vr:
+					vr.run(self)
+			elif el == "fuego" and VfxFuego.get_for(game):
+				VfxFuego.get_for(game).run(self)
+			elif randf() < 0.5:
 				Fx.burst(game, position + Vector3(0, 1, 0), _col(), 2, 1.0, 0.3)
 			if el == "rayo" and not _rayo_hit and Vector2(t.global_position.x - position.x, t.global_position.z - position.z).length() < 1.3:
 				_rayo_hit = true
@@ -1963,12 +1984,17 @@ func _ai(dt: float, target, d: float, dir: Vector3, tp: Vector3) -> void:
 	if fly_t > 0.0:
 		var ty := 1.4 if chase_fly else 5.0
 		position.y = lerpf(position.y, ty, minf(1.0, dt * 2.0))
-		if randf() < 0.5:
+		var vf := VfxFuego.get_for(game)
+		if vf:
+			vf.run(self)
+		elif randf() < 0.5:
 			Fx.burst(game, position + Vector3(0, 0.05, 0), Game.el_color("fuego"), 3, 6.0, 0.35)
 	elif position.y > 0.05 and not air:
 		air = true
-	if sprint_t > 0.0 and randf() < 0.4:
-		Fx.burst(game, position + Vector3(0, 0.5, 0), Game.el_color("rayo"), 2, 2.0, 0.15)
+	if sprint_t > 0.0:
+		var vr := VfxRayo.get_for(game)
+		if vr:
+			vr.run(self)
 	if wind_t > 0.0 and randf() < 0.4:
 		Fx.burst(game, position + Vector3(0, randf_range(0.2, 1.5), 0), Game.el_color("aire"), 1, 2.0, 0.3)
 	yaw = lerp_angle(yaw, atan2(dir.x, dir.z), minf(1.0, dt * (10.0 if d < 10.0 else 5.0)))

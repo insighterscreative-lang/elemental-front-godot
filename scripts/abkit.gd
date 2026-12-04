@@ -797,7 +797,7 @@ func _rayo_1_0(C, t) -> void:
 	for y in foes(C):
 		if game.abil.seg_dist(Vector3(pos(y).x, 0, pos(y).z), Vector3(a.x, 0, a.z), Vector3(en.x, 0, en.z)) < 1.8:
 			hurt(C, y, 42.0, {"stun": 0.5})
-	Fx.bolt(game, a + Vector3(0, 1, 0), en + Vector3(0, 1, 0), RAYO, 0.25, 0.35)
+	_volt_trail(a + Vector3(0, 1, 0), en + Vector3(0, 1, 0))
 	set_pos(C, en)
 	face(C, bp)
 	Sfx.play("zap")
@@ -843,9 +843,21 @@ func _rayo_1_3(C, _t) -> void:
 	Fx.flash(game, ctr(C), Color8(0xbf, 0xee, 0xff), 3.0, 6.0, 0.2)
 
 
+## Estela electrica entre dos puntos (teletransporte del rayo)
+func _volt_trail(a: Vector3, b: Vector3) -> void:
+	var vr := VfxRayo.get_for(game)
+	if vr:
+		vr.trail(a, b, 0.7)
+	else:
+		Fx.bolt(game, a, b, RAYO, 0.2, 0.25)
+
+
 func _rayo_2_0(C, _t) -> void:
 	cast_fx(C, "r")
 	Sfx.play("thunder")
+	var vb := VfxRayo.get_for(game)
+	if vb:
+		vb.body(C, 4.0)
 	game.abil.add_area({"dur": 4.0, "tick": 0.3,
 		"on_update": func(_a, _dt):
 			if alive(C) and randf() < 0.8:
@@ -898,9 +910,12 @@ func _rayo_2_2(C, t):
 	stun(x, 3.0)
 	root(x, 3.0)
 	tag(x, "ELECTROCUTADO", RAYO)
+	var vb := VfxRayo.get_for(game)
+	if vb:
+		vb.body(x, 3.0)
 	game.abil.add_area({"dur": 3.0, "tick": 0.25,
 		"on_update": func(_a, _dt):
-			if alive(x) and alive(C) and randf() < 0.9:
+			if alive(x) and alive(C) and randf() < 0.15:
 				Fx.bolt(game, ctr(C), ctr(x), RAYO, 0.12, 0.08),
 		"on_tick": func(_a):
 			if not alive(x) or not alive(C):
@@ -929,7 +944,7 @@ func _rayo_2_3(C, t):
 				np = tp + Vector3(sin(a) * 0.8, 0, cos(a) * 0.8)
 			var op := pos(C)
 			emit(op + Vector3(0, 1, 0), RAYO, 14, 1.0, 0.5, 0.35)
-			Fx.bolt(game, op + Vector3(0, 1, 0), np + Vector3(0, 1, 0), RAYO, 0.2, 0.2)
+			_volt_trail(op + Vector3(0, 1, 0), np + Vector3(0, 1, 0))
 			set_pos(C, np)
 			face(C, tp)
 			Fx.flash(game, ctr(x), RAYO, 3.0, 8.0, 0.1)
@@ -946,9 +961,13 @@ func _fuego_0_0(C, _t) -> void:
 	var p := pos(C)
 	p.y = 0
 	cast_fx(C, "r")
-	Fx.ring(game, p, FUEGO, 0.5, 7.0, 0.45)
-	Fx.ring(game, p, Color8(0xff, 0xd2, 0x7a), 0.3, 5.0, 0.35)
-	emit(p + Vector3(0, 0.4, 0), FUEGO, 50, 14.0, 0.45, 0.6)
+	var vf := VfxFuego.get_for(game)
+	if vf:
+		vf.ring(p, 7.0)
+	else:
+		Fx.ring(game, p, FUEGO, 0.5, 7.0, 0.45)
+		Fx.ring(game, p, Color8(0xff, 0xd2, 0x7a), 0.3, 5.0, 0.35)
+		emit(p + Vector3(0, 0.4, 0), FUEGO, 50, 14.0, 0.45, 0.6)
 	for x in foes(C):
 		if hd(pos(x), p) < 6.6:
 			hurt(C, x, 38.0, {"burn": 3.0, "burnDps": 8.0, "knock": game.abil.out_dir(p, pos(x)) * 9.0})
@@ -964,9 +983,13 @@ func _fuego_0_1(C, t) -> void:
 	var from := ctr(C) + Vector3(0, 0.3, 0) + fwd(C) * 0.5
 	var x = t if t != null else game.player
 	_bot_orb(C, from, x, FUEGO, 26.0, 0.45, 0.0, func(p: Vector3):
-		Fx.sphere(game, p, FUEGO, 0.5, 3.6, 0.35, 0.7)
-		Fx.ring(game, p, FUEGO, 0.4, 3.8, 0.45)
-		emit(p, FUEGO, 30, 7.0, 0.6, 0.5)
+		var vf := VfxFuego.get_for(game)
+		if vf:
+			vf.explode(p, 0.9)
+		else:
+			Fx.sphere(game, p, FUEGO, 0.5, 3.6, 0.35, 0.7)
+			Fx.ring(game, p, FUEGO, 0.4, 3.8, 0.45)
+			emit(p, FUEGO, 30, 7.0, 0.6, 0.5)
 		for y in foes(C):
 			if hd(pos(y), p) < 3.6:
 				hurt(C, y, 44.0)
@@ -990,6 +1013,10 @@ func _bot_orb(C, from: Vector3, x, c: Color, speed: float, r: float, homing: flo
 	n.material_override = m
 	game.add_child(n)
 	n.global_position = from
+	var fb := r >= 0.3 and VfxFuego.is_fire(c) and VfxFuego.get_for(game) != null
+	if fb:
+		n.mesh = null
+		VfxFuego.get_for(game).fireball(n, r / 0.45)
 	var vel := ((ctr(x) if x != null and alive(x) else from + fwd(C) * 10.0) - from).normalized() * speed
 	var st := {"v": vel, "done": false}
 	game.abil.add_area({"dur": 2.5, "obj": n, "on_update": func(a, dt):
@@ -999,7 +1026,7 @@ func _bot_orb(C, from: Vector3, x, c: Color, speed: float, r: float, homing: flo
 			var want: Vector3 = (ctr(x) - n.global_position).normalized() * speed
 			st["v"] = (st["v"] as Vector3).lerp(want, minf(1.0, dt * homing))
 		n.global_position += (st["v"] as Vector3) * dt
-		if randf() < 0.6:
+		if not fb and randf() < 0.6:
 			emit(n.global_position, c, 1, 0.8, 0.3, 0.18)
 		var hitn := false
 		for y in foes(C):
@@ -1032,9 +1059,13 @@ func _fuego_0_2(C, t) -> void:
 			return
 		var p := pos(C)
 		p.y = 0
-		Fx.sphere(game, p + Vector3(0, 0.5, 0), FUEGO, 0.5, 3.6, 0.35, 0.6)
-		Fx.ring(game, p, FUEGO, 0.4, 4.0, 0.45)
-		emit(p + Vector3(0, 0.5, 0), FUEGO, 40, 8.0, 0.5, 0.45)
+		var vf := VfxFuego.get_for(game)
+		if vf:
+			vf.explode(p, 0.9)
+		else:
+			Fx.sphere(game, p + Vector3(0, 0.5, 0), FUEGO, 0.5, 3.6, 0.35, 0.6)
+			Fx.ring(game, p, FUEGO, 0.4, 4.0, 0.45)
+			emit(p + Vector3(0, 0.5, 0), FUEGO, 40, 8.0, 0.5, 0.45)
 		for x in foes(C):
 			if hd(pos(x), p) < 3.8:
 				hurt(C, x, 32.0, {"knock": game.abil.out_dir(p, pos(x)) * 7.0})
@@ -1047,12 +1078,17 @@ func _fuego_0_3(C, _t) -> void:
 	sx_set(C, "noAtk", 1.6)
 	slow(C, 1.6, 0.45)
 	cast_fx(C, "q")
+	var vf := VfxFuego.get_for(game)
+	if vf:
+		vf.thrower(C, 1.6)
 	game.abil.add_area({"dur": 1.6, "tick": 0.15,
 		"on_update": func(_a, _dt):
 			if not alive(C):
 				return
 			if is_pl(C):
 				C.yaw = game.cam.yaw
+			if vf:
+				return
 			var fw := fwd(C)
 			var h := ctr(C) + fw * 0.7
 			for k in 3:

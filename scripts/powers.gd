@@ -256,7 +256,11 @@ func tick(dt: float) -> void:
 			_bolt_to(e, Color8(0x6f, 0xd3, 0xff), 14 + 6 * lv("r_des"))
 	if lv("r_pul") > 0 and every("r_pul", [0, 8, 6, 5][lv("r_pul")], dt):
 		var rr := 6.0 if lv("r_pul") >= 3 else 4.0
-		Fx.ring(game, pp, Color8(0x6f, 0xd3, 0xff), 0.5, rr, 0.4)
+		var vr := VfxRayo.get_for(game)
+		if vr:
+			vr.shock(pp, rr)
+		else:
+			Fx.ring(game, pp, Color8(0x6f, 0xd3, 0xff), 0.5, rr, 0.4)
 		for e in near(pp, rr):
 			dmg(e, 10 + 8 * lv("r_pul"), Color8(0x6f, 0xd3, 0xff), {"slow": 2.0})
 	if lv("r_tor") > 0 and every("r_tor", [0, 10, 8, 6][lv("r_tor")], dt):
@@ -492,7 +496,11 @@ func on_parry() -> void:
 	var p := P()
 	var pp := p.global_position
 	if lv("r_est") > 0:
-		Fx.ring(game, pp, Color8(0x6f, 0xd3, 0xff), 0.5, 4.0, 0.4)
+		var vr := VfxRayo.get_for(game)
+		if vr:
+			vr.shock(pp, 4.0)
+		else:
+			Fx.ring(game, pp, Color8(0x6f, 0xd3, 0xff), 0.5, 4.0, 0.4)
 		for e in near(pp, 4.0):
 			e.stun = maxf(e.stun, 0.4 + 0.3 * lv("r_est"))
 			if lv("r_est") >= 3:
