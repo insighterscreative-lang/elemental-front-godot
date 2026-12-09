@@ -114,6 +114,7 @@ func setup(model_name: String) -> void:
 	_measure()
 	if skel:
 		_build_anims()
+		_add_foot_fix()
 
 
 const _ARMOR_SH := preload("res://shaders/armor_env.gdshader")
@@ -343,6 +344,14 @@ func _rg_clips(lib: AnimationLibrary) -> void:
 					lib.remove_animation(nm)
 				lib.add_animation(nm, a)
 		inst.free()
+
+
+## Pies apuntando al frente despues de cada animacion
+func _add_foot_fix() -> void:
+	var ff := FootFix.new()
+	ff.name = "Pies"
+	skel.add_child(ff)
+	ff.setup(skel, self)
 
 
 ## Las animaciones del caballero de rayo pasadas al esqueleto de otro caballero
