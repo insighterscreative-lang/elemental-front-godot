@@ -466,12 +466,12 @@ func _physics_process(dt: float) -> void:
 		if vy < 0.0:
 			vy = velocity.y
 
-	# Giro del cuerpo: hacia donde se mueve, o hacia la camara al atacar/bloquear
+	# Giro del cuerpo como en God of War: siempre mira hacia adelante (hacia
+	# donde mira la camara), tambien al esquivar o caminar hacia atras. Solo al
+	# correr a toda velocidad gira hacia donde corre.
 	var aiming := blocking or not atk.is_empty()
-	var ty := yaw
-	if aiming:
-		ty = cam_yaw
-	elif move.length_squared() > 0.01:
+	var ty := cam_yaw
+	if sprint and not aiming and dash.is_empty() and move.length_squared() > 0.01:
 		ty = atan2(move.x, move.z)
 	if not lock_yaw:
 		yaw = lerp_angle(yaw, ty, 1.0 - exp(-dt * (25.0 if aiming else 12.0)))
@@ -968,18 +968,19 @@ func _guard_att():
 
 
 func _animate(_move: Vector3, hv: Vector3) -> void:
+	if model and not blocking:
+		model.guard_off()
 	if model == null or not atk.is_empty():
 		return
 	if not on_ground:
 		return
 	if blocking:
-		if not model.guard_drive(_guard_att(), blk_hit_t):
-			model.play("block", 0.12)
+		model.guard_pose(_guard_att(), blk_hit_t, hv, SPEED * 0.45)
 		return
 	var sp := Vector2(hv.x, hv.z).length()
 	if sp < 0.4:
 		model.play("idle", 0.2)
 	elif sp < 9.0:
-		model.play("run", 0.18, clampf(sp / SPEED, 0.6, 1.3))
+		model.play(model.step_clip(hv), 0.18, clampf(sp / SPEED, 0.6, 1.3))
 	else:
-		model.play("run", 0.18, clampf(sp / 11.0, 1.0, 1.6))
+		model.play(model.step_clip(hv), 0.18, clampf(sp / 11.0, 1.0, 1.6))

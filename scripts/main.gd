@@ -775,6 +775,29 @@ func _shots(dt: float) -> void:
 				if _atk_n >= 3:
 					get_tree().quit()
 		return
+	if _test_step == 143:
+		_test_t += dt
+		var T := [_test_t - dt, _test_t]
+		var at := func(x: float) -> bool: return T[0] < x and T[1] >= x
+		for e in enemies:
+			if e is Fighter and is_instance_valid(e):
+				e.global_position = Vector3(0, 0, 40)
+		var seq := [[1.0, Vector2(0, 1), "adelante"], [2.5, Vector2(0, -1), "atras"], [4.0, Vector2(1, 0), "derecha"], [5.5, Vector2(-1, 0), "izquierda"], [7.0, Vector2(0, -1), "atras_guardia"]]
+		for q in seq:
+			if T[1] >= float(q[0]) and T[1] < float(q[0]) + 1.5:
+				player.sim_move = q[1]
+				player.sim_block = str(q[2]).ends_with("guardia")
+			if at.call(float(q[0]) + 0.9):
+				_shot("gow_" + str(q[2]))
+		if at.call(8.6):
+			player.sim_move = Vector2.ZERO
+			player.sim_block = false
+			player._start_dash(-Vector3(sin(cam.yaw), 0, cos(cam.yaw)))
+		if at.call(8.75):
+			_shot("gow_esquive_atras")
+		if _test_t > 9.2:
+			get_tree().quit()
+		return
 	if _test_step == 142:
 		_test_t += dt
 		var T := [_test_t - dt, _test_t]
@@ -1099,6 +1122,15 @@ func _shots(dt: float) -> void:
 				start_game()
 				_test_t = 0.0
 				_test_step = 135
+				return
+			if _test_t > 2.0 and "--gow" in OS.get_cmdline_user_args():
+				Game.sel_mode = "entreno"
+				Game.sel_el = "aire"
+				Game.sel_wp = "espada"
+				Game.sel_map = "santuario"
+				start_game()
+				_test_t = 0.0
+				_test_step = 143
 				return
 			if _test_t > 2.0 and "--anim" in OS.get_cmdline_user_args():
 				Game.sel_mode = "entreno"

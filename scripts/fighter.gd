@@ -2513,11 +2513,14 @@ func _sync(_dt: float) -> void:
 	if model == null:
 		return
 	model.rotation.y = yaw
+	if guard_t <= 0.0 or not atk.is_empty():
+		model.guard_off()
 	if not atk.is_empty():
 		return
-	if guard_t > 0.0 and model.guard_drive(target_node, _blk_hit):
-		pass
-	elif guard_t > 0.0 and model.has_anim("block"):
+	if guard_t > 0.0 and (model.rayo_set() or vel.length() > 0.4):
+		model.guard_pose(target_node, _blk_hit, vel, 3.0)
+		return
+	if guard_t > 0.0 and model.has_anim("block"):
 		# Pose de guardia quieta (blkPose de la web): el clip se sostiene en un
 		# cuadro y solo se mueve un instante al recibir un golpe.
 		var BV := [[0.06, 0.4, 0.45], [0.48, 0.3, 0.4]]

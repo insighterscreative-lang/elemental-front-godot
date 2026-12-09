@@ -84,21 +84,34 @@ var height := 1.8
 static func kind_for(el: String, wp: String) -> String:
 	if wp == "espada" and el == "rayo":
 		return "rayog"
-	# El caballero de fuego con espada usa las mismas animaciones del de rayo
-	if wp == "espada" and el == "fuego":
-		return "fuegog"
+	# Todos los caballeros con espada usan las animaciones del de rayo
+	if wp == "espada" and el in RG_ELS:
+		return el + "g"
 	return el
+
+
+## Caballeros que con espada usan las animaciones del de rayo (modelo propio + "g")
+const RG_ELS := ["fuego", "tierra", "aire", "luz", "oscuridad"]
 
 
 ## Usa el juego de animaciones del caballero de rayo (propias + rg_fh + rg_blk)
 func rayo_set() -> bool:
-	return kind == "rayog" or kind == "fuegog"
+	return kind == "rayog" or use_rg or (kind.ends_with("g") and kind.trim_suffix("g") in RG_ELS)
+
+
+## Para modelos de prueba: usar el juego de animaciones del caballero de rayo
+var use_rg := false
 
 
 func setup(model_name: String) -> void:
 	kind = model_name
 	process_priority = 10
-	var path := "res://assets/models/%s.glb" % ("fuego" if model_name == "fuegog" else model_name)
+	var mf := model_name
+	if mf.ends_with("g") and mf.trim_suffix("g") in RG_ELS:
+		mf = mf.trim_suffix("g")
+	var path := "res://assets/models/%s.glb" % mf
+	if model_name.begins_with("res://"):
+		path = model_name
 	var ps: PackedScene = load(path)
 	if ps == null:
 		push_warning("Modelo no encontrado: " + path)
@@ -108,7 +121,9 @@ func setup(model_name: String) -> void:
 	add_child(model)
 	_strip(model)
 	# Igual que knightMat de la web: todo modelo de caballero o raza (menos xbot)
-	if model_name != "xbot":
+	if model_name.ends_with(".fbx"):
+		_pbr(model, model_name.get_base_dir())
+	elif model_name != "xbot":
 		_armorize(model)
 	skel = AnimRetarget.find_skeleton(model)
 	_measure()
@@ -167,6 +182,22 @@ func _armorize(n: Node) -> void:
 			nx.set_shader_parameter("albedo", m.albedo_color)
 			nx.set_shader_parameter("env_tex", armor_env())
 			m.next_pass = nx
+			mi.set_surface_override_material(s, m)
+
+
+## Modelo de prueba con sus propias texturas (color, normal, metal, rugosidad)
+func _pbr(n: Node, dir: String) -> void:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load(dir + "/color.png")
+	m.normal_enabled = true
+	m.normal_texture = load(dir + "/normal.png")
+	m.metallic = 1.0
+	m.metallic_texture = load(dir + "/metal.png")
+	m.roughness = 1.0
+	m.roughness_texture = load(dir + "/rugosidad.png")
+	for c in n.find_children("*", "MeshInstance3D", true, false):
+		var mi := c as MeshInstance3D
+		for s in mi.mesh.get_surface_count():
 			mi.set_surface_override_material(s, m)
 
 
@@ -269,7 +300,7 @@ func _build_anims() -> void:
 			own.stop()
 		if kind == "rayog":
 			_rg_clips(lib)
-		elif kind == "fuegog":
+		elif rayo_set():
 			_rg_retarget(lib, sp)
 		_mx_clips(lib)
 		_anim_cache[kind] = lib
@@ -320,10 +351,10 @@ func _mx_clips(lib: AnimationLibrary) -> void:
 
 ## Rayo usa los clips hechos para su esqueleto (rg_fh, rg_blk, rg_jr), como RG_FH en la web.
 const RG_SRC := [
-	["rg_fh", {"slash": "slash", "slash5": "slash5", "slash3": "slash3", "jatk": "jatk", "jump": "jump", "runB": "runB", "strL": "strL", "strR": "strR", "run": "runF", "walk": "walkF"}],
+	["rg_fh", {"slash": "slash", "slash5": "slash5", "slash3": "slash3", "jatk": "jatk", "jump": "jump", "runB": "runB", "walkB": "walkB", "strL": "strL", "strR": "strR", "run": "runF", "walk": "walkF"}],
 	["rg_blk", {"block": "block", "guardias": "guardias"}],
 ]
-const RG_LOOP := ["run", "walk", "runB", "strL", "strR"]
+const RG_LOOP := ["run", "walk", "runB", "walkB", "strL", "strR"]
 
 
 func _rg_clips(lib: AnimationLibrary) -> void:
@@ -348,10 +379,97 @@ func _rg_clips(lib: AnimationLibrary) -> void:
 
 ## Pies apuntando al frente despues de cada animacion
 func _add_foot_fix() -> void:
+	_upper = UpperPose.new()
+	_upper.name = "Torso"
+	skel.add_child(_upper)
 	var ff := FootFix.new()
 	ff.name = "Pies"
 	skel.add_child(ff)
 	ff.setup(skel, self)
+
+
+var _upper: UpperPose
+
+
+## Huesos de la parte de arriba (todo menos cadera y piernas)
+func _is_upper(bn: String) -> bool:
+	var n := AnimRetarget.norm(bn)
+	return not (n == "Hips" or "UpLeg" in n or n.ends_with("Leg") or "Foot" in n or "Toe" in n)
+
+
+## Guardia completa: quieto se usa el clip entero; caminando, las piernas
+## caminan hacia donde se mueve y el torso queda en la pose de guardia.
+## mv: velocidad horizontal en el mundo
+func guard_pose(att, hit_t: float, mv: Vector3, walk_ref := 2.6) -> void:
+	var clip := ""
+	var t := 0.0
+	if rayo_set() and has_anim("guardias"):
+		clip = "guardias"
+		t = _guard_t(att, hit_t)
+	elif has_anim("block"):
+		clip = "block"
+		t = 0.06
+	if clip == "":
+		return
+	var sp := Vector2(mv.x, mv.z).length()
+	if sp < 0.4 or _upper == null:
+		if _upper:
+			_upper.target = 0.0
+		drive(clip, t)
+		return
+	# Direccion del paso respecto a donde mira el personaje
+	var ya := rotation.y
+	var fw := Vector3(sin(ya), 0, cos(ya))
+	var lf := Vector3(cos(ya), 0, -sin(ya))
+	var dn := Vector3(mv.x, 0, mv.z) / sp
+	var f := dn.dot(fw)
+	var l := dn.dot(lf)
+	var leg := "walk"
+	if absf(l) > absf(f):
+		leg = "strL" if l > 0.0 else "strR"
+	elif f < 0.0:
+		leg = "walkB" if has_anim("walkB") else "runB"
+	if not has_anim(leg):
+		leg = "walk"
+	_fh_t = 0.0
+	play(leg, 0.15, clampf(sp / walk_ref, 0.6, 1.4))
+	# Pose de guardia del torso sacada del clip en ese instante
+	var a: Animation = player.get_animation(clip)
+	var rots := {}
+	for ti in a.get_track_count():
+		if a.track_get_type(ti) != Animation.TYPE_ROTATION_3D:
+			continue
+		var bn := str(a.track_get_path(ti)).get_slice(":", 1)
+		var bi := skel.find_bone(bn)
+		if bi < 0 or not _is_upper(bn):
+			continue
+		rots[bi] = a.rotation_track_interpolate(ti, clampf(t, 0.0, a.length))
+	_upper.rots = rots
+	_upper.target = 1.0
+
+
+## Clip de paso segun hacia donde se mueve respecto a donde mira el personaje:
+## adelante, atras o de costado (el personaje no se da vuelta)
+func step_clip(mv: Vector3, fwd_clip := "run") -> String:
+	var sp := Vector2(mv.x, mv.z).length()
+	if sp < 0.01:
+		return fwd_clip
+	var ya := rotation.y
+	var dn := Vector3(mv.x, 0, mv.z) / sp
+	var f := dn.dot(Vector3(sin(ya), 0, cos(ya)))
+	var l := dn.dot(Vector3(cos(ya), 0, -sin(ya)))
+	var c := fwd_clip
+	if absf(l) > absf(f) * 1.2:
+		c = "strL" if l > 0.0 else "strR"
+	elif f < 0.0:
+		c = "runB"
+	return c if has_anim(c) else fwd_clip
+
+
+## Sin guardia: la capa del torso se apaga
+func guard_off() -> void:
+	if _upper:
+		_upper.target = 0.0
 
 
 ## Las animaciones del caballero de rayo pasadas al esqueleto de otro caballero
@@ -401,6 +519,11 @@ static func guard_of(A) -> int:
 func guard_drive(att, hit_t: float) -> bool:
 	if not rayo_set() or not has_anim("guardias"):
 		return false
+	drive("guardias", _guard_t(att, hit_t))
+	return true
+
+
+func _guard_t(att, hit_t: float) -> float:
 	var now := Time.get_ticks_msec() / 1000.0
 	var g := guard_of(att)
 	if g >= 0 and g != _gk:
@@ -416,8 +539,7 @@ func guard_drive(att, hit_t: float) -> bool:
 	var t: float = float(v[0])
 	if u < float(v[2]):
 		t = float(v[0]) + (float(v[1]) - float(v[0])) * _imp(u / float(v[2]))
-	drive("guardias", t)
-	return true
+	return t
 
 
 ## Golpe en la guardia: entra rapido y vuelve suave
