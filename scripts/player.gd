@@ -81,6 +81,7 @@ var dead := false
 ## Escalera de una torre del Bastion (pl.climb de la web)
 var climb := {}
 var atk := {}  # ataque en curso {step, t, done, queued}
+var blk_hit_t := -9.0  # ultimo golpe recibido en la guardia
 var ranged_cd := 0.0
 var inv := 0.0
 var hurt_t := 0.0
@@ -591,7 +592,7 @@ func _drive_attack() -> void:
 		return
 	var st: Dictionary = atk["step"]
 	var pk: String = st.get("pose", "fhA")
-	var pm: Dictionary = POSE_RAYO if model.kind == "rayog" and POSE_RAYO.has(pk) else POSE
+	var pm: Dictionary = POSE_RAYO if model.rayo_set() and POSE_RAYO.has(pk) else POSE
 	var e: Array = pm.get(pk, POSE["fhA"])
 	var clip: String = e[0]
 	var ts: float = e[1]
@@ -901,6 +902,7 @@ func hurt(amount: float, from: Vector3, src = null, o := {}) -> void:
 		if v.dot(fwd_of(yaw)) > 0.25 and not ranged_pve and t_now - block_at < pwin:
 			# Bloqueo perfecto: no recibes dano
 			Sfx.play("block")
+			blk_hit_t = Time.get_ticks_msec() / 1000.0
 			Fx.flash(game, global_position + Vector3(0, 1.4, 0) + fwd_of(yaw) * 0.5, Color(1, 0.95, 0.7), 4.0, 6.0, 0.2)
 			Fx.number(game, global_position + Vector3(0, 2.3, 0), "PERFECTO", Color8(0xff, 0xd3, 0x4d))
 			BotStyle.brain_cnt("parry")
@@ -916,6 +918,7 @@ func hurt(amount: float, from: Vector3, src = null, o := {}) -> void:
 			d = game.abk.guard_hit(self, d, aw, o.get("heavy", false), src) if game and game.abk else d * 0.25
 			BotStyle.brain_cnt("block")
 			Sfx.play("block")
+			blk_hit_t = Time.get_ticks_msec() / 1000.0
 			Fx.burst(game, global_position + Vector3(0, 1.3, 0) + fwd_of(yaw) * 0.5, Color(1, 0.9, 0.6), 10, 4.0, 0.25)
 			if float(sx.get("spasm", 0.0)) > 0.0 and src != null and game.abk:
 				game.abk.spasm_pop(self, src)
@@ -945,13 +948,33 @@ func hurt(amount: float, from: Vector3, src = null, o := {}) -> void:
 			game.on_player_dead()
 
 
+## Rival cercano que esta atacando (para elegir la guardia)
+func _guard_att():
+	if game == null:
+		return null
+	var best = null
+	var bd := 4.5
+	for e in game.enemies:
+		if not is_instance_valid(e):
+			continue
+		var at = e.get("atk")
+		if not (at is Dictionary) or (at as Dictionary).is_empty():
+			continue
+		var d := (e as Node3D).global_position.distance_to(global_position)
+		if d < bd:
+			bd = d
+			best = e
+	return best
+
+
 func _animate(_move: Vector3, hv: Vector3) -> void:
 	if model == null or not atk.is_empty():
 		return
 	if not on_ground:
 		return
 	if blocking:
-		model.play("block", 0.12)
+		if not model.guard_drive(_guard_att(), blk_hit_t):
+			model.play("block", 0.12)
 		return
 	var sp := Vector2(hv.x, hv.z).length()
 	if sp < 0.4:

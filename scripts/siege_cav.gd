@@ -293,7 +293,7 @@ func _setup() -> void:
 		var h := _horse(col.darkened(0.3))
 		var r := CharacterModel.new()
 		(h["root"] as Node3D).add_child(r)
-		r.setup("rayog" if el == "rayo" else el)
+		r.setup(CharacterModel.kind_for(el, "espada"))
 		r.position = Vector3(0, float(h["sy"]) - 0.98, 0)
 		r.play("idle", 0.0)
 		Joust._sit(r)

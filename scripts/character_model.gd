@@ -13,7 +13,11 @@ const OWN_LOOP := ["idle", "walk", "run"]
 const ATK_CLIPS := ["slash", "slash3", "slash5", "block", "jump", "thrust", "spin", "slam", "jatk"]
 ## Momento del impacto dentro de cada clip (XB_FH.map y RG_HIT de la web)
 const HIT_T := {"slash": 0.57, "slash5": 0.4, "slash3": 1.17, "thrust": 0.43, "spin": 0.5, "slam": 1.4, "jatk": 1.2}
-const HIT_T_RAYO := {"slash": 0.42, "slash5": 0.42, "slash3": 0.6}
+## Impacto en los clips del caballero de rayo (RG_FH.hit de la web)
+const HIT_T_RAYO := {"slash": 0.57, "slash5": 0.63, "slash3": 1.17}
+## Guardias del caballero de rayo, una por tipo de golpe: 0 izquierda,
+## 1 derecha, 2 baja, 3 alta. [tiempo de la guardia, tiempo del retroceso, duracion]
+const RG_BLKV := [[0.0, 0.167, 0.4], [0.4, 0.567, 0.4], [0.8, 0.967, 0.4], [1.2, 1.367, 0.4]]
 const CLIPS := [
 	[SRC_BASE, "idle", "idle", true],
 	[SRC_BASE, "walk", "walk", true],
@@ -78,13 +82,23 @@ var height := 1.8
 ## Como la web (modelFor y rgActive): el guerrero del rayo con su modelo
 ## propio solo cuando lleva espada; con otra arma usa el modelo comun del rayo
 static func kind_for(el: String, wp: String) -> String:
-	return "rayog" if el == "rayo" and wp == "espada" else el
+	if wp == "espada" and el == "rayo":
+		return "rayog"
+	# El caballero de fuego con espada usa las mismas animaciones del de rayo
+	if wp == "espada" and el == "fuego":
+		return "fuegog"
+	return el
+
+
+## Usa el juego de animaciones del caballero de rayo (propias + rg_fh + rg_blk)
+func rayo_set() -> bool:
+	return kind == "rayog" or kind == "fuegog"
 
 
 func setup(model_name: String) -> void:
 	kind = model_name
 	process_priority = 10
-	var path := "res://assets/models/%s.glb" % model_name
+	var path := "res://assets/models/%s.glb" % ("fuego" if model_name == "fuegog" else model_name)
 	var ps: PackedScene = load(path)
 	if ps == null:
 		push_warning("Modelo no encontrado: " + path)
@@ -254,6 +268,8 @@ func _build_anims() -> void:
 			own.stop()
 		if kind == "rayog":
 			_rg_clips(lib)
+		elif kind == "fuegog":
+			_rg_retarget(lib, sp)
 		_mx_clips(lib)
 		_anim_cache[kind] = lib
 	player.add_animation_library("", lib)
@@ -304,7 +320,7 @@ func _mx_clips(lib: AnimationLibrary) -> void:
 ## Rayo usa los clips hechos para su esqueleto (rg_fh, rg_blk, rg_jr), como RG_FH en la web.
 const RG_SRC := [
 	["rg_fh", {"slash": "slash", "slash5": "slash5", "slash3": "slash3", "jatk": "jatk", "jump": "jump", "runB": "runB", "strL": "strL", "strR": "strR", "run": "runF", "walk": "walkF"}],
-	["rg_blk", {"block": "block"}],
+	["rg_blk", {"block": "block", "guardias": "guardias"}],
 ]
 const RG_LOOP := ["run", "walk", "runB", "strL", "strR"]
 
@@ -327,6 +343,80 @@ func _rg_clips(lib: AnimationLibrary) -> void:
 					lib.remove_animation(nm)
 				lib.add_animation(nm, a)
 		inst.free()
+
+
+## Las animaciones del caballero de rayo pasadas al esqueleto de otro caballero
+func _rg_retarget(lib: AnimationLibrary, sp: String) -> void:
+	for nm in OWN:
+		var a := AnimRetarget.retarget("res://assets/models/rayog.glb", OWN[nm], skel, sp, nm in OWN_LOOP)
+		if a:
+			if lib.has_animation(nm):
+				lib.remove_animation(nm)
+			lib.add_animation(nm, a)
+	for src in RG_SRC:
+		var mp: Dictionary = src[1]
+		for nm in mp:
+			var a := AnimRetarget.retarget("res://assets/models/%s.glb" % src[0], mp[nm], skel, sp, nm in RG_LOOP)
+			if a:
+				if lib.has_animation(nm):
+					lib.remove_animation(nm)
+				lib.add_animation(nm, a)
+
+
+## Guardia segun el golpe que viene (rgBlkPose de la web): se sostiene la
+## guardia que corresponde y al recibir el impacto retrocede y vuelve suave.
+var _gk := 2
+var _g_t := -9.0
+var _g_lb := -9.0
+
+
+static func guard_of(A) -> int:
+	if A == null or not is_instance_valid(A):
+		return -1
+	if (A as Node3D).global_position.y > 0.12:
+		return 3
+	var at = A.get("atk")
+	if not (at is Dictionary) or (at as Dictionary).is_empty() or not at.has("step"):
+		return -1
+	var ps: Dictionary = at["step"]
+	var pz := str(ps.get("pose", ""))
+	if pz in ["s3", "fhC", "m3", "mA", "d4", "t1", "t2", "t3"] or ps.get("heavy", false):
+		return 2
+	if pz in ["s2", "fhB", "d1", "d3", "mB"]:
+		return 1
+	if pz in ["s1", "fhA", "d2"]:
+		return 0
+	return -1
+
+
+func guard_drive(att, hit_t: float) -> bool:
+	if not rayo_set() or not has_anim("guardias"):
+		return false
+	var now := Time.get_ticks_msec() / 1000.0
+	var g := guard_of(att)
+	if g >= 0 and g != _gk:
+		_gk = g
+		_g_t = -9.0
+	if hit_t > _g_lb + 0.02:
+		_g_lb = hit_t
+		_g_t = now
+		if g < 0:
+			_gk = (_gk + 1) % 4
+	var v: Array = RG_BLKV[_gk]
+	var u := now - _g_t
+	var t: float = float(v[0])
+	if u < float(v[2]):
+		t = float(v[0]) + (float(v[1]) - float(v[0])) * _imp(u / float(v[2]))
+	drive("guardias", t)
+	return true
+
+
+## Golpe en la guardia: entra rapido y vuelve suave
+static func _imp(x: float) -> float:
+	if x < 0.18:
+		return sin(x / 0.18 * PI / 2.0)
+	var y := 1.0 - (x - 0.18) / 0.82
+	return y * y * (3.0 - 2.0 * y)
 
 
 ## Arma en la mano derecha (y en la izquierda para las dagas).
@@ -1126,6 +1216,8 @@ func _hips_from_idle(lib: AnimationLibrary, sp: String) -> void:
 
 
 func hit_time(clip: String) -> float:
+	if rayo_set() and HIT_T_RAYO.has(clip):
+		return HIT_T_RAYO[clip]
 	return HIT_T.get(clip, 0.4)
 
 

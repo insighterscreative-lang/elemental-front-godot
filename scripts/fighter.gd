@@ -2357,7 +2357,7 @@ func _drive() -> void:
 			var tm := maxf(0.0, float(r[1]) - float(st["hit"]) * float(r[2])) + float(atk["t"]) * float(r[2])
 			model.drive("mx_" + str(r[0]), tm)
 			return
-	var pm: Dictionary = Player.POSE_RAYO if model.kind == "rayog" and Player.POSE_RAYO.has(pk) else Player.POSE
+	var pm: Dictionary = Player.POSE_RAYO if model.rayo_set() and Player.POSE_RAYO.has(pk) else Player.POSE
 	var e: Array = pm.get(pk, Player.POSE["fhA"])
 	var clip: String = e[0]
 	var ts: float = e[1]
@@ -2515,7 +2515,9 @@ func _sync(_dt: float) -> void:
 	model.rotation.y = yaw
 	if not atk.is_empty():
 		return
-	if guard_t > 0.0 and model.has_anim("block"):
+	if guard_t > 0.0 and model.guard_drive(target_node, _blk_hit):
+		pass
+	elif guard_t > 0.0 and model.has_anim("block"):
 		# Pose de guardia quieta (blkPose de la web): el clip se sostiene en un
 		# cuadro y solo se mueve un instante al recibir un golpe.
 		var BV := [[0.06, 0.4, 0.45], [0.48, 0.3, 0.4]]

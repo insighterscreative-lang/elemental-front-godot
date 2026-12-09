@@ -126,7 +126,7 @@ func _rider(side: int, el: String, col: Color, rival: bool) -> Dictionary:
 	# Jinete
 	var m := CharacterModel.new()
 	root.add_child(m)
-	m.setup("rayog" if el == "rayo" else el)
+	m.setup(CharacterModel.kind_for(el, "espada"))
 	m.position = Vector3(0, float(X["saddle_y"]) - 0.98, 0.0)
 	m.play("idle", 0.0)
 	_sit(m)

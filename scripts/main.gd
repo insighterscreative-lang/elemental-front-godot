@@ -31,6 +31,7 @@ var _t := 0.0
 var menu_map_hook := false
 const MAP_SCRIPTS := {"asedio": "res://scripts/maps/map_asedio.gd", "liza": "res://scripts/maps/map_liza.gd", "santuario": "res://scripts/maps/map_santuario.gd", "elfo": "res://scripts/maps/map_elfo.gd", "camelot": "res://scripts/maps/map_camelot.gd", "bastion": "res://scripts/maps/map_bastion.gd"}
 var enemies: Array = []
+const RG_BLKV_T := [0.0, 0.4, 0.8, 1.2]
 ## Turnos de ataque contra el jugador (sgTokOK de la web): pocos atacan a la
 ## vez, con pausas entre oleadas de golpes.
 var tok := {"busy": false, "start": -9.0, "end": -9.0}
@@ -774,6 +775,36 @@ func _shots(dt: float) -> void:
 				if _atk_n >= 3:
 					get_tree().quit()
 		return
+	if _test_step == 142:
+		_test_t += dt
+		var T := [_test_t - dt, _test_t]
+		var at := func(x: float) -> bool: return T[0] < x and T[1] >= x
+		for e in enemies:
+			if e is Fighter and is_instance_valid(e):
+				e.global_position = player.global_position + Vector3(0, 0, 30.0)
+		# Camara de costado mirando al jugador
+		cam.yaw = PI * 0.5
+		player.yaw = 0.0
+		var M: CharacterModel = player.model
+		if at.call(1.0):
+			print("ANIM modelo=", M.kind, " clips=", M.player.get_animation_list())
+		# Combo de 3 golpes con ataques reales
+		for x in [2.0, 2.4, 2.8]:
+			if at.call(x):
+				player._attack(player.yaw)
+		var tA: float = _test_t - 2.0
+		if tA > 0.0 and tA < 3.0 and int((tA - dt) / 0.12) != int(tA / 0.12):
+			_shot("anim_%s_atk_%02d" % [M.kind, int(tA / 0.12)])
+		for g in 4:
+			if T[1] > 9.0 + g and T[1] < 10.0 + g:
+				M._gk = g
+				M._g_lb = 99.0
+				M.drive("guardias", float(RG_BLKV_T[g]))
+			if at.call(9.6 + g):
+				_shot("anim_%s_guardia_%d" % [M.kind, g])
+		if _test_t > 13.5:
+			get_tree().quit()
+		return
 	if _test_step == 141:
 		_test_t += dt
 		var T := [_test_t - dt, _test_t]
@@ -1068,6 +1099,15 @@ func _shots(dt: float) -> void:
 				start_game()
 				_test_t = 0.0
 				_test_step = 135
+				return
+			if _test_t > 2.0 and "--anim" in OS.get_cmdline_user_args():
+				Game.sel_mode = "entreno"
+				Game.sel_el = "rayo" if "--rayo" in OS.get_cmdline_user_args() else "fuego"
+				Game.sel_wp = "espada"
+				Game.sel_map = "santuario"
+				start_game()
+				_test_t = 0.0
+				_test_step = 142
 				return
 			if _test_t > 2.0 and "--vfxf" in OS.get_cmdline_user_args():
 				Game.sel_mode = "entreno"
