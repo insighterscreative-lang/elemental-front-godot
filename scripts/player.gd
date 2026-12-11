@@ -45,9 +45,64 @@ const POSE := {
 	"t1": ["thrust", 1.5], "t2": ["thrust", 1.6], "t3": ["thrust", 1.15],
 	"mA": ["slash3", 1.05], "mB": ["spin", 1.0], "m3": ["slam", 1.3],
 	"d1": ["slash5", 2.3], "d2": ["slash", 2.3], "d3": ["slash5", 2.5], "d4": ["slash3", 1.75],
+	"a1v1": ["a1v1", 1.0], "a1v2": ["a1v2", 1.0], "a1v3": ["a1v3", 1.0], "a1v4": ["a1v4", 1.0], "a1v5": ["a1v5", 1.0],
+	"a2v1": ["a2v1", 1.0], "a2v2": ["a2v2", 1.0], "a2v3": ["a2v3", 1.0], "a2v4": ["a2v4", 1.0], "a2v5": ["a2v5", 1.0],
 }
 ## Rayo usa sus propios ataques de Blender en el mismo orden que la web
 const POSE_RAYO := {"fhA": ["slash", 1.45], "fhB": ["slash5", 1.45], "fhC": ["slash3", 1.25]}
+## Caballero de aire con espada: ataques propios hechos en Blender (rig nuevo).
+## Clic 1 = ataque 1, clic 2 = ataque 2; cada clic usa una de sus versiones al azar.
+## hits = momentos de cada impacto dentro del clip (s)
+const AIRE := [
+	[
+		{"t": 0.733, "hit": 0.46, "hits": [0.46], "dmg": 26.0, "range": 2.9, "arc": 2.4, "pose": "a1v1"},
+		{"t": 0.733, "hit": 0.25, "hits": [0.25], "dmg": 26.0, "range": 2.9, "arc": 2.4, "pose": "a1v2"},
+		{"t": 0.6, "hit": 0.333, "hits": [0.333], "dmg": 26.0, "range": 2.9, "arc": 2.4, "pose": "a1v3"},
+		{"t": 0.733, "hit": 0.333, "hits": [0.333, 0.6], "dmg": 26.0, "range": 2.9, "arc": 2.4, "pose": "a1v4"},
+		{"t": 0.6, "hit": 0.267, "hits": [0.267], "dmg": 26.0, "range": 2.9, "arc": 2.4, "pose": "a1v5"}],
+	[
+		{"t": 1.067, "hit": 0.267, "hits": [0.267, 0.6, 0.967], "dmg": 26.0, "range": 2.9, "arc": 2.4, "pose": "a2v1"},
+		{"t": 1.067, "hit": 0.23, "hits": [0.23, 0.633], "dmg": 26.0, "range": 2.9, "arc": 2.4, "pose": "a2v2"},
+		{"t": 0.6, "hit": 0.3, "hits": [0.3, 0.5], "dmg": 26.0, "range": 2.9, "arc": 2.4, "pose": "a2v3"},
+		{"t": 1.067, "hit": 0.333, "hits": [0.333, 0.667], "dmg": 26.0, "range": 2.9, "arc": 2.4, "pose": "a2v4"},
+		{"t": 1.433, "hit": 0.667, "hits": [0.667, 1.167], "dmg": 26.0, "range": 2.9, "arc": 2.4, "pose": "a2v5"}],
+]
+
+
+## El caballero de aire con espada y su modelo nuevo usa los ataques de AIRE
+static func air_set(e: String, wp: String, mdl) -> bool:
+	return e == "aire" and wp == "espada" and mdl != null and mdl.has_anim("a1v1")
+
+
+## Pasos del combo del aire: una version al azar de cada ataque
+static func air_steps() -> Array:
+	return [AIRE[0][randi() % AIRE[0].size()], AIRE[1][randi() % AIRE[1].size()]]
+
+
+## Codigo de red de un paso del aire (100 + ataque*10 + version)
+static func air_code(st: Dictionary) -> int:
+	for i in AIRE.size():
+		var j: int = AIRE[i].find(st)
+		if j >= 0:
+			return 100 + i * 10 + j
+	return 0
+
+
+## Proximo impacto del golpe (los ataques del aire tienen varios)
+static func next_hit(atk: Dictionary) -> float:
+	var st: Dictionary = atk["step"]
+	var hs: Array = st.get("hits", [])
+	var i := int(atk.get("hi", 0))
+	if hs.is_empty() or i >= hs.size():
+		return float(st["hit"])
+	return float(hs[i])
+
+
+## Marca un impacto hecho; devuelve true cuando ya no quedan
+static func adv_hit(atk: Dictionary) -> bool:
+	var hs: Array = (atk["step"] as Dictionary).get("hits", [])
+	atk["hi"] = int(atk.get("hi", 0)) + 1
+	return hs.is_empty() or int(atk["hi"]) >= hs.size()
 
 var el := "luz"
 var weapon := "espada"
@@ -517,10 +572,10 @@ func _attack(cam_yaw: float) -> void:
 		return
 	if combo_t <= 0.0:
 		combo = 0
-	var steps: Array = W["combo"]
+	var steps: Array = air_steps() if air_set(el, weapon, model) else W["combo"]
 	var st: Dictionary = steps[combo % steps.size()]
 	if game and game.net and game.net.in_game:
-		game.net.ev({"k": "a", "s": combo % steps.size()})
+		game.net.ev({"k": "a", "s": air_code(st) if st.has("hits") else combo % steps.size()})
 	combo = (combo + 1) % steps.size()
 	combo_t = float(st["t"]) + 0.6
 	yaw = cam_yaw
@@ -574,8 +629,8 @@ func _tick_attack(dt: float) -> void:
 	var asp := 1.0 + (float(game.shop.m["as"]) if game and game.shop else 0.0)
 	atk["t"] = float(atk["t"]) + dt * asp
 	_drive_attack()
-	if not atk["done"] and float(atk["t"]) >= float(st["hit"]):
-		atk["done"] = true
+	if not atk["done"] and float(atk["t"]) >= next_hit(atk):
+		atk["done"] = adv_hit(atk)
 		_melee_hit(st)
 	if float(atk["t"]) >= float(st["t"]) + 0.08:
 		var q: bool = atk.get("queued", false)

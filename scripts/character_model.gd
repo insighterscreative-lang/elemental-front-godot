@@ -15,6 +15,14 @@ const ATK_CLIPS := ["slash", "slash3", "slash5", "block", "jump", "thrust", "spi
 const HIT_T := {"slash": 0.57, "slash5": 0.4, "slash3": 1.17, "thrust": 0.43, "spin": 0.5, "slam": 1.4, "jatk": 1.2}
 ## Impacto en los clips del caballero de rayo (RG_FH.hit de la web)
 const HIT_T_RAYO := {"slash": 0.57, "slash5": 0.63, "slash3": 1.17}
+## Ataques propios del caballero de aire (rig nuevo): clip del glb -> nombre en el juego
+const AIRE_CLIPS := {"Aire_A1_V1_CorteHorizontal": "a1v1", "Aire_A1_V2_DiagonalAscendente": "a1v2", "Aire_A1_V3_Estocada": "a1v3",
+	"Aire_A1_V4_AscendenteAvance": "a1v4", "Aire_A1_V5_Descendente": "a1v5", "Aire_A2_V1_DobleHorizontal_pulido": "a2v1",
+	"Aire_A2_V2_DobleCorteX_pulido": "a2v2", "Aire_A2_V3_ComboHorizontal_pulido": "a2v3", "Aire_A2_V4_DobleAvance_pulido": "a2v4",
+	"Aire_A2_V5_Helicoidal_pasos3": "a2v5"}
+## Impacto principal de cada ataque del aire (el clip corre al tiempo del golpe)
+const HIT_T_AIRE := {"a1v1": 0.46, "a1v2": 0.25, "a1v3": 0.333, "a1v4": 0.333, "a1v5": 0.267,
+	"a2v1": 0.267, "a2v2": 0.23, "a2v3": 0.3, "a2v4": 0.333, "a2v5": 0.667}
 ## Guardias del caballero de rayo, una por tipo de golpe: 0 izquierda,
 ## 1 derecha, 2 baja, 3 alta. [tiempo de la guardia, tiempo del retroceso, duracion]
 const RG_BLKV := [[0.0, 0.167, 0.4], [0.4, 0.567, 0.4], [0.8, 0.967, 0.4], [1.2, 1.367, 0.4]]
@@ -110,6 +118,9 @@ func setup(model_name: String) -> void:
 	if mf.ends_with("g") and mf.trim_suffix("g") in RG_ELS:
 		mf = mf.trim_suffix("g")
 	var path := "res://assets/models/%s.glb" % mf
+	# Caballero de aire con espada: rig nuevo con sus ataques propios
+	if model_name == "aireg" and ResourceLoader.exists("res://assets/models/aire_rig.glb"):
+		path = "res://assets/models/aire_rig.glb"
 	if model_name.begins_with("res://"):
 		path = model_name
 	var ps: PackedScene = load(path)
@@ -302,10 +313,30 @@ func _build_anims() -> void:
 			_rg_clips(lib)
 		elif rayo_set():
 			_rg_retarget(lib, sp)
+		if own and kind == "aireg":
+			_aire_clips(lib, own)
 		_mx_clips(lib)
 		_anim_cache[kind] = lib
 	player.add_animation_library("", lib)
 	play("idle")
+
+
+## Ataques propios del caballero de aire (vienen dentro de aire_rig.glb)
+func _aire_clips(lib: AnimationLibrary, own: AnimationPlayer) -> void:
+	var base := str(model.get_path_to(own.get_node(own.root_node)))
+	for an in own.get_animation_list():
+		var key: String = AIRE_CLIPS.get(str(an).get_file(), "")
+		if key == "":
+			continue
+		var a: Animation = own.get_animation(an).duplicate()
+		for t in a.get_track_count():
+			var tp := str(a.track_get_path(t))
+			if base != "." and base != "":
+				a.track_set_path(t, NodePath(base + "/" + tp))
+		a.loop_mode = Animation.LOOP_NONE
+		if lib.has_animation(key):
+			lib.remove_animation(key)
+		lib.add_animation(key, a)
 
 
 ## Clips Mixamo propios de cada raza de la horda (mxLoad de la web): ataques y muertes
@@ -1347,6 +1378,8 @@ func _hips_from_idle(lib: AnimationLibrary, sp: String) -> void:
 
 
 func hit_time(clip: String) -> float:
+	if HIT_T_AIRE.has(clip):
+		return HIT_T_AIRE[clip]
 	if rayo_set() and HIT_T_RAYO.has(clip):
 		return HIT_T_RAYO[clip]
 	return HIT_T.get(clip, 0.4)

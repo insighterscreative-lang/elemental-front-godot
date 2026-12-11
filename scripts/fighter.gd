@@ -707,6 +707,13 @@ func ghost_attack(s) -> void:
 	var i := int(s) if (s is float or s is int) else 0
 	if steps.is_empty():
 		return
+	if i >= 100 and Player.air_set(el, weapon, model):
+		var ai := clampi(int((i - 100) / 10), 0, Player.AIRE.size() - 1)
+		var vv: Array = Player.AIRE[ai]
+		atk = {"step": vv[clampi((i - 100) % 10, 0, vv.size() - 1)], "t": 0.0, "done": true}
+		Sfx.swing(false, weapon)
+		_drive()
+		return
 	atk = {"step": steps[clampi(i, 0, steps.size() - 1)], "t": 0.0, "done": true}
 	Sfx.swing(atk["step"].get("heavy", false), weapon)
 	_drive()
@@ -2269,7 +2276,7 @@ const PAT := {
 
 func _attack() -> void:
 	var W: Dictionary = Player.WP.get(weapon, Player.WP["espada"])
-	var steps: Array = [FISTS] if (weapon == "lanza" and not has_spear) else W["combo"]
+	var steps: Array = [FISTS] if (weapon == "lanza" and not has_spear) else (Player.air_steps() if Player.air_set(el, weapon, model) else W["combo"])
 	if combo_t <= 0.0:
 		combo = 0
 	var st: Dictionary = steps[combo % steps.size()]
@@ -2379,8 +2386,8 @@ func _tick_attack(dt: float, target) -> void:
 	atk["t"] = float(atk["t"]) + dt
 	_drive()
 	vel = vel.lerp(Vector3.ZERO, minf(1.0, dt * 8.0))
-	if not atk["done"] and float(atk["t"]) >= float(st["hit"]):
-		atk["done"] = true
+	if not atk["done"] and float(atk["t"]) >= Player.next_hit(atk):
+		atk["done"] = Player.adv_hit(atk)
 		var c := _col()
 		var rng: float = st["range"]
 		Fx.arc(game, global_position + Vector3(0, 1.15, 0) + fwd() * 0.2, yaw, rng, st["arc"], c, 0.22)
