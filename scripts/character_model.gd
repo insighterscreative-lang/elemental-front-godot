@@ -20,6 +20,8 @@ const AIRE_CLIPS := {"reposo_Aire": "idle", "Aire_A1_V1_CorteHorizontal": "a1v1"
 	"Aire_A1_V4_AscendenteAvance": "a1v4", "Aire_A1_V5_Descendente": "a1v5", "Aire_A2_V1_DobleHorizontal_pulido": "a2v1",
 	"Aire_A2_V2_DobleCorteX_pulido": "a2v2", "Aire_A2_V3_ComboHorizontal_pulido": "a2v3", "Aire_A2_V4_DobleAvance_pulido": "a2v4",
 	"Aire_A2_V5_Helicoidal_pasos3": "a2v5"}
+## Donde va la espada del aire respecto a su mano derecha (sacado del Agarre de Blender)
+const AIRE_GRIP := Transform3D(Basis(Vector3(-0.073996, 0.976136, -0.204167), Vector3(0.186290, 0.214654, 0.958759), Vector3(0.979705, 0.032911, -0.197729)), Vector3(0.069102, 0.114071, 0.020995))
 ## Impacto principal de cada ataque del aire (el clip corre al tiempo del golpe)
 const HIT_T_AIRE := {"a1v1": 0.46, "a1v2": 0.25, "a1v3": 0.333, "a1v4": 0.333, "a1v5": 0.267,
 	"a2v1": 0.267, "a2v2": 0.23, "a2v3": 0.3, "a2v4": 0.333, "a2v5": 0.667}
@@ -633,6 +635,12 @@ func set_weapon(kind: String, el: String, sw := "") -> void:
 		_setup_grip()
 		return
 	weapon_r = _attach(file, node, "Right")
+	# Caballero de aire: su espada va en la mano tal como en Blender (objeto Agarre)
+	# y los dedos los ponen sus animaciones
+	if self.kind == "aireg" and file == "sw_aire" and weapon_r:
+		(weapon_r.get_parent() as Node3D).transform = AIRE_GRIP
+		_grip_bones.clear()
+		return
 	if both:
 		weapon_l = _attach(file, node, "Left")
 	_setup_grip()
