@@ -1,0 +1,801 @@
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+
+AUTOTEST inicio
+AUTOTEST modelo rayo animaciones 20 altura 1.7800008058548
+AUTOTEST modelo fuego animaciones 15 altura 1.77999997138977
+AUTOTEST modelo tierra animaciones 15 altura 1.77999997138977
+AUTOTEST modelo aire animaciones 22 altura 1.80412864685059
+AUTOTEST modelo luz animaciones 15 altura 1.77999973297119
+AUTOTEST modelo oscuridad animaciones 15 altura 1.77999973297119
+AUTOTEST modelos cargados
+AUTOTEST reposo RightHand derecha=0.32 adelante=0.04 altura=0.94 anim=idle
+AUTOTEST reposo LeftHand derecha=-0.29 adelante=0.04 altura=0.96 anim=idle
+AUTOTEST reposo Head derecha=0.02 adelante=-0.00 altura=1.54 anim=idle
+AUTOTEST reposo RightFoot derecha=0.28 adelante=0.02 altura=0.15 anim=idle
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _aire_2_0 (res://scripts/abkit.gd:1762)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] try_ability (res://scripts/abilities.gd:35)
+       [3] _autotest (res://scripts/main.gd:599)
+       [4] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _aire_2_0 (res://scripts/abkit.gd:1762)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] try_ability (res://scripts/abilities.gd:35)
+       [3] _autotest (res://scripts/main.gd:599)
+       [4] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _aire_2_0 (res://scripts/abkit.gd:1762)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] try_ability (res://scripts/abilities.gd:35)
+       [3] _autotest (res://scripts/main.gd:599)
+       [4] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _aire_2_0 (res://scripts/abkit.gd:1762)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] try_ability (res://scripts/abilities.gd:35)
+       [3] _autotest (res://scripts/main.gd:599)
+       [4] _process (res://scripts/main.gd:528)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _oscuridad_2_0 (res://scripts/abkit.gd:2224)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] try_ability (res://scripts/abilities.gd:35)
+       [3] _autotest (res://scripts/main.gd:599)
+       [4] _process (res://scripts/main.gd:528)
+AUTOTEST habilidades lanzadas
+AUTOTEST poderes aprendidos 56
+AUTOTEST poderes aprendidos 56
+AUTOTEST poderes aprendidos 56
+AUTOTEST poderes aprendidos 56
+AUTOTEST poderes aprendidos 56
+AUTOTEST poderes aprendidos 56
+AUTOTEST poderes aprendidos 56
+ERROR: No vertices were added, surface can't be created.
+   at: surface_end (scene/resources/immediate_mesh.cpp:150)
+   GDScript backtrace (most recent call first):
+       [0] _redraw (res://scripts/vfx_rayo.gd:799)
+       [1] _process (res://scripts/vfx_rayo.gd:189)
+AUTOTEST duelo vida_rival=1600.0 vida=1600.0
+AUTOTEST justa fase=inst pasada=1
+AUTOTEST enemigos=0 muertes=0 vida=1600.0 oleada=0 proyectiles=0
+AUTOTEST jugador en (0.0, 0.1, 6.0)
+AUTOTEST arma eje=(-0.839304, -0.172263, 0.51565) adelante=-0.84 derecha=0.52 arriba=-0.17 pos_rel=(-0.027851, 1.045459, -0.545982) anim=idle
+AUTOTEST mano RightHand derecha=-0.56 adelante=-0.05 altura=1.08
+AUTOTEST mano LeftHand derecha=0.55 adelante=-0.12 altura=1.08
+AUTOTEST arma pos derecha=-0.55 adelante=-0.03 altura=1.05 modelo_rot=-1.63 yaw=1.57
+AUTOTEST hueso mixamorig_LeftArm pose=(0.209605, -0.006786, 0.001455, 0.977762) reposo=(0.209605, -0.006786, 0.001455, 0.977762)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: No vertices were added, surface can't be created.
+   at: surface_end (scene/resources/immediate_mesh.cpp:150)
+   GDScript backtrace (most recent call first):
+       [0] _redraw (res://scripts/vfx_rayo.gd:799)
+       [1] _process (res://scripts/vfx_rayo.gd:189)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _process_modification (res://scripts/foot_fix.gd:35)
+AUTOTEST asedio agentes=1611 luz=649 lucifer=961 fase=1 visuales=29 ms_por_cuadro=11.9 carga=7.6
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _fuego_2_2 (res://scripts/abkit.gd:1271)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:672)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _fuego_2_2 (res://scripts/abkit.gd:1271)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:674)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _fuego_2_3 (res://scripts/abkit.gd:1302)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:672)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _fuego_2_3 (res://scripts/abkit.gd:1302)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:672)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _fuego_2_3 (res://scripts/abkit.gd:1302)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:672)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _fuego_2_3 (res://scripts/abkit.gd:1302)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:672)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _fuego_2_3 (res://scripts/abkit.gd:1302)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:672)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _fuego_2_3 (res://scripts/abkit.gd:1302)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:674)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _fuego_2_3 (res://scripts/abkit.gd:1302)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:674)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _fuego_2_3 (res://scripts/abkit.gd:1302)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:674)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _fuego_2_3 (res://scripts/abkit.gd:1302)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:674)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _fuego_2_3 (res://scripts/abkit.gd:1302)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:674)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _aire_0_2 (res://scripts/abkit.gd:1654)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:672)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _aire_0_2 (res://scripts/abkit.gd:1654)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:674)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _aire_2_0 (res://scripts/abkit.gd:1762)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:672)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _aire_2_0 (res://scripts/abkit.gd:1762)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:672)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _aire_2_0 (res://scripts/abkit.gd:1762)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:672)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _aire_2_0 (res://scripts/abkit.gd:1762)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:672)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _aire_2_0 (res://scripts/abkit.gd:1762)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:674)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _aire_2_0 (res://scripts/abkit.gd:1762)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:674)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _aire_2_0 (res://scripts/abkit.gd:1762)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:674)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _aire_2_0 (res://scripts/abkit.gd:1762)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:674)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _aire_2_1 (res://scripts/abkit.gd:1795)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:672)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _aire_2_1 (res://scripts/abkit.gd:1795)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:674)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _aire_2_2 (res://scripts/abkit.gd:1832)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:672)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _aire_2_2 (res://scripts/abkit.gd:1832)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:672)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _aire_2_2 (res://scripts/abkit.gd:1832)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:672)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _aire_2_2 (res://scripts/abkit.gd:1832)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:672)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _aire_2_2 (res://scripts/abkit.gd:1832)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:674)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _aire_2_2 (res://scripts/abkit.gd:1832)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:674)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _aire_2_2 (res://scripts/abkit.gd:1832)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:674)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _aire_2_2 (res://scripts/abkit.gd:1832)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:674)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _luz_0_3 (res://scripts/abkit.gd:1946)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:672)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _luz_0_3 (res://scripts/abkit.gd:1946)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:674)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _luz_0_3 (res://scripts/abkit.gd:1946)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _cast_slot (res://scripts/fighter.gd:2196)
+       [3] _think_abilities (res://scripts/fighter.gd:2175)
+       [4] _ai (res://scripts/fighter.gd:1728)
+       [5] tick (res://scripts/fighter.gd:879)
+       [6] _tick_play (res://scripts/main.gd:2573)
+       [7] _autotest (res://scripts/main.gd:677)
+       [8] _process (res://scripts/main.gd:528)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _luz_2_0 (res://scripts/abkit.gd:2011)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:672)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _luz_2_0 (res://scripts/abkit.gd:2011)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:674)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _luz_2_1 (res://scripts/abkit.gd:2045)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:672)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _luz_2_1 (res://scripts/abkit.gd:2045)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:672)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _luz_2_1 (res://scripts/abkit.gd:2045)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:672)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _luz_2_1 (res://scripts/abkit.gd:2045)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:672)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _luz_2_1 (res://scripts/abkit.gd:2045)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:674)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _luz_2_1 (res://scripts/abkit.gd:2045)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:674)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _luz_2_1 (res://scripts/abkit.gd:2045)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:674)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "p_child->data.parent != this" is true.
+   at: remove_child (scene/main/node.cpp:1719)
+   GDScript backtrace (most recent call first):
+       [0] _luz_2_1 (res://scripts/abkit.gd:2045)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:674)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _oscuridad_2_0 (res://scripts/abkit.gd:2224)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:672)
+       [3] _process (res://scripts/main.gd:528)
+ERROR: Condition "!is_inside_tree()" is true. Returning: Transform3D()
+   at: get_global_transform (scene/3d/node_3d.cpp:621)
+   GDScript backtrace (most recent call first):
+       [0] _oscuridad_2_0 (res://scripts/abkit.gd:2224)
+       [1] cast (res://scripts/abkit.gd:653)
+       [2] _autotest (res://scripts/main.gd:674)
+       [3] _process (res://scripts/main.gd:528)
+AUTOTEST habilidades probadas=72
+AUTOTEST OK
+ERROR: Pages in use exist at exit in PagedAllocator: N20RasterizerSceneDummy21GeometryInstanceDummyE
+   at: ~PagedAllocator (./core/templates/paged_allocator.h:169)
+ERROR: 21 RID allocations of type 'PN13RendererDummy14TextureStorage12DummyTextureE' were leaked at exit.
+ERROR: 138 RID allocations of type 'N13RendererDummy9DummyMeshE' were leaked at exit.
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+WARNING: Leaked instance dependency: Bug - did not call instance_notify_deleted when freeing.
+     at: ~Dependency (servers/rendering/storage/utilities.cpp:56)
+ERROR: 22 RID allocations of type 'N13RendererDummy15MaterialStorage13DummyMaterialE' were leaked at exit.
+ERROR: 6 RID allocations of type 'N13RendererDummy15MaterialStorage11DummyShaderE' were leaked at exit.
+ERROR: 70 RID allocations of type 'N17RendererSceneCull8InstanceE' were leaked at exit.
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+     at: cleanup (core/object/object.cpp:2514)
+ERROR: 210 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:795)
