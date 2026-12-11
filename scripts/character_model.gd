@@ -16,7 +16,7 @@ const HIT_T := {"slash": 0.57, "slash5": 0.4, "slash3": 1.17, "thrust": 0.43, "s
 ## Impacto en los clips del caballero de rayo (RG_FH.hit de la web)
 const HIT_T_RAYO := {"slash": 0.57, "slash5": 0.63, "slash3": 1.17}
 ## Ataques propios del caballero de aire (rig nuevo): clip del glb -> nombre en el juego
-const AIRE_CLIPS := {"Aire_A1_V1_CorteHorizontal": "a1v1", "Aire_A1_V2_DiagonalAscendente": "a1v2", "Aire_A1_V3_Estocada": "a1v3",
+const AIRE_CLIPS := {"reposo_Aire": "idle", "Aire_A1_V1_CorteHorizontal": "a1v1", "Aire_A1_V2_DiagonalAscendente": "a1v2", "Aire_A1_V3_Estocada": "a1v3",
 	"Aire_A1_V4_AscendenteAvance": "a1v4", "Aire_A1_V5_Descendente": "a1v5", "Aire_A2_V1_DobleHorizontal_pulido": "a2v1",
 	"Aire_A2_V2_DobleCorteX_pulido": "a2v2", "Aire_A2_V3_ComboHorizontal_pulido": "a2v3", "Aire_A2_V4_DobleAvance_pulido": "a2v4",
 	"Aire_A2_V5_Helicoidal_pasos3": "a2v5"}
@@ -92,14 +92,17 @@ var height := 1.8
 static func kind_for(el: String, wp: String) -> String:
 	if wp == "espada" and el == "rayo":
 		return "rayog"
-	# Todos los caballeros con espada usan las animaciones del de rayo
+	# El caballero de aire con espada usa su rig nuevo con sus propias animaciones
+	if wp == "espada" and el == "aire" and ResourceLoader.exists("res://assets/models/aire_rig.glb"):
+		return "aireg"
 	if wp == "espada" and el in RG_ELS:
 		return el + "g"
 	return el
 
 
-## Caballeros que con espada usan las animaciones del de rayo (modelo propio + "g")
-const RG_ELS := ["fuego", "tierra", "aire", "luz", "oscuridad"]
+## Caballeros que con espada usan las animaciones del de rayo (modelo propio + "g").
+## Vacio: las animaciones del rayo son solo del rayo.
+const RG_ELS := []
 
 
 ## Usa el juego de animaciones del caballero de rayo (propias + rg_fh + rg_blk)
@@ -283,6 +286,8 @@ func _build_anims() -> void:
 		var own := AnimRetarget.find_player(model)
 		for c in CLIPS:
 			var nm: String = c[2]
+			if kind == "aireg":
+				break
 			if own and OWN.has(nm) and own.has_animation(OWN[nm]):
 				continue
 			var a: Animation
@@ -293,7 +298,8 @@ func _build_anims() -> void:
 				a = AnimRetarget.retarget(c[0], c[1], skel, sp, c[3], nm in ATK_CLIPS)
 			if a:
 				lib.add_animation(nm, a)
-		_hips_from_idle(lib, sp)
+		if kind != "aireg":
+			_hips_from_idle(lib, sp)
 		if own:
 			for nm in OWN:
 				if own.has_animation(OWN[nm]):
@@ -333,10 +339,17 @@ func _aire_clips(lib: AnimationLibrary, own: AnimationPlayer) -> void:
 			var tp := str(a.track_get_path(t))
 			if base != "." and base != "":
 				a.track_set_path(t, NodePath(base + "/" + tp))
-		a.loop_mode = Animation.LOOP_NONE
+		a.loop_mode = Animation.LOOP_LINEAR if key == "idle" else Animation.LOOP_NONE
 		if lib.has_animation(key):
 			lib.remove_animation(key)
 		lib.add_animation(key, a)
+	# Lo que el aire aun no tiene hecho se queda en su reposo (nada del rayo)
+	if lib.has_animation("idle"):
+		for nm in ["walk", "run", "runB", "walkB", "strL", "strR", "block", "dash", "hit", "death", "jump"]:
+			if not lib.has_animation(nm):
+				var r: Animation = lib.get_animation("idle").duplicate()
+				r.loop_mode = Animation.LOOP_LINEAR if nm in ["walk", "run", "runB", "walkB", "strL", "strR"] else Animation.LOOP_NONE
+				lib.add_animation(nm, r)
 
 
 ## Clips Mixamo propios de cada raza de la horda (mxLoad de la web): ataques y muertes
