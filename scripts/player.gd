@@ -88,12 +88,29 @@ static func air_set(e: String, wp: String, mdl) -> bool:
 	return e == "aire" and wp == "espada" and mdl != null and mdl.has_anim("a1v1")
 
 
-## Pasos del combo del aire: una version al azar de cada ataque
+## Pasos del combo del aire: una version de cada ataque
 static func air_steps() -> Array:
 	var r := []
 	for v in AIRE:
 		r.append(v[randi() % v.size()])
 	return r
+
+
+## Version del ataque i sin repetir: salen todas antes de volver a empezar,
+## y al empezar de nuevo no sale primero la ultima que se uso
+static func air_pick(i: int, bags: Dictionary) -> Dictionary:
+	var vs: Array = AIRE[i]
+	var bag: Array = bags.get(i, [])
+	if bag.is_empty():
+		bag = range(vs.size())
+		bag.shuffle()
+		var last := int(bags.get("last%d" % i, -1))
+		if bag.size() > 1 and bag[bag.size() - 1] == last:
+			bag.reverse()
+	var j: int = bag.pop_back()
+	bags[i] = bag
+	bags["last%d" % i] = j
+	return vs[j]
 
 
 ## Codigo de red de un paso del aire (100 + ataque*10 + version)
@@ -122,6 +139,7 @@ static func adv_hit(atk: Dictionary) -> bool:
 	return hs.is_empty() or int(atk["hi"]) >= hs.size()
 
 var el := "luz"
+var air_bags := {}
 var weapon := "espada"
 var yaw := PI
 var vy := 0.0
@@ -596,8 +614,9 @@ func _attack(cam_yaw: float) -> void:
 		return
 	if combo_t <= 0.0:
 		combo = 0
-	var steps: Array = air_steps() if air_set(el, weapon, model) else W["combo"]
-	var st: Dictionary = steps[combo % steps.size()]
+	var air := air_set(el, weapon, model)
+	var steps: Array = AIRE if air else W["combo"]
+	var st: Dictionary = air_pick(combo % steps.size(), air_bags) if air else steps[combo % steps.size()]
 	if game and game.net and game.net.in_game:
 		game.net.ev({"k": "a", "s": air_code(st) if st.has("hits") else combo % steps.size()})
 	combo = (combo + 1) % steps.size()

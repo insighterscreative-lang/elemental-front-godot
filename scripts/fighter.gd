@@ -14,6 +14,7 @@ var hp := DUEL_HP
 var max_hp := DUEL_HP
 var alive := true
 var done := false
+var air_bags := {}
 var passive := false  # entrenamiento: rival no ataca, se queda quieto
 var train_blk := false  # entrenamiento: practica de bloqueo
 var dmg_k := 1.0
@@ -2285,10 +2286,11 @@ const PAT := {
 
 func _attack() -> void:
 	var W: Dictionary = Player.WP.get(weapon, Player.WP["espada"])
-	var steps: Array = [FISTS] if (weapon == "lanza" and not has_spear) else (Player.air_steps() if Player.air_set(el, weapon, model) else W["combo"])
+	var air: bool = not (weapon == "lanza" and not has_spear) and Player.air_set(el, weapon, model)
+	var steps: Array = [FISTS] if (weapon == "lanza" and not has_spear) else (Player.AIRE if air else W["combo"])
 	if combo_t <= 0.0:
 		combo = 0
-	var st: Dictionary = steps[combo % steps.size()]
+	var st: Dictionary = Player.air_pick(combo % steps.size(), air_bags) if air else steps[combo % steps.size()]
 	combo = (combo + 1) % steps.size()
 	combo_t = float(st["t"]) + 0.6
 	var wind := 0.0
