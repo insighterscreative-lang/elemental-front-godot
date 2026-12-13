@@ -550,8 +550,9 @@ func _build_panel() -> void:
 			return
 	if _mode == "entreno":
 		_panel.add_child(WUI.seg(["CON DEFINITIVA", "SIN DEFINITIVA"], 0 if opts["ult"] else 1, PW, el, func(i): _opt("ult", i == 0)))
-		_panel.add_child(WUI.seg(["COMBATE LIBRE", "PRÁCTICA DE BLOQUEO"], 1 if opts["tr_blk"] else 0, PW, el, func(i): _opt("tr_blk", i == 1)))
-		_panel.add_child(WUI.seg(["RIVAL ATACA", "RIVAL NO ATACA"], 0 if opts["tr_atk"] else 1, PW, el, func(i): _opt("tr_atk", i == 0)))
+		_panel.add_child(WUI.seg(["COMBATE LIBRE", "RIVAL NO ATACA"], 0 if opts["tr_atk"] else 1, PW, el, func(i): _opt("tr_atk", i == 0)))
+		if opts["tr_atk"]:
+			_panel.add_child(WUI.seg(["RIVAL ATACA", "PRÁCTICA DE BLOQUEO"], 1 if opts["tr_blk"] else 0, PW, el, func(i): _opt("tr_blk", i == 1)))
 		_panel.add_child(WUI.seg(["CON HABILIDADES", "SIN HABILIDADES"], 0 if opts["tr_ab"] else 1, PW, el, func(i): _opt("tr_ab", i == 0)))
 		_panel.add_child(WUI.seg(["CON RECARGA", "SIN RECARGA"], 0 if opts["tr_cd"] else 1, PW, el, func(i): _opt("tr_cd", i == 0)))
 		_panel.add_child(WUI.seg(["GUARDIA NORMAL", "GUARDIA IRROMPIBLE"], 1 if opts["tr_gd"] else 0, PW, el, func(i): _opt("tr_gd", i == 1)))

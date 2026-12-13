@@ -14,7 +14,8 @@ var hp := DUEL_HP
 var max_hp := DUEL_HP
 var alive := true
 var done := false
-var passive := false  # entrenamiento: no ataca
+var passive := false  # entrenamiento: rival no ataca, se queda quieto
+var train_blk := false  # entrenamiento: practica de bloqueo
 var dmg_k := 1.0
 var wp_model := ""
 var unit_name := ""
@@ -875,6 +876,14 @@ func tick(dt: float, target, _others: Array) -> void:
 			position -= tv.normalized() * (tv.length() - 6.0)
 	if root_t > 0.0:
 		vel = Vector3.ZERO
+	if passive:
+		vel = Vector3.ZERO
+		atk = {}
+		guard_t = 0.0
+		dash = {}
+		charging = false
+		_sync(dt)
+		return
 
 	_ai(dt, target, d, dir, tp)
 
@@ -994,7 +1003,7 @@ func _is_duel() -> bool:
 
 
 func _is_pve() -> bool:
-	return Game.sel_mode in ["oleadas", "jefes", "asedio"]
+	return train_blk or Game.sel_mode in ["oleadas", "jefes", "asedio"]
 
 
 func _ol() -> bool:

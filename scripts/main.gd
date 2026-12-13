@@ -2361,8 +2361,12 @@ func _next_duel() -> void:
 		add_child(f)
 		f.setup(self, duel_load_b[i][0], duel_load_b[i][1], Vector3(13, 0, z2))
 		f.yaw = -PI * 0.5
-		f.passive = Game.sel_mode == "entreno"
-		if f.passive:
+		var tro: Dictionary = menu.opts if menu else {}
+		f.passive = Game.sel_mode == "entreno" and not bool(tro.get("tr_atk", true))
+		f.train_blk = Game.sel_mode == "entreno" and not f.passive and bool(tro.get("tr_blk", false))
+		if f.train_blk:
+			f.no_ab = true
+		if Game.sel_mode == "entreno":
 			f.hp = 100000.0
 			f.max_hp = 100000.0
 		enemies.append(f)
