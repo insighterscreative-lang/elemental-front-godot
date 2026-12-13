@@ -487,6 +487,13 @@ func _physics_process(dt: float) -> void:
 				vf.run(self)
 		if float(dash["t"]) <= 0.0:
 			dash = {}
+	elif not atk.is_empty() and model and model.has_rm(str((atk["step"] as Dictionary).get("pose", ""))):
+		# Ataques con avance propio (caballero de aire): el personaje avanza lo que avanza el clip
+		var rd: Vector3 = model.take_rm()
+		if root_t > 0.0:
+			rd = Vector3.ZERO
+		hv.x = rd.x / maxf(dt, 0.0001)
+		hv.z = rd.z / maxf(dt, 0.0001)
 	elif not atk.is_empty() and float(atk["t"]) < float((atk["step"] as Dictionary).get("hit", 0.0)) and root_t <= 0.0:
 		# Paso hacia adelante con cada golpe (la web avanza pl.pos hasta el momento del golpe)
 		var st: Dictionary = atk["step"]

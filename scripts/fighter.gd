@@ -2394,6 +2394,8 @@ func _tick_attack(dt: float, target) -> void:
 		return
 	atk["t"] = float(atk["t"]) + dt
 	_drive()
+	if model and root_t <= 0.0:
+		position += model.take_rm()
 	vel = vel.lerp(Vector3.ZERO, minf(1.0, dt * 8.0))
 	if not atk["done"] and float(atk["t"]) >= Player.next_hit(atk):
 		atk["done"] = Player.adv_hit(atk)

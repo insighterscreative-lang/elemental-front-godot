@@ -346,6 +346,8 @@ func _aire_clips(lib: AnimationLibrary, own: AnimationPlayer) -> void:
 			if base != "." and base != "":
 				a.track_set_path(t, NodePath(base + "/" + tp))
 		a.loop_mode = Animation.LOOP_LINEAR if key == "idle" else Animation.LOOP_NONE
+		if key != "idle":
+			_take_root_motion(a)
 		if lib.has_animation(key):
 			lib.remove_animation(key)
 		lib.add_animation(key, a)
@@ -356,6 +358,109 @@ func _aire_clips(lib: AnimationLibrary, own: AnimationPlayer) -> void:
 				var r: Animation = lib.get_animation("idle").duplicate()
 				r.loop_mode = Animation.LOOP_LINEAR if nm in ["walk", "run", "runB", "walkB", "strL", "strR"] else Animation.LOOP_NONE
 				lib.add_animation(nm, r)
+
+
+## El avance de la cadera en el suelo sale del clip y lo hace el personaje:
+## la cadera queda en su sitio (solo sube y baja) y el avance se guarda aparte.
+func _take_root_motion(a: Animation) -> void:
+	var th := -1
+	var tr := -1
+	var tq := -1
+	for t in a.get_track_count():
+		var p := str(a.track_get_path(t))
+		var ty := a.track_get_type(t)
+		if ty == Animation.TYPE_POSITION_3D and p.ends_with(":mixamorig_Hips"):
+			th = t
+		elif ty == Animation.TYPE_POSITION_3D and p.ends_with(":Root"):
+			tr = t
+		elif ty == Animation.TYPE_ROTATION_3D and p.ends_with(":Root"):
+			tq = t
+	if th < 0:
+		return
+	# Posicion de la cadera respecto al esqueleto = Root + giro de Root * cadera
+	var n := int(ceil(a.length * 30.0)) + 1
+	var ts := PackedFloat32Array()
+	var os := PackedVector3Array()
+	var rp := PackedVector3Array()
+	var hp := PackedVector3Array()
+	var r0 := a.position_track_interpolate(tr, 0.0) if tr >= 0 else Vector3.ZERO
+	var g0 := Vector3.ZERO
+	for i in n:
+		var t := minf(a.length, i / 30.0)
+		var r := a.position_track_interpolate(tr, t) if tr >= 0 else Vector3.ZERO
+		var q := a.rotation_track_interpolate(tq, t) if tq >= 0 else Quaternion.IDENTITY
+		var g := r + q * a.position_track_interpolate(th, t)
+		if i == 0:
+			g0 = g
+		var o := Vector3(g.x - g0.x, 0.0, g.z - g0.z)
+		var r2 := Vector3(r0.x, r.y, r0.z)
+		ts.append(t)
+		os.append(o)
+		rp.append(r2)
+		hp.append(q.inverse() * (g - o - r2))
+	if os[n - 1].length() < 0.02 and _rm_max(os) < 0.05:
+		return
+	if tr >= 0:
+		while a.track_get_key_count(tr) > 0:
+			a.track_remove_key(tr, 0)
+	while a.track_get_key_count(th) > 0:
+		a.track_remove_key(th, 0)
+	for i in n:
+		if tr >= 0:
+			a.position_track_insert_key(tr, ts[i], rp[i])
+		a.position_track_insert_key(th, ts[i], hp[i])
+	a.set_meta("rm_t", ts)
+	a.set_meta("rm_o", os)
+
+
+func _rm_max(os: PackedVector3Array) -> float:
+	var m := 0.0
+	for o in os:
+		m = maxf(m, o.length())
+	return m
+
+
+var _rm_clip := ""
+var _rm_last := 0.0
+var _rm_acc := Vector3.ZERO
+
+
+func _rm_off(a: Animation, t: float) -> Vector3:
+	var ts: PackedFloat32Array = a.get_meta("rm_t")
+	var os: PackedVector3Array = a.get_meta("rm_o")
+	if t <= ts[0]:
+		return os[0]
+	for i in range(1, ts.size()):
+		if t <= ts[i]:
+			return os[i - 1].lerp(os[i], (t - ts[i - 1]) / maxf(0.0001, ts[i] - ts[i - 1]))
+	return os[os.size() - 1]
+
+
+## Avance del clip entre el cuadro anterior y este, en el mundo
+func _rm_step(n: String, t: float) -> void:
+	var a: Animation = player.get_animation(n)
+	if not a.has_meta("rm_t") or skel == null:
+		_rm_clip = ""
+		return
+	if n != _rm_clip:
+		_rm_acc = Vector3.ZERO
+	var prev := 0.0 if (n != _rm_clip or t < _rm_last) else _rm_last
+	var d := _rm_off(a, t) - _rm_off(a, prev)
+	_rm_clip = n
+	_rm_last = t
+	var w := skel.global_transform.basis * d
+	_rm_acc += Vector3(w.x, 0.0, w.z)
+
+
+## Avance pendiente del ataque (lo usa el personaje para moverse)
+func take_rm() -> Vector3:
+	var r := _rm_acc
+	_rm_acc = Vector3.ZERO
+	return r
+
+
+func has_rm(n: String) -> bool:
+	return player != null and player.has_animation(n) and player.get_animation(n).has_meta("rm_t")
 
 
 ## Clips Mixamo propios de cada raza de la horda (mxLoad de la web): ataques y muertes
@@ -1422,6 +1527,7 @@ func drive(n: String, t: float) -> void:
 	player.speed_scale = 1.0
 	var ln := player.get_animation(n).length
 	player.seek(clampf(t, 0.0, ln - 0.01), true)
+	_rm_step(n, clampf(t, 0.0, ln - 0.01))
 
 
 func has_anim(n: String) -> bool:
