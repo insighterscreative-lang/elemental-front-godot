@@ -1832,9 +1832,9 @@ func _slider(key: String, mn: float, mx: float, dflt: float) -> Control:
 	var el := _el()
 	var c := Control.new()
 	c.custom_minimum_size = Vector2(400, 46)
-	var val := float(Game.cfg.get(key, dflt))
+	var st := {"v": float(Game.cfg.get(key, dflt))}
 	var tw := 400.0 - 60.0
-	var vl := WUI.lbl("%d%%" % int(round(val * 100)), 11, Color.WHITE, WUI.inter(true), 1)
+	var vl := WUI.lbl("%d%%" % int(round(float(st["v"]) * 100)), 11, Color.WHITE, WUI.inter(true), 1)
 	vl.position = Vector2(tw + 10, 15)
 	vl.size = Vector2(50, 16)
 	vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -1845,12 +1845,12 @@ func _slider(key: String, mn: float, mx: float, dflt: float) -> Control:
 	tr.draw.connect(func():
 		var y := 23.0
 		tr.draw_line(Vector2(0, y), Vector2(tw, y), Color(1, 1, 1, 0.12), 3.0)
-		var k := (val - mn) / (mx - mn)
+		var k := clampf((float(st["v"]) - mn) / (mx - mn), 0.0, 1.0)
 		var p := Vector2(tw * k, y)
 		tr.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -7), p + Vector2(7, 0), p + Vector2(0, 7), p + Vector2(-7, 0)]), el))
 	var setv := func(px: float):
-		val = clampf(mn + (mx - mn) * px / tw, mn, mx)
-		val = snappedf(val, 0.05)
+		var val := snappedf(clampf(mn + (mx - mn) * px / tw, mn, mx), 0.05)
+		st["v"] = val
 		Game.cfg[key] = val
 		vl.text = "%d%%" % int(round(val * 100))
 		if key == "vol":
