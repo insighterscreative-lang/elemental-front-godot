@@ -47,11 +47,14 @@ const POSE := {
 	"d1": ["slash5", 2.3], "d2": ["slash", 2.3], "d3": ["slash5", 2.5], "d4": ["slash3", 1.75],
 	"a1v1": ["a1v1", 1.0], "a1v2": ["a1v2", 1.0], "a1v3": ["a1v3", 1.0], "a1v4": ["a1v4", 1.0], "a1v5": ["a1v5", 1.0],
 	"a2v1": ["a2v1", 1.0], "a2v2": ["a2v2", 1.0], "a2v3": ["a2v3", 1.0], "a2v4": ["a2v4", 1.0], "a2v5": ["a2v5", 1.0],
+	"a3v1": ["a3v1", 1.0], "a3v2": ["a3v2", 1.0], "a3v3": ["a3v3", 1.0], "a3v4": ["a3v4", 1.0], "a3v5": ["a3v5", 1.0],
+	"a4v1": ["a4v1", 1.0], "a4v2": ["a4v2", 1.0], "a4v3": ["a4v3", 1.0], "a4v4": ["a4v4", 1.0],
 }
 ## Rayo usa sus propios ataques de Blender en el mismo orden que la web
 const POSE_RAYO := {"fhA": ["slash", 1.45], "fhB": ["slash5", 1.45], "fhC": ["slash3", 1.25]}
 ## Caballero de aire con espada: ataques propios hechos en Blender (rig nuevo).
-## Clic 1 = ataque 1, clic 2 = ataque 2; cada clic usa una de sus versiones al azar.
+## Clic 1 = ataque 1, clic 2 = ataque 2, clic 3 = ataque 3, clic 4 = ataque 4;
+## cada clic usa una de sus versiones al azar.
 ## hits = momentos de cada impacto dentro del clip (s)
 const AIRE := [
 	[
@@ -66,6 +69,17 @@ const AIRE := [
 		{"t": 0.6, "hit": 0.3, "hits": [0.3, 0.5], "dmg": 26.0, "range": 2.9, "arc": 2.4, "pose": "a2v3"},
 		{"t": 1.067, "hit": 0.333, "hits": [0.333, 0.667], "dmg": 26.0, "range": 2.9, "arc": 2.4, "pose": "a2v4"},
 		{"t": 1.433, "hit": 0.667, "hits": [0.667, 1.167], "dmg": 26.0, "range": 2.9, "arc": 2.4, "pose": "a2v5"}],
+	[
+		{"t": 1.133, "hit": 0.375, "hits": [0.375], "dmg": 26.0, "range": 2.9, "arc": 2.4, "pose": "a3v1"},
+		{"t": 1.667, "hit": 1.567, "hits": [1.567], "dmg": 26.0, "range": 2.9, "arc": 2.4, "pose": "a3v2"},
+		{"t": 1.2, "hit": 0.792, "hits": [0.792], "dmg": 26.0, "range": 2.9, "arc": 2.4, "pose": "a3v3"},
+		{"t": 1.333, "hit": 0.5, "hits": [0.5, 0.9], "dmg": 26.0, "range": 2.9, "arc": 2.4, "pose": "a3v4"},
+		{"t": 1.333, "hit": 0.7, "hits": [0.7], "dmg": 26.0, "range": 2.9, "arc": 2.4, "pose": "a3v5"}],
+	[
+		{"t": 1.733, "hit": 0.9, "hits": [0.9], "dmg": 26.0, "range": 2.9, "arc": 2.4, "pose": "a4v1"},
+		{"t": 1.6, "hit": 1.0, "hits": [1.0], "dmg": 26.0, "range": 2.9, "arc": 2.4, "pose": "a4v2"},
+		{"t": 1.467, "hit": 0.767, "hits": [0.767], "dmg": 26.0, "range": 2.9, "arc": 2.4, "pose": "a4v3"},
+		{"t": 1.533, "hit": 0.467, "hits": [0.467, 0.667, 1.133], "dmg": 26.0, "range": 2.9, "arc": 2.4, "pose": "a4v4"}],
 ]
 
 
@@ -76,7 +90,10 @@ static func air_set(e: String, wp: String, mdl) -> bool:
 
 ## Pasos del combo del aire: una version al azar de cada ataque
 static func air_steps() -> Array:
-	return [AIRE[0][randi() % AIRE[0].size()], AIRE[1][randi() % AIRE[1].size()]]
+	var r := []
+	for v in AIRE:
+		r.append(v[randi() % v.size()])
+	return r
 
 
 ## Codigo de red de un paso del aire (100 + ataque*10 + version)

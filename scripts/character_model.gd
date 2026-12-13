@@ -19,12 +19,16 @@ const HIT_T_RAYO := {"slash": 0.57, "slash5": 0.63, "slash3": 1.17}
 const AIRE_CLIPS := {"reposo_Aire": "idle", "Aire_A1_V1_CorteHorizontal": "a1v1", "Aire_A1_V2_DiagonalAscendente": "a1v2", "Aire_A1_V3_Estocada": "a1v3",
 	"Aire_A1_V4_AscendenteAvance": "a1v4", "Aire_A1_V5_Descendente": "a1v5", "Aire_A2_V1_DobleHorizontal_pulido": "a2v1",
 	"Aire_A2_V2_DobleCorteX_pulido": "a2v2", "Aire_A2_V3_ComboHorizontal_pulido": "a2v3", "Aire_A2_V4_DobleAvance_pulido": "a2v4",
-	"Aire_A2_V5_Helicoidal_pasos3": "a2v5"}
+	"Aire_A2_V5_Helicoidal_pasos3": "a2v5", "Aire_A3_V1_EstocadaAerea": "a3v1", "Aire_A3_V2": "a3v2",
+	"Aire_A3_V3_GiroAscendente": "a3v3", "Aire_A3_V4_EmbestidaLateral": "a3v4", "Aire_A3_V5_DescensoPicado_pulido": "a3v5",
+	"Aire_A4_V1_DanzaCeleste_Lamina": "a4v1", "Aire_A4_V2_GiroCelestial_Lamina": "a4v2", "Aire_A4_V3_VorticeAereo": "a4v3",
+	"Aire_A4_V4_EspiralCortante": "a4v4"}
 ## Donde va la espada del aire respecto a su mano derecha (sacado del Agarre de Blender)
 const AIRE_GRIP := Transform3D(Basis(Vector3(-0.073996, 0.976136, -0.204167), Vector3(0.186290, 0.214654, 0.958759), Vector3(0.979705, 0.032911, -0.197729)), Vector3(0.069102, 0.114071, 0.020995))
 ## Impacto principal de cada ataque del aire (el clip corre al tiempo del golpe)
 const HIT_T_AIRE := {"a1v1": 0.46, "a1v2": 0.25, "a1v3": 0.333, "a1v4": 0.333, "a1v5": 0.267,
-	"a2v1": 0.267, "a2v2": 0.23, "a2v3": 0.3, "a2v4": 0.333, "a2v5": 0.667}
+	"a2v1": 0.267, "a2v2": 0.23, "a2v3": 0.3, "a2v4": 0.333, "a2v5": 0.667,
+	"a3v1": 0.375, "a3v2": 1.567, "a3v3": 0.792, "a3v4": 0.5, "a3v5": 0.7, "a4v1": 0.9, "a4v2": 1.0, "a4v3": 0.767, "a4v4": 0.467}
 ## Guardias del caballero de rayo, una por tipo de golpe: 0 izquierda,
 ## 1 derecha, 2 baja, 3 alta. [tiempo de la guardia, tiempo del retroceso, duracion]
 const RG_BLKV := [[0.0, 0.167, 0.4], [0.4, 0.567, 0.4], [0.8, 0.967, 0.4], [1.2, 1.367, 0.4]]
