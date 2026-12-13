@@ -1211,7 +1211,8 @@ var _fb := Vector3i(-2, -1, -1)  # cadera, pie izq, pie der
 ## Pies en el suelo durante los ataques (fhOverlay de la web): si el clip sube
 ## los pies, se baja la cadera esa misma distancia (hasta 0.45).
 func _foot_plant(dt: float) -> void:
-	if skel == null:
+	# El caballero de aire trae los pies y la altura de sus saltos desde Blender
+	if skel == null or kind == "aireg":
 		return
 	if _fb.x == -2:
 		_fb = Vector3i(_bone("Hips"), _bone("LeftFoot"), _bone("RightFoot"))
