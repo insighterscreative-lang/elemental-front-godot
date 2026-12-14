@@ -16,6 +16,7 @@ const HIT_T := {"slash": 0.57, "slash5": 0.4, "slash3": 1.17, "thrust": 0.43, "s
 ## Impacto en los clips del caballero de rayo (RG_FH.hit de la web)
 const HIT_T_RAYO := {"slash": 0.57, "slash5": 0.63, "slash3": 1.17}
 ## Ataques propios del caballero de aire (rig nuevo): clip del glb -> nombre en el juego
+const AIRE_MOVE := ["walk", "run", "runB", "strL", "strR", "jump", "block"]
 const AIRE_CLIPS := {"reposo_Aire": "idle", "Aire_A1_V1_CorteHorizontal": "a1v1", "Aire_A1_V2_DiagonalAscendente": "a1v2", "Aire_A1_V3_Estocada": "a1v3",
 	"Aire_A1_V4_AscendenteAvance": "a1v4", "Aire_A1_V5_Descendente": "a1v5", "Aire_A2_V1_DobleHorizontal_pulido": "a2v1",
 	"Aire_A2_V2_DobleCorteX_pulido": "a2v2", "Aire_A2_V3_ComboHorizontal_pulido": "a2v3", "Aire_A2_V4_DobleAvance_pulido": "a2v4",
@@ -292,8 +293,9 @@ func _build_anims() -> void:
 		var own := AnimRetarget.find_player(model)
 		for c in CLIPS:
 			var nm: String = c[2]
-			if kind == "aireg":
-				break
+			# Aire: por ahora solo toma el movimiento generico; reposo y ataques son suyos
+			if kind == "aireg" and not (nm in AIRE_MOVE):
+				continue
 			if own and OWN.has(nm) and own.has_animation(OWN[nm]):
 				continue
 			var a: Animation
