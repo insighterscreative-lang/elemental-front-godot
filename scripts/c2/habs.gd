@@ -43,7 +43,7 @@ const RNG := {
 	"tierra": [[9.0, 14.0, 4.0, 12.0], [4.0, 10.0, 4.0, 5.0]], "aire": [[7.0, 9.0, 8.0, 7.0], [12.0, 9.0, 10.0, 9.0]],
 	"luz": [[22.0, 7.0, 8.0, 14.0], [5.0, 4.0, 5.0, 16.0]], "oscuridad": [[20.0, 12.0, 9.0, 12.0], [9.0, 10.0, 8.0, 4.5]],
 }
-const BAL_HAB := {"fuego": 1.0, "rayo": 2.1, "tierra": 1.1, "aire": 1.2, "luz": 0.34, "oscuridad": 1.05}
+const BAL_HAB := {"fuego": 1.75, "rayo": 1.9, "tierra": 1.25, "aire": 1.15, "luz": 0.3, "oscuridad": 0.85}
 const BAL_ID := {"luz:v:F": [0.8, 1.0], "oscuridad:g:0:1": [0.9, 1.0], "tierra:g:0:0": [0.8, 1.0], "tierra:v:E": [0.85, 1.0]}
 const MARCA_NOM := {"fuego": "BRASA", "rayo": "CARGADO", "tierra": "SIN EQUILIBRIO", "aire": "A MERCED DEL VIENTO", "luz": "EXPUESTO A LA LUZ", "oscuridad": "MARCA DE SOMBRA"}
 const RANGO_OK := {"DIR": [4.5, 14.0], "ARE": [0.0, 4.5], "CON": [1.5, 8.0]}
@@ -117,7 +117,7 @@ func alcance(el: String, id: String) -> float:
 func kit_de(el: String) -> Dictionary:
 	var k: Dictionary = DEF_KIT[el].duplicate()
 	k["R"] = "g:2:0"
-	var sv = Game.get("c2_kits")
+	var sv = Game.cfg.get("c2_kits", {})
 	if sv is Dictionary and sv.has(el):
 		for x in sv[el]:
 			if x == "R" or (x in TECLAS[el] and sv[el][x] in TECLAS[el][x]):

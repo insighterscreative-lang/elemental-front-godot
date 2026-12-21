@@ -2685,7 +2685,6 @@ func _c2_start(riv: String) -> void:
 	player.visible = false
 	player.input_enabled = false
 	cam.active = false
-	hud.visible = false
 	var difs := ["facil", "normal", "dificil"]
 	c2 = Combate2.new()
 	add_child(c2)
@@ -2697,6 +2696,8 @@ func _c2_start(riv: String) -> void:
 
 
 func _c2_stop() -> void:
+	if hud and hud.c2f != null:
+		hud.set_c2(null, null)
 	if c2:
 		c2.cleanup()
 		c2 = null

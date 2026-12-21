@@ -565,16 +565,43 @@ func _build_panel() -> void:
 		_panel.add_child(_map_row(el))
 	_panel.add_child(_lbl("ELEMENTO"))
 	_panel.add_child(_el_row())
-	_panel.add_child(_lbl("ARMA"))
-	_panel.add_child(_wp_row(el))
-	_panel.add_child(_lbl("PODERES"))
-	_panel.add_child(_deck_row(el))
-	_panel.add_child(_abil_list(el))
+	if _mode in ["duelos", "entreno"]:
+		_c2_kit(el)
+	else:
+		_panel.add_child(_lbl("ARMA"))
+		_panel.add_child(_wp_row(el))
+		_panel.add_child(_lbl("PODERES"))
+		_panel.add_child(_deck_row(el))
+		_panel.add_child(_abil_list(el))
 	var sp := Control.new()
 	sp.custom_minimum_size = Vector2(PW, 20)
 	_panel.add_child(sp)
 	_start.add_child(_start_btn(el))
 	_center_later()
+
+
+## habilidades del combate nuevo: una opción por tecla
+func _c2_kit(el: Color) -> void:
+	var e: String = Game.sel_el if Game.sel_el != "magia" else "aire"
+	var H := C2Habs.new(null)
+	var kit: Dictionary = H.kit_de(e)
+	var prop := {"Q": "Q · ESPACIO", "E": "E · APERTURA", "F": "F · DEFENSA", "R": "R · DEFINITIVA"}
+	for k in ["Q", "E", "F", "R"]:
+		var ops: Array = C2Habs.TECLAS[e][k] if k != "R" else ["g:2:0", "g:2:1", "g:2:2", "g:2:3"]
+		if ops.size() < 2:
+			continue
+		var nombres: Array = []
+		for id in ops:
+			nombres.append(H.nombre(e, id) if k != "R" else C2Habs.OPT[e][2][int(id.split(":")[2])].to_upper())
+		_panel.add_child(_lbl(prop[k]))
+		_panel.add_child(WUI.seg(nombres, maxi(0, ops.find(kit.get(k, ops[0]))), PW, el, func(i):
+			var all: Dictionary = Game.cfg.get("c2_kits", {})
+			var mine: Dictionary = all.get(e, {})
+			mine[k] = ops[i]
+			all[e] = mine
+			Game.cfg["c2_kits"] = all
+			Game.save_cfg()
+			_build_panel()))
 
 
 func _cfg_opt(k: String, v) -> void:

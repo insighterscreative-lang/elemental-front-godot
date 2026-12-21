@@ -14,6 +14,8 @@ const CD := {"q": 8.0, "e": 14.0}
 const CDX := {"tierra": {"q": 10.5}, "luz": {"e": 20.0}}
 
 var player: Player
+var c2 = null
+var c2f = null
 var duel := false
 var ult_on := true
 var _el := Color("6fd3ff")
@@ -274,7 +276,10 @@ func _draw_emb() -> void:
 	var k := E / 100.0
 	var st := 1.0
 	var vg := 1.0
-	if player:
+	if c2f != null:
+		st = clampf(c2f.est, 0, 1)
+		vg = clampf(c2f.g_hp / 100.0, 0, 1)
+	elif player:
 		st = clampf(player.stam / 100.0, 0, 1)
 		vg = clampf(player.guard / 100.0, 0, 1)
 	# Anillo de estamina (stArc)
@@ -786,6 +791,16 @@ func _process(dt: float) -> void:
 		_vig.queue_redraw()
 	_layout()
 	queue_redraw()
+	if c2f != null and is_instance_valid(c2f):
+		_c2_slots()
+		_emb.queue_redraw()
+		_hp_n.text = str(maxi(0, ceili(c2f.hp)))
+		_hp_m.text = "/%d" % int(Combate2.VIDA)
+		var low2: bool = c2f.hp < Combate2.VIDA * 0.3 and not c2f.dead
+		var pulse2 := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.0105)
+		_hp_n.add_theme_color_override("font_color", Color("ff5a5a").lerp(Color("f4ecdc"), pulse2 * 0.4) if low2 else Color("f4ecdc"))
+		_hp_box.queue_redraw()
+		return
 	if player == null:
 		return
 	_update_slots()
@@ -797,6 +812,86 @@ func _process(dt: float) -> void:
 	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.0105)
 	_hp_n.add_theme_color_override("font_color", Color("ff5a5a").lerp(Color("f4ecdc"), pulse * 0.4) if low else Color("f4ecdc"))
 	_hp_box.queue_redraw()
+
+
+## combate nuevo: Q, E, F con energía, C por golpes, R por impactos
+func set_c2(f, combate) -> void:
+	c2 = combate
+	c2f = f
+	if f == null:
+		if player:
+			set_player(player)
+		return
+	_el = Game.el_color(f.el)
+	_badge_ic.texture = load(H + "ic_%s.svg" % f.el) if ResourceLoader.exists(H + "ic_%s.svg" % f.el) else null
+	_badge_ic.modulate = _el
+	for k in ["sW", "sQ", "sE", "sR", "sS"]:
+		var key: String = {"sW": "q", "sQ": "e", "sE": "f", "sR": "r", "sS": "s"}[k]
+		(_slots[k]["icon"] as TextureRect).texture = _aic_tex(f.el, key)
+	for k in ["sB", "sD"]:
+		var ic: TextureRect = _slots[k]["icon"]
+		ic.texture = load(M + "wm_espada.webp") if ResourceLoader.exists(M + "wm_espada.webp") else null
+		ic.size = Vector2(5.4 * VH, 5.4 * VH) * 0.58
+		ic.position = (Vector2(5.4 * VH, 5.4 * VH) - ic.size) * 0.5
+	var sf: TextureRect = _slots["sF"]["icon"]
+	sf.texture = load(H + "ic_escudo.svg")
+	sf.size = Vector2(2.7 * VH, 2.7 * VH)
+	sf.position = (Vector2(5.4 * VH, 5.4 * VH) - sf.size) * 0.5
+	duel = true
+	ult_on = true
+	_cross.queue_redraw()
+
+
+func _c2_slots() -> void:
+	var p = c2f
+	var B: Dictionary = _slots["sB"]
+	B["ready"] = p.charge > 0.0
+	B["cd"] = 0.0
+	(_slots["sW"]["root"] as Control).visible = true
+	(_slots["sW"]["cdt"] as Label).text = ""
+	for pair in [["sW", "Q"], ["sQ", "E"], ["sE", "F"]]:
+		var S: Dictionary = _slots[pair[0]]
+		var k: String = pair[1]
+		var cdv: float = float(p.cds.get(k, 0.0))
+		var sin_en: bool = p.en < c2.habs.costo(p, k)
+		S["cd"] = clampf(cdv / C2Habs.CD_CORTO, 0, 1)
+		S["oncd"] = cdv > 0.0 or sin_en
+		(S["cdt"] as Label).text = ""
+		S["uf"] = 0.0
+		S["ufc"] = _el
+	var R: Dictionary = _slots["sR"]
+	(R["root"] as Control).visible = true
+	R["uf"] = clampf(p.ult_c / 100.0, 0, 1)
+	R["ufc"] = _el
+	R["ready"] = p.ult_c >= 100.0
+	(R["cdt"] as Label).text = "" if p.ult_c >= 100.0 else str(floori(p.ult_c))
+	var D: Dictionary = _slots["sD"]
+	(D["root"] as Control).visible = true
+	var act: bool = p.charge > 0.0
+	D["uf"] = (p.charge / 10.0) if act else (float(p.c_hits) / Combate2.C_GOLPES if p.cds["C"] > 0.0 else 0.0)
+	D["ufc"] = _el
+	D["ready"] = act or p.cds["C"] <= 0.0
+	(D["root"] as Control).modulate.a = 0.45 if (not act and p.cds["C"] > 0.0) else 1.0
+	var F: Dictionary = _slots["sF"]
+	var gb: bool = p.st == "broken"
+	F["uf"] = 0.0 if gb else clampf(p.g_hp / 100.0, 0, 1)
+	F["ufc"] = Color(1, 0.35, 0.24) if gb else Color(0.75, 0.9, 1)
+	F["blk"] = p.guard
+	F["par"] = false
+	var Sh: Dictionary = _slots["sS"]
+	var cst: float = Combate2.DASH[p.el]["c"]
+	Sh["cd"] = clampf(1.0 - p.est / cst, 0, 1)
+	for id: String in _slots:
+		var S: Dictionary = _slots[id]
+		var ic: TextureRect = S["icon"]
+		if id == "sR":
+			ic.modulate.a = 1.0 if S["ready"] else 0.3
+		elif id in ["sW", "sQ", "sE"]:
+			ic.modulate.a = 0.25 if S["oncd"] else 1.0
+		elif id == "sF":
+			ic.modulate = Color.WHITE
+		(S["root"] as Control).queue_redraw()
+		(S["top"] as Control).queue_redraw()
 
 
 func _cd_of(el: String, k: String) -> float:

@@ -2,7 +2,7 @@ extends Node
 var M
 var tt := 0.0
 var n := 0
-var T := [3.0, 7.0, 11.0, 15.0]
+var T := [6.0, 9.0, 12.0, 15.0]
 func _ready():
 	M = load("res://scenes/main.tscn").instantiate()
 	add_child(M)

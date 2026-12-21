@@ -29,7 +29,7 @@ const DASH := {
 	"rayo": {"d": 6.0, "t": 0.22, "c": 0.22}, "fuego": {"d": 6.0, "t": 0.45, "c": 0.26, "h": 1.4}, "tierra": {"d": 6.5, "t": 0.5, "c": 0.3, "h": 1.8},
 	"aire": {"d": 5.2, "t": 0.3, "c": 0.22, "h": 0.5}, "luz": {"d": 2.4, "t": 0.22, "c": 0.15}, "oscuridad": {"d": 5.6, "t": 0.42, "c": 0.3, "sombra": true},
 }
-const MEL := {"fuego": 1.08, "rayo": 1.32, "tierra": 1.05, "aire": 1.0, "luz": 0.8, "oscuridad": 0.95}
+const MEL := {"fuego": 1.26, "rayo": 1.32, "tierra": 1.12, "aire": 1.0, "luz": 0.78, "oscuridad": 0.9}
 const MANT := {"fuego": 12.5, "rayo": 13.0, "oscuridad": 9.0, "aire": 10.5, "tierra": 7.5, "luz": 0.0}
 
 var game

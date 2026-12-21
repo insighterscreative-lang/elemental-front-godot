@@ -49,43 +49,48 @@ func setup(c) -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
-	var bot := Control.new()
-	root.add_child(bot)
-	_anclar(bot, 0.5, 1.0, Vector2(-260, -140), Vector2(520, 70))
-	_box(bot, Vector2(0, 0), Vector2(520, 70), Color(0.05, 0.06, 0.08, 0.72))
-	var col: Color = C2Modelo.COL[C.P.el]
-	_box(bot, Vector2(14, 13), Vector2(44, 44), col.darkened(0.35))
-	_est = _box(bot, Vector2(14, 59), Vector2(44, 4), col)
-	_hp = _lab(bot, "450", 30, Color.WHITE)
-	_hp.position = Vector2(70, 6)
-	var nm := _lab(bot, "CABALLERO DE " + Combate2.NOM[C.P.el], 13, Color(0.8, 0.85, 0.9))
-	nm.position = Vector2(176, 10)
-	_box(bot, Vector2(176, 34), Vector2(330, 7), Color(0, 0, 0, 0.6))
-	_gd = _box(bot, Vector2(176, 34), Vector2(330, 7), Color(0.85, 0.9, 0.95))
-	_box(bot, Vector2(176, 48), Vector2(330, 7), Color(0, 0, 0, 0.6))
-	_enb = _box(bot, Vector2(176, 48), Vector2(330, 7), Color("9ff3df"))
 	_ov = _box(root, Vector2.ZERO, Vector2(4000, 3000), Color(1, 1, 1, 0))
-	for i in 5:
-		var k: String = ["Q", "E", "F", "C", "R"][i]
-		var sl := Control.new()
-		bot.add_child(sl)
-		sl.position = Vector2(14 + i * 52, 78)
-		_box(sl, Vector2(0, 0), Vector2(46, 46), Color(0.05, 0.06, 0.08, 0.8))
-		var cd := _box(sl, Vector2(0, 0), Vector2(46, 46), Color(0, 0, 0, 0.6))
-		var kl := _lab(sl, k, 14, Color.WHITE)
-		kl.position = Vector2(4, 2)
-		var nm2 := _lab(sl, "", 9, Color(0.8, 0.85, 0.9))
-		nm2.position = Vector2(2, 28)
-		nm2.size = Vector2(44, 14)
-		nm2.clip_text = true
-		var id: String = C.P.kit.get(k, "")
-		if k == "R" and id != "":
-			nm2.text = C.ultis.nombre(C.P.el, id)
-		elif k == "C":
-			nm2.text = "MODO C"
-		elif id != "":
-			nm2.text = C.habs.nombre(C.P.el, id)
-		_slots[k] = {"cd": cd, "n": sl}
+	if C.game != null and C.game.get("hud") != null:
+		C.game.hud.visible = true
+		C.game.hud.set_c2(C.P, C)
+	else:
+		var bot := Control.new()
+		root.add_child(bot)
+		_anclar(bot, 0.5, 1.0, Vector2(-260, -140), Vector2(520, 70))
+		_box(bot, Vector2(0, 0), Vector2(520, 70), Color(0.05, 0.06, 0.08, 0.72))
+		var col: Color = C2Modelo.COL[C.P.el]
+		_box(bot, Vector2(14, 13), Vector2(44, 44), col.darkened(0.35))
+		_est = _box(bot, Vector2(14, 59), Vector2(44, 4), col)
+		_hp = _lab(bot, "450", 30, Color.WHITE)
+		_hp.position = Vector2(70, 6)
+		var nm := _lab(bot, "CABALLERO DE " + Combate2.NOM[C.P.el], 13, Color(0.8, 0.85, 0.9))
+		nm.position = Vector2(176, 10)
+		_box(bot, Vector2(176, 34), Vector2(330, 7), Color(0, 0, 0, 0.6))
+		_gd = _box(bot, Vector2(176, 34), Vector2(330, 7), Color(0.85, 0.9, 0.95))
+		_box(bot, Vector2(176, 48), Vector2(330, 7), Color(0, 0, 0, 0.6))
+		_enb = _box(bot, Vector2(176, 48), Vector2(330, 7), Color("9ff3df"))
+		for i in 5:
+			var k: String = ["Q", "E", "F", "C", "R"][i]
+			var sl := Control.new()
+			bot.add_child(sl)
+			sl.position = Vector2(14 + i * 52, 78)
+			_box(sl, Vector2(0, 0), Vector2(46, 46), Color(0.05, 0.06, 0.08, 0.8))
+			var cd := _box(sl, Vector2(0, 0), Vector2(46, 46), Color(0, 0, 0, 0.6))
+			var kl := _lab(sl, k, 14, Color.WHITE)
+			kl.position = Vector2(4, 2)
+			var nm2 := _lab(sl, "", 9, Color(0.8, 0.85, 0.9))
+			nm2.position = Vector2(2, 28)
+			nm2.size = Vector2(44, 14)
+			nm2.clip_text = true
+			var id: String = C.P.kit.get(k, "")
+			if k == "R" and id != "":
+				nm2.text = C.ultis.nombre(C.P.el, id)
+			elif k == "C":
+				nm2.text = "MODO C"
+			elif id != "":
+				nm2.text = C.habs.nombre(C.P.el, id)
+			_slots[k] = {"cd": cd, "n": sl}
+
 	_ev = _lab(root, "", 44, Color.WHITE)
 	_anclar(_ev, 0.5, 0.0, Vector2(-450, 110), Vector2(900, 60))
 	_ev.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -165,6 +170,8 @@ func tick(dt: float) -> void:
 		if _ov_t <= 0.0:
 			_ov.color.a = 0.0
 	for k in _slots:
+		if _hp == null:
+			break
 		var S: Dictionary = _slots[k]
 		var tot: float = C2Habs.CD_CORTO
 		if k == "C":
@@ -180,10 +187,11 @@ func tick(dt: float) -> void:
 		cdr.size.y = 46.0 * fr
 		var sin_en: bool = k in ["Q", "E", "F"] and P.en < C.habs.costo(P, k)
 		(S["n"] as Control).modulate = Color(0.6, 0.55, 0.8) if sin_en else Color.WHITE
-	_hp.text = str(maxi(0, ceili(P.hp)))
-	_gd.size.x = 330.0 * P.g_hp / 100.0
-	_enb.size.x = 330.0 * P.en / Combate2.EN_MAX
-	_est.size.x = 44.0 * P.est
+	if _hp != null:
+		_hp.text = str(maxi(0, ceili(P.hp)))
+		_gd.size.x = 330.0 * P.g_hp / 100.0
+		_enb.size.x = 330.0 * P.en / Combate2.EN_MAX
+		_est.size.x = 44.0 * P.est
 	if _ev_t > 0.0:
 		_ev_t -= dt
 		if _ev_t <= 0.0:
