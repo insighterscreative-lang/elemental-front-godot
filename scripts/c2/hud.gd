@@ -65,8 +65,8 @@ func setup(c) -> void:
 	_box(bot, Vector2(176, 48), Vector2(330, 7), Color(0, 0, 0, 0.6))
 	_enb = _box(bot, Vector2(176, 48), Vector2(330, 7), Color("9ff3df"))
 	_ov = _box(root, Vector2.ZERO, Vector2(4000, 3000), Color(1, 1, 1, 0))
-	for i in 3:
-		var k: String = ["Q", "E", "F"][i]
+	for i in 5:
+		var k: String = ["Q", "E", "F", "C", "R"][i]
 		var sl := Control.new()
 		bot.add_child(sl)
 		sl.position = Vector2(14 + i * 52, 78)
@@ -79,7 +79,11 @@ func setup(c) -> void:
 		nm2.size = Vector2(44, 14)
 		nm2.clip_text = true
 		var id: String = C.P.kit.get(k, "")
-		if id != "":
+		if k == "R" and id != "":
+			nm2.text = C.ultis.nombre(C.P.el, id)
+		elif k == "C":
+			nm2.text = "MODO C"
+		elif id != "":
 			nm2.text = C.habs.nombre(C.P.el, id)
 		_slots[k] = {"cd": cd, "n": sl}
 	_ev = _lab(root, "", 44, Color.WHITE)
@@ -137,6 +141,11 @@ func forc(on: bool, v: float) -> void:
 	_forc_yo.size.x = 420.0 * (0.5 + v * 0.5)
 
 
+func destello() -> void:
+	_ov.color = Color(1, 1, 1, 0.9)
+	_ov_t = 0.06
+
+
 func blancura(t: float) -> void:
 	_ov.color = Color(1, 0.98, 0.9, 0.85)
 	_ov_t = t
@@ -158,10 +167,18 @@ func tick(dt: float) -> void:
 	for k in _slots:
 		var S: Dictionary = _slots[k]
 		var tot: float = C2Habs.CD_CORTO
+		if k == "C":
+			tot = C.CCD
+		elif k == "R":
+			tot = C2Ultis.CD_R
 		var cdr: ColorRect = S["cd"]
 		var fr: float = clampf(P.cds[k] / tot, 0.0, 1.0)
+		if k == "R":
+			fr = 1.0 - P.ult_c / C.ULT_MAX
+		elif k == "C":
+			fr = 0.0 if P.cds["C"] <= 0.0 else 1.0 - float(P.c_hits) / C.C_GOLPES
 		cdr.size.y = 46.0 * fr
-		var sin_en: bool = P.en < C.habs.costo(P, k)
+		var sin_en: bool = k in ["Q", "E", "F"] and P.en < C.habs.costo(P, k)
 		(S["n"] as Control).modulate = Color(0.6, 0.55, 0.8) if sin_en else Color.WHITE
 	_hp.text = str(maxi(0, ceili(P.hp)))
 	_gd.size.x = 330.0 * P.g_hp / 100.0

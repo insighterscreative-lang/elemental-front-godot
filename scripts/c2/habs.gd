@@ -116,17 +116,18 @@ func alcance(el: String, id: String) -> float:
 
 func kit_de(el: String) -> Dictionary:
 	var k: Dictionary = DEF_KIT[el].duplicate()
+	k["R"] = "g:2:0"
 	var sv = Game.get("c2_kits")
 	if sv is Dictionary and sv.has(el):
 		for x in sv[el]:
-			if x in TECLAS[el] and sv[el][x] in TECLAS[el][x]:
+			if x == "R" or (x in TECLAS[el] and sv[el][x] in TECLAS[el][x]):
 				k[x] = sv[el][x]
 	return k
 
 
 func kit_azar(el: String) -> Dictionary:
 	var T: Dictionary = TECLAS[el]
-	return {"Q": T["Q"].pick_random(), "E": T["E"].pick_random(), "F": T["F"].pick_random()}
+	return {"Q": T["Q"].pick_random(), "E": T["E"].pick_random(), "F": T["F"].pick_random(), "R": ["g:2:0", "g:2:1", "g:2:2", "g:2:3"].pick_random()}
 
 
 func gesto(el: String, id: String) -> Array:
@@ -1942,13 +1943,17 @@ func iniciar_c(f) -> void:
 	sx_set(f, "c" + el, CDUR)
 	if el == "rayo":
 		sx_set(f, "armaduraR", CDUR)
-		var vr := VfxRayo.get_for(C)
-		if vr:
-			vr.blade_on(f.m.hold)
 	elif el == "fuego":
 		var vf := VfxFuego.get_for(C)
 		if vf:
-			vf.blade_on(f.m.hold)
+			var fl: CPUParticles3D = vf._flames(60, 0.5, 0.14, 0.4)
+			fl.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+			fl.emission_box_extents = Vector3(0.03, 0.03, 0.42)
+			fl.local_coords = false
+			f.m.hold.add_child(fl)
+			fl.position = Vector3(0, 0, 0.5)
+			fl.emitting = true
+			f.set_meta("fuego_fx", fl)
 	elif el == "tierra":
 		f.armadura = C.t_now + CDUR
 		sx_set(f, "steady", CDUR)
@@ -1983,18 +1988,12 @@ func fin_c(f) -> void:
 		f.armadura = 0.0
 		f.m.scale = Vector3.ONE
 		v_polvo(f.position, 6)
-	if el == "rayo":
-		var vr := VfxRayo.get_for(C)
-		if vr and vr.blades.has(f.m.hold):
-			vr.blades.erase(f.m.hold)
-	if el == "fuego":
-		var vf := VfxFuego.get_for(C)
-		if vf:
-			for bb in vf.blades.duplicate():
-				if bb["h"] == f.m.hold:
-					for n in bb["fx"]:
-						vf._retire(n, 1.0)
-					vf.blades.erase(bb)
+	if el == "fuego" and f.has_meta("fuego_fx"):
+		var fl = f.get_meta("fuego_fx")
+		f.remove_meta("fuego_fx")
+		if is_instance_valid(fl):
+			fl.emitting = false
+			fl.get_tree().create_timer(1.2).timeout.connect(fl.queue_free)
 	if el in ["tierra", "luz", "oscuridad"]:
 		var col: Color = Color(0.706, 0.706, 0.729).lerp(C2Modelo.COL[f.el], 0.4)
 		_tinte(f, col)
@@ -2009,8 +2008,12 @@ func tick_c(f, dt: float) -> void:
 	if f.dead or not sx_on(f, "c" + el):
 		fin_c(f)
 		return
-	if el == "rayo" and randf() < dt * 3.0:
-		v_electro(f, 0.4)
+	if el == "rayo":
+		if randf() < dt * 3.0:
+			v_electro(f, 0.4)
+		if randf() < dt * 10.0:
+			var a: Vector3 = f.m.hold.global_transform * Vector3(0, 0, 0.15 + randf() * 0.8)
+			v_bolt(a, a + Vector3(randf_range(-0.2, 0.2), randf_range(-0.2, 0.2), randf_range(-0.2, 0.2)), RAYO_C, 0.02)
 	elif el == "tierra":
 		f.paral = 0.0
 	elif el == "luz":
@@ -2129,3 +2132,154 @@ func _sombra_caza(f, x) -> void:
 				C.evento("¡TE ATRAPARON LAS SOMBRAS!", Color("b07aff"), 1.2), func():
 		if is_instance_valid(m):
 			m.queue_free())
+
+
+# =====================================================================
+# DASH MANTENIDO (Shift sostenido)
+# =====================================================================
+const MANT := {"fuego": [12.5, 0.17], "rayo": [13.0, 0.17], "oscuridad": [9.0, 0.16], "aire": [10.5, 0.15], "tierra": [7.5, 0.16], "luz": [0.0, 0.18]}
+
+
+func iniciar_manten(f) -> void:
+	if f.manten != null or f.est < 0.12 or f.atk != null or C.ocupado(f):
+		return
+	if not f.on_ground and not f.el in ["oscuridad", "aire", "fuego"]:
+		return
+	f.manten = {"t": 0.0, "paso": 0.0, "toc": {}, "luces": []}
+	f.guard = false
+	if f.el == "fuego":
+		f.on_ground = false
+		f.vy = 8.0
+		v_polvo(f.position, 8)
+		v_burn(f, 0.6)
+		C.shake(0.15)
+	elif f.el == "oscuridad":
+		f.m.visible = false
+		v_humo(f.ctr(), Color(0.07, 0.02, 0.12), 10, 1.0)
+	elif f.el == "tierra":
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(1.1, 0.3, 1.7)
+		mi.mesh = bm
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color("6e5d4a")
+		m.roughness = 1.0
+		mi.material_override = m
+		C.add_child(mi)
+		f.manten["losa"] = mi
+		v_polvo(f.position, 8)
+		C.shake(0.15)
+
+
+func tick_manten(f, dt: float) -> void:
+	var m = f.manten
+	if m == null:
+		return
+	m["t"] += dt
+	if f.dead or f.st in ["hit", "stun", "aire"] or f.atk != null:
+		soltar_manten(f, false)
+		return
+	f.est -= MANT[f.el][1] * dt
+	if f.est <= 0.0:
+		f.est = 0.0
+		soltar_manten(f, true)
+		return
+	var dir: Vector3 = C.flat(f.mov).normalized() if f.mov != null and C.flat(f.mov).length_squared() > 0.01 else f.fwd()
+	if f.el == "fuego":
+		var alto := 2.1 + sin(m["t"] * 3.0) * 0.08
+		f.on_ground = false
+		f.vy = (alto - f.position.y) * 5.0 + 18.0 * dt
+		f.aire = 0.0
+		if randf() < dt * 6.0:
+			v_burn(f, 0.4)
+	elif f.el == "rayo":
+		if randf() < dt * 4.0:
+			v_electro(f, 0.4)
+	elif f.el == "oscuridad":
+		f.m.visible = false
+		f.inv = maxf(f.inv, 0.08)
+		if randf() < dt * 10.0:
+			v_humo(f.position + Vector3(0, 0.3 + randf() * 1.2, 0), Color(0.07, 0.02, 0.12), 1, 0.6)
+	elif f.el == "aire":
+		if randf() < dt * 20.0:
+			v_viento(f.position + dir * 0.9 + Vector3(0, 0.2 + randf() * 1.6, 0), -dir, 2.6, 1)
+	elif f.el == "tierra":
+		var L: MeshInstance3D = m["losa"]
+		if is_instance_valid(L):
+			L.global_position = Vector3(f.position.x, 0.02 + sin(m["t"] * 18.0) * 0.015, f.position.z)
+			L.rotation = Vector3(-0.06, f.yaw, sin(m["t"] * 7.0) * 0.04)
+		if randf() < dt * 10.0:
+			v_polvo(f.position - dir * 0.8, 1, 0.7)
+		for x in foes(f):
+			if m["toc"].has(x) or not C.alive(x):
+				continue
+			if x.position.distance_to(f.position + dir * 0.7) < 1.1:
+				m["toc"][x] = true
+				herir(f, x, 18.0, {"knock": dir * 11.0, "up": 2.5})
+				C.shake(0.2)
+	elif f.el == "luz":
+		m["paso"] -= dt
+		if m["paso"] <= 0.0 and f.on_ground:
+			m["paso"] = 0.24
+			m["st"] = {"dir": dir, "t": 0.0}
+			f.yaw = atan2(dir.x, dir.z)
+			f.play("Aire_M_Arrancada", 0.03, 2.6, true)
+			var l := OmniLight3D.new()
+			l.light_color = Color("fff1c8")
+			l.light_energy = 2.0
+			l.omni_range = 3.0
+			C.add_child(l)
+			l.global_position = f.ctr()
+			m["luces"].append(l)
+		if m.has("st"):
+			var k := minf(dt, maxf(0.0, 0.1 - m["st"]["t"]))
+			f.position += m["st"]["dir"] * (19.0 * k)
+			m["st"]["t"] += dt
+
+
+func soltar_manten(f, suelta: bool) -> void:
+	var m = f.manten
+	if m == null:
+		return
+	f.manten = null
+	var dir: Vector3 = C.flat(f.mov).normalized() if f.mov != null and C.flat(f.mov).length_squared() > 0.01 else f.fwd()
+	if f.el == "fuego":
+		f.vy = minf(f.vy, 1.0)
+		f.vel = dir * (6.0 if suelta else 2.0)
+	elif f.el == "oscuridad":
+		f.m.visible = true
+		v_humo(f.ctr(), Color(0.07, 0.02, 0.12), 12, 1.0)
+	elif f.el == "rayo" and suelta:
+		v_electro(f, 0.5)
+	elif f.el == "aire" and suelta and f.on_ground:
+		f.vy = 13.0
+		f.on_ground = false
+		f.vel = dir * 4.0
+		f.salto_v = false
+		f.aire_n = 0
+		f.rec = 0.2
+		f.play("Aire_M_SaltoInicio", 0.05, 1.6, true)
+		v_remolino(f.position + Vector3(0, 0.2, 0), 0.9, 16, 1.2)
+	elif f.el == "tierra":
+		if suelta:
+			f.vy = 11.0
+			f.on_ground = false
+			f.vel = dir * 5.0
+			f.losa_caida = true
+			f.rec = 0.2
+			f.play("Aire_M_SaltoInicio", 0.05, 1.4, true)
+			v_polvo(f.position, 8)
+		var L = m.get("losa")
+		if L != null and is_instance_valid(L):
+			L.queue_free()
+	elif f.el == "luz":
+		for l in m["luces"]:
+			if not is_instance_valid(l):
+				continue
+			var c: Vector3 = l.global_position
+			if suelta:
+				for x in foes(f):
+					if C.alive(x) and x.position.distance_to(c) < 7.0 and x.fwd().dot(C.flat(c - x.position).normalized()) > 0.2:
+						cegar(x, 2.0)
+						C.tag(x, "CEGADO", LUZ_C)
+			l.queue_free()

@@ -67,6 +67,8 @@ var fin := false
 var fin_t := 0.0
 var hud: C2Hud
 var habs: C2Habs
+var ultis: C2Ultis
+var MANT_V := {"fuego": 12.5, "rayo": 13.0, "oscuridad": 9.0, "aire": 10.5, "tierra": 7.5, "luz": 0.0}
 var tags: Array = []
 var _fx: Array = []
 
@@ -86,6 +88,7 @@ func start(g, el: String, riv: String, md := "duelo", dificultad := "normal") ->
 		for c in g.map.colliders:
 			obst.append({"p": Vector3(c["x"], 0, c["z"]), "r": float(c["r"]) + 0.35})
 	habs = C2Habs.new(self)
+	ultis = C2Ultis.new(self)
 	Engine.set_meta("c2", true)
 	cam = Camera3D.new()
 	cam.fov = 62
@@ -263,7 +266,7 @@ func fijar_ult(f: C2Luchador, v: float) -> void:
 
 
 func carga_impacto(C: C2Luchador, x: C2Luchador, d: float) -> void:
-	if d <= 0.0:
+	if d <= 0.0 or ultis.activo():
 		return
 	if C and C != x and not C.dead:
 		fijar_ult(C, C.ult_c + d * 0.27 + 0.7)
@@ -679,7 +682,7 @@ func dashear(f: C2Luchador, dir: Vector3, agacha := false) -> void:
 	if f.atk != null and not f.atk["aereo"]:
 		f.atk = null
 		f.lunge = null
-	if f.dash != null or ocupado(f) or f.atk != null or habs.sx_on(f, "noDash") or habs.sx_on(f, "root"):
+	if f.dash != null or f.manten != null or ocupado(f) or f.atk != null or habs.sx_on(f, "noDash") or habs.sx_on(f, "root"):
 		return
 	if not f.on_ground and not f.el in ["oscuridad", "fuego", "aire"]:
 		return
@@ -1051,6 +1054,8 @@ func input(e: InputEvent) -> void:
 		elif k == KEY_SHIFT:
 			P.shift_t = t_now
 			dashear(P, dir_input(), not _mueve_teclas())
+		elif k == KEY_R:
+			ultis.ulti(P)
 		elif k == KEY_C:
 			habs.activar_c(P)
 		elif k in [KEY_Q, KEY_E, KEY_F]:
@@ -1068,6 +1073,8 @@ func input(e: InputEvent) -> void:
 			sprint = false
 		if e.physical_keycode == KEY_SHIFT:
 			P.shift_t = 0.0
+			if P.manten != null:
+				habs.soltar_manten(P, true)
 	elif e is InputEventMouseButton:
 		if e.pressed:
 			if e.button_index == MOUSE_BUTTON_LEFT:
@@ -1164,6 +1171,17 @@ func control_jugador(dt: float) -> void:
 				lmb_q = 0.0
 	if rmb and not P.guard and P.atk == null and not ocupado(P) and P.dash == null:
 		poner_guardia(P, true)
+	if P.shift_t > 0.0 and P.dash == null and P.manten == null and t_now - P.shift_t > 0.18 and _k(KEY_SHIFT):
+		P.shift_t = 0.0
+		habs.iniciar_manten(P)
+	if P.manten != null:
+		P.guard = false
+		if P.el == "luz":
+			P.mov = null
+		else:
+			var dm: Vector3 = flat(P.mov).normalized() if P.moving and P.mov != null else P.fwd()
+			P.mov = dm * MANT_V[P.el]
+			P.yaw = lerp_ang(P.yaw, atan2(dm.x, dm.z), minf(1.0, dt * (18.0 if P.el == "aire" else 10.0)))
 
 
 # ---------------- IA (mismas capacidades que el jugador) ----------------
@@ -1187,6 +1205,24 @@ func ia(e: C2Luchador, dt: float, T: C2Luchador) -> void:
 	var multitud: bool = not e.jug and EN.filter(func(x): return not x.dead).size() >= 2
 	if T.atk != null or e.atk != null or T.st == "hit" or e.st == "hit":
 		ai["calma"] = 0.0
+	if e.manten != null:
+		ai["mant_t"] = ai.get("mant_t", 0.0) - dt
+		var vm: Vector3
+		if ai.get("mant_plan", "") == "acercar":
+			vm = dir_p + lat * (0.35 if dist > 6.0 else 0.0)
+		elif ai.get("mant_plan", "") == "huir":
+			vm = -dir_p + lat * 0.6
+		else:
+			vm = lat + dir_p * (0.5 if dist > 5.0 else -0.4 if dist < 3.0 else 0.0)
+		vm = vm.normalized()
+		e.yaw = lerp_ang(e.yaw, atan2(vm.x, vm.z), minf(1.0, dt * 10.0))
+		e.mov = null if e.el == "luz" else vm * MANT_V[e.el]
+		if ai["mant_t"] <= 0.0 or (ai.get("mant_plan", "") == "acercar" and dist < 2.4):
+			habs.soltar_manten(e, true)
+			ai["calma"] = 0.0
+			if ai.get("mant_plan", "") == "acercar" and dist < 3.5:
+				ai["golpe"] = 0.05
+		return
 	if e.atk == null and e.dash == null and not ocupado(e):
 		e.yaw = lerp_ang(e.yaw, atan2(d.x, d.z), minf(1.0, dt * 8.0))
 	if e.st == "hit" and e.racha >= 4 and e.g_hp >= 40.0 and randf() < dt * 4.0:
@@ -1231,8 +1267,21 @@ func ia(e: C2Luchador, dt: float, T: C2Luchador) -> void:
 			elif not e.guard:
 				poner_guardia(e, true)
 			ai["plan"] = null
+	elif T.st == "cast" and not ai.get("cast_visto", false) and dist < 15.0 and e.atk == null:
+		ai["cast_visto"] = true
+		var rr := randf()
+		if T.ult_win != null and not T.ult_win["hit"]:
+			if rr < 0.45 and e.est > 0.2:
+				_luego(0.15 + randf() * 0.3, func(): if alive(e) and not ultis.activo(): dashear(e, lat))
+			return
+		if rr < 0.35 and e.est > 0.3 and dist < 9.0:
+			dashear(e, lat)
+		elif rr < 0.6 and dist < 9.0:
+			poner_guardia(e, true)
 	elif T.atk == null and e.guard and randf() < dt * 2.5:
 		poner_guardia(e, false)
+	if T.st != "cast":
+		ai["cast_visto"] = false
 	if e.atk != null or e.dash != null:
 		return
 	var TA = T.atk
@@ -1317,6 +1366,15 @@ func ia(e: C2Luchador, dt: float, T: C2Luchador) -> void:
 	if dist < 3.0 and not e.guard and T.charge > 0.0:
 		ops.append(["cubrir", 0.8 + ruido.call()])
 	var vida := e.hp / VIDA
+	if e.cds["R"] <= 0.0 and dist < 7.0 and T.dash == null and T.inv <= 0.0:
+		ops.append(["R", (0.95 + (0.2 if T.hp / VIDA < 0.55 else 0.0) + (0.3 if T.st == "cast" or (T.atk != null and (T.atk["hits"] as Array).is_empty()) else 0.0) - (0.3 if T.st == "stun" else 0.0) + ruido.call()) * pm])
+	if not multitud and e.est > 0.55 and MANT_V.has(e.el):
+		if dist > 8.0:
+			ops.append(["mantAcercar", 0.9 + ruido.call()])
+		if vida < 0.35 and dist < 4.0:
+			ops.append(["mantHuir", 0.75 + ruido.call()])
+		if dist < 6.0:
+			ops.append(["mantRodear", 0.3 + presion * 0.4 + ruido.call()])
 	var mi_c: bool = e.modo_c != "" or (e.el == "aire" and e.charge > 0.0)
 	if not multitud and e.cds["C"] <= 0.0 and not mi_c:
 		var lejos: bool = e.el == "luz" or e.el == "tierra"
@@ -1415,6 +1473,18 @@ func ia(e: C2Luchador, dt: float, T: C2Luchador) -> void:
 		ai["next_atk"] = 0.5
 	elif op == "cubrir":
 		poner_guardia(e, true)
+	elif op == "R":
+		if e.guard:
+			poner_guardia(e, false)
+		ultis.ulti(e)
+		ai["calma"] = 0.0
+	elif op.begins_with("mant"):
+		if e.guard:
+			poner_guardia(e, false)
+		habs.iniciar_manten(e)
+		if e.manten != null:
+			ai["mant_plan"] = {"mantAcercar": "acercar", "mantHuir": "huir", "mantRodear": "rodear"}[op]
+			ai["mant_t"] = 0.9 + randf() * 0.9 if ai["mant_plan"] == "rodear" else 1.2 + randf() * 1.4
 	elif op == "cargar":
 		habs.activar_c(e)
 	elif op == "distC":
@@ -1626,6 +1696,14 @@ func _flinch(f: C2Luchador, dt: float) -> void:
 
 
 func aterrizar(f: C2Luchador, vz: float) -> void:
+	if f.losa_caida:
+		f.losa_caida = false
+		shake(0.4)
+		habs.v_polvo(f.position, 12, 1.6)
+		for x in rivales(f):
+			if alive(x) and hd(x.position, f.position) < 3.5:
+				habs.herir(f, x, 20.0, {"stun": 1.0})
+				tag(x, "ATURDIDO", habs.TIERRA_C)
 	f.aire_n = 0
 	if f.dead:
 		return
@@ -1655,6 +1733,15 @@ func aterrizar(f: C2Luchador, vz: float) -> void:
 
 
 func animar(f: C2Luchador, dt: float) -> void:
+	if f.manten != null:
+		if f.el in ["rayo", "aire"]:
+			f.play("Aire_M_Correr", 0.12)
+			f.m.set_ts(1.5)
+		elif f.el == "fuego":
+			f.play("L_Vuelo", 0.2)
+		elif f.el == "tierra":
+			f.play("Aire_M_Guardia", 0.2)
+		return
 	if f.dead or f.atk != null or ocupado(f) or f.dash != null or forc != null and f in forc["p"]:
 		return
 	if not f.on_ground:
@@ -1835,6 +1922,12 @@ func tick(dt0: float) -> void:
 		lento -= dt
 		dt *= 0.3
 	t_now += dt
+	if ultis.activo():
+		ultis.paso(dt)
+		habs.tick(dt)
+		_tick_fx(dt)
+		hud.tick(dt)
+		return
 	tick_forc(dt)
 	tick_cuenta(dt)
 	if cuenta > 0.0:
@@ -1863,6 +1956,7 @@ func tick(dt0: float) -> void:
 		actualizar(f, dt)
 		habs.tick_sx(f, dt)
 		habs.tick_c(f, dt)
+		habs.tick_manten(f, dt)
 	separar()
 	_tick_fx(dt)
 	camara(dt)

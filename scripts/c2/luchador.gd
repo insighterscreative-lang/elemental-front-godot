@@ -79,6 +79,10 @@ var luz_t := 0.0
 var luz_lt := -9.0
 var luz_stack := 0
 var roca_t := -9.0
+var ult_prev := 0.0
+var ult_win = null
+var manten = null
+var losa_caida := false
 var sombra_t := -9.0
 
 
