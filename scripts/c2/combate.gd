@@ -1,0 +1,1708 @@
+class_name Combate2
+extends Node3D
+
+const SPD := 1.5
+const VIDA := 450.0
+const VIDA0 := 300.0
+const EN_MAX := 100.0
+const EN_REGEN := 5.0
+const C_GOLPES := 10
+const CCD := 22.0
+const ULT_MAX := 100.0
+const STUN_POST := 1.1
+const ELEMS := ["rayo", "fuego", "tierra", "aire", "luz", "oscuridad"]
+const NOM := {"rayo": "RAYO", "fuego": "FUEGO", "tierra": "TIERRA", "aire": "AIRE", "luz": "LUZ", "oscuridad": "OSCURIDAD"}
+# combo de espada: [clip, golpes (s), area]
+const A := [
+	[["Aire_K_slash", [0.37]], ["Aire_K_slash_5", [0.33]], ["Aire_K_attack_4", [0.35]], ["Aire_K_slash_3", [0.35]]],
+	[["Aire_K_attack_2", [0.38]], ["Aire_K_attack_3", [0.4]], ["Aire_K_slash_4", [0.32, 1.12]]],
+	[["Aire_K_slash_2", [0.33, 0.9]], ["Aire_K_GS_high_spin_attack", [0.35, 0.65], true], ["Aire_K_GS_slide_attack", [0.27, 0.83]]],
+	[["Aire_K_attack", [0.5], true], ["Aire_K_GS_jump_attack", [0.3, 0.87]]],
+]
+const RITMO := {"Aire_K_attack": {"w": 1.45, "r": 1.4}, "Aire_K_attack_2": {"r": 1.28}, "Aire_K_slash_4": {"g": 1.75}, "Aire_K_slash_2": {"g": 1.35}, "Aire_K_GS_jump_attack": {"g": 1.35}, "Aire_K_GS_slide_attack": {"g": 1.35}}
+const DIF := {
+	"facil": {"perf": 0.03, "rep": 0.1, "bloq": 0.28, "esq": 0.14, "hab": [4.5, 6.0], "lead": 0.1},
+	"normal": {"perf": 0.08, "rep": 0.17, "bloq": 0.36, "esq": 0.2, "hab": [3.0, 4.0], "lead": 0.0},
+	"dificil": {"perf": 0.13, "rep": 0.25, "bloq": 0.42, "esq": 0.24, "hab": [2.0, 3.0], "lead": -0.04},
+}
+const DASH := {
+	"rayo": {"d": 6.0, "t": 0.22, "c": 0.22}, "fuego": {"d": 6.0, "t": 0.45, "c": 0.26, "h": 1.4}, "tierra": {"d": 6.5, "t": 0.5, "c": 0.3, "h": 1.8},
+	"aire": {"d": 5.2, "t": 0.3, "c": 0.22, "h": 0.5}, "luz": {"d": 2.4, "t": 0.22, "c": 0.15}, "oscuridad": {"d": 5.6, "t": 0.42, "c": 0.3, "sombra": true},
+}
+const MEL := {"fuego": 1.08, "rayo": 1.32, "tierra": 1.05, "aire": 1.0, "luz": 0.8, "oscuridad": 0.95}
+const MANT := {"fuego": 12.5, "rayo": 13.0, "oscuridad": 9.0, "aire": 10.5, "tierra": 7.5, "luz": 0.0}
+
+var game
+var modo := "duelo"
+var dif := "normal"
+var P: C2Luchador
+var EN: Array = []
+var t_now := 0.0
+var hs := 0.0
+var lento := 0.0
+var sk := 0.0
+var cam_punch := 0.0
+var cuenta := 0.0
+var cuenta_n := 0
+var forc = null
+var turno = null
+var lock = null
+var fijo := false
+var cerca := false
+var cam: Camera3D
+var cam_yaw := PI
+var cam_pitch := 0.12
+var cam_lado := 1.0
+var cam_mira = null
+var rmb := false
+var lmb_q := 0.0
+var rg_q := 0.0
+var last_w := -9.0
+var sprint := false
+var RM := {}
+var DUR := {}
+var arena_r := 28.0
+var obst: Array = []
+var fin := false
+var fin_t := 0.0
+var hud: C2Hud
+var tags: Array = []
+var _fx: Array = []
+
+
+func start(g, el: String, riv: String, md := "duelo", dificultad := "normal") -> void:
+	game = g
+	modo = md
+	dif = dificultad
+	var f := FileAccess.open("res://assets/models/c2/meta.json", FileAccess.READ)
+	var j = JSON.parse_string(f.get_as_text())
+	for c in j["clips"]:
+		DUR[c[0]] = float(c[1])
+	for k in j["rm"]:
+		RM[k] = j["rm"][k]
+	arena_r = maxf(8.0, float(Game.arena_r) - 1.3)
+	if g and g.map and g.map.get("colliders") != null:
+		for c in g.map.colliders:
+			obst.append({"p": Vector3(c["x"], 0, c["z"]), "r": float(c["r"]) + 0.35})
+	cam = Camera3D.new()
+	cam.fov = 62
+	cam.near = 0.05
+	cam.far = 1500.0
+	add_child(cam)
+	cam.current = true
+	hud = C2Hud.new()
+	add_child(hud)
+	var c0 := Vector3.ZERO
+	for i in 40:
+		var libre := true
+		for o in obst:
+			if hd(o["p"], c0) < o["r"] + 4.5:
+				libre = false
+		if libre:
+			break
+		c0.z += 1.0
+	P = _nuevo(el, true, false)
+	P.position = c0 + Vector3(0, 0, 3)
+	P.yaw = PI
+	cam_yaw = PI
+	var n := 3 if modo == "multitud" else 1
+	for i in n:
+		var e := _nuevo(riv, false, riv == el)
+		var a := 0.0 if n == 1 else (i - 1) * 1.1
+		e.position = c0 + Vector3(sin(a) * 3.6, 0, 3.0 - cos(a) * 3.6 - 3.0)
+		e.yaw = 0.0
+		if modo == "practica":
+			e.pasivo = true
+			e.inmortal = true
+		EN.append(e)
+	lock = EN[0] if n == 1 else null
+	hud.setup(self)
+	evento("DUELO" if modo == "duelo" else "PRÁCTICA" if modo == "practica" else "MULTITUD", Color("9ff3df"))
+	if modo != "practica":
+		empezar_cuenta()
+	cam.global_position = c0 + Vector3(0, 3, 8)
+
+
+func _nuevo(el: String, jug: bool, tinte: bool) -> C2Luchador:
+	var x := C2Luchador.new()
+	add_child(x)
+	x.setup(el, jug, tinte)
+	x.hp = VIDA
+	x.ai = {"t": randf() * 2.0, "strafe": 1.0 if randf() < 0.5 else -1.0, "next_atk": 1.5 + randf() * 2.0}
+	x.play("Aire_M_Guardia")
+	return x
+
+
+func cleanup() -> void:
+	cleanup_tap()
+	queue_free()
+
+
+# ---------------- utilidades ----------------
+func hd(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+func flat(v: Vector3) -> Vector3:
+	return Vector3(v.x, 0, v.z)
+
+
+func lerp_ang(a: float, b: float, t: float) -> float:
+	return a + wrapf(b - a, -PI, PI) * t
+
+
+func yaw_a(f: C2Luchador, p: Vector3) -> float:
+	return atan2(p.x - f.position.x, p.z - f.position.z)
+
+
+func alive(x) -> bool:
+	return x != null and is_instance_valid(x) and not x.dead
+
+
+func LK():
+	return lock if fijo and cerca and alive(lock) else null
+
+
+func ocupado(f: C2Luchador) -> bool:
+	return f.dead or f.st in ["aire", "stun", "parried", "broken", "hit", "down", "cast"]
+
+
+func rivales(f: C2Luchador) -> Array:
+	if f.jug:
+		return EN.filter(func(e): return not e.dead)
+	return [] if P.dead else [P]
+
+
+func todos() -> Array:
+	var L: Array = [P]
+	L.append_array(EN)
+	return L
+
+
+func en_combate(f: C2Luchador) -> bool:
+	if f.atk != null or f.guard or t_now - f.t_combate < 2.5:
+		return true
+	if f.jug:
+		if LK() != null:
+			return true
+		for e in EN:
+			if not e.dead and e.position.distance_to(f.position) < 10.0:
+				return true
+		return false
+	return not P.dead and P.position.distance_to(f.position) < 7.5
+
+
+func cercano_r(f: C2Luchador, r: float):
+	var b = null
+	var bd := r
+	for e in EN:
+		if e.dead:
+			continue
+		var d: float = e.position.distance_to(f.position)
+		if d < bd:
+			bd = d
+			b = e
+	return b
+
+
+func dif_de() -> Dictionary:
+	return DIF["normal"] if P.bot else DIF.get(dif, DIF["normal"])
+
+
+func shake(a: float) -> void:
+	sk = maxf(sk, a)
+
+
+func parar(t: float) -> void:
+	hs = maxf(hs, t)
+
+
+func evento(txt: String, c: Color, dur := 0.9) -> void:
+	if hud:
+		hud.evento(txt, c, dur)
+
+
+func tag(x: C2Luchador, txt: String, c := Color.WHITE) -> void:
+	var l := Label3D.new()
+	l.text = txt
+	l.modulate = c
+	l.outline_modulate = Color(0, 0, 0, 0.8)
+	l.font_size = 40
+	l.outline_size = 8
+	l.pixel_size = 0.006
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	add_child(l)
+	l.global_position = x.position + Vector3(0, 2.4, 0)
+	tags.append({"n": l, "t": 1.1, "o": x})
+
+
+func ganar_en(f: C2Luchador, v: float) -> void:
+	if f and not f.dead:
+		f.en = minf(EN_MAX, f.en + v)
+
+
+func sumar_c(f: C2Luchador) -> void:
+	if f == null or f.dead or f.modo_c != "":
+		return
+	f.c_hits = mini(C_GOLPES, f.c_hits + 1)
+	f.cds["C"] = 0.0 if f.c_hits >= C_GOLPES else CCD * (1.0 - float(f.c_hits) / C_GOLPES) + 0.01
+	if f.c_hits == C_GOLPES and f.jug:
+		evento("C LISTA", Color("9ff3df"), 0.6)
+
+
+func fijar_ult(f: C2Luchador, v: float) -> void:
+	f.ult_c = clampf(v, 0.0, ULT_MAX)
+	f.cds["R"] = 0.0 if f.ult_c >= ULT_MAX else 35.0 * (1.0 - f.ult_c / ULT_MAX) + 0.01
+
+
+func carga_impacto(C: C2Luchador, x: C2Luchador, d: float) -> void:
+	if d <= 0.0:
+		return
+	if C and C != x and not C.dead:
+		fijar_ult(C, C.ult_c + d * 0.27 + 0.7)
+	if x and not x.dead:
+		fijar_ult(x, x.ult_c + d * 0.15)
+
+
+func empujar(x: C2Luchador, v: Vector3, up := 0.0) -> void:
+	x.vel += flat(v)
+	if up > 0.0:
+		x.vy = maxf(x.vy, up)
+		x.on_ground = false
+
+
+# ---------------- efectos ----------------
+func chispa(p: Vector3, c: Color, s := 1.0) -> void:
+	var g := Node3D.new()
+	add_child(g)
+	g.global_position = p
+	var mt := StandardMaterial3D.new()
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mt.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mt.albedo_color = Color(1, 1, 1).lerp(c, 0.4)
+	mt.no_depth_test = false
+	for i in 9:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		var L := (0.25 + randf() * 0.35) * s
+		bm.size = Vector3(0.018 * s, 0.018 * s, L)
+		mi.mesh = bm
+		mi.material_override = mt
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var d := Vector3(randf() - 0.5, randf() - 0.35, randf() - 0.5).normalized()
+		g.add_child(mi)
+		mi.position = d * L * 0.6
+		mi.look_at_from_position(mi.position, mi.position + d, Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT)
+	_fx.append({"n": g, "t": 0.0, "T": 0.28, "k": "chispa", "mt": mt})
+	if s > 0.8:
+		var l := OmniLight3D.new()
+		l.light_color = c
+		l.light_energy = 2.0 * s
+		l.omni_range = 4.0
+		g.add_child(l)
+
+
+func _tick_fx(dt: float) -> void:
+	for i in range(_fx.size() - 1, -1, -1):
+		var x: Dictionary = _fx[i]
+		x["t"] += dt
+		var u: float = x["t"] / x["T"]
+		if u >= 1.0 or not is_instance_valid(x["n"]):
+			if is_instance_valid(x["n"]):
+				x["n"].queue_free()
+			_fx.remove_at(i)
+			continue
+		if x["k"] == "chispa":
+			(x["n"] as Node3D).scale = Vector3.ONE * (0.6 + u * 0.9)
+			(x["mt"] as StandardMaterial3D).albedo_color.a = 1.0 - u
+	for i in range(tags.size() - 1, -1, -1):
+		var T: Dictionary = tags[i]
+		T["t"] -= dt
+		var l: Label3D = T["n"]
+		if T["t"] <= 0.0:
+			l.queue_free()
+			tags.remove_at(i)
+			continue
+		if is_instance_valid(T["o"]):
+			l.global_position = T["o"].position + Vector3(0, 2.4 + (1.1 - T["t"]) * 0.5, 0)
+		l.modulate.a = minf(1.0, T["t"] * 3.0)
+
+
+# ---------------- acciones ----------------
+func poner_guardia(f: C2Luchador, on: bool) -> void:
+	if on and (f.atk != null or ocupado(f) or f.dash != null):
+		return
+	if on and not f.guard:
+		f.g_set_t = t_now - (9.0 if t_now - f.g_prev < 0.45 else 0.0)
+		f.g_prev = t_now
+	if on:
+		f.t_combate = t_now
+	f.guard = on
+
+
+func esquive_perfecto(o: C2Luchador, f: C2Luchador, a: Dictionary) -> void:
+	a["esqP"] = true
+	o.counter = 1.0
+	ganar_en(o, 15)
+	if o.jug or f.jug:
+		lento = maxf(lento, 0.35)
+	chispa(o.ctr(), Color.WHITE, 2.2)
+	if o.jug:
+		evento("ESQUIVE PERFECTO · CONTRAATACA", Color("9ff3df"), 0.8)
+
+
+func puede_cancelar(f: C2Luchador) -> bool:
+	var a = f.atk
+	return a != null and (a["hits"] as Array).is_empty() and a["t"] > a["ultimo"] + 0.08
+
+
+func atacar(f: C2Luchador, dash_atk := false) -> bool:
+	if cuenta > 0.0:
+		return false
+	if f.atk == null:
+		f.atk_ts = f.atk_ts.filter(func(t): return t_now - t < 4.0)
+		f.atk_ts.append(t_now)
+	if f.dash != null:
+		f.dash["atk"] = true
+		return false
+	if puede_cancelar(f):
+		f.atk = null
+		f.lunge = null
+	if f.dead or f.atk != null or ocupado(f):
+		return false
+	var tgt = (LK() if LK() != null else objetivo_atq(f)) if f.jug else P
+	if f.persigue != null and t_now < f.persigue["t"] and alive(f.persigue["o"]) and f.on_ground and not dash_atk:
+		var o: C2Luchador = f.persigue["o"]
+		f.persigue = null
+		if o.position.distance_to(f.position) > 2.4:
+			perseguir(f, o)
+			return true
+	var name := ""
+	var hits: Array = []
+	var aereo := false
+	var remate := false
+	var area := false
+	var rt = null
+	if not f.on_ground:
+		var k := f.aire_n
+		if k > 2:
+			return false
+		name = ["Aire_M_Aereo1", "Aire_M_Aereo2", "Aire_M_RemateAbajo"][k]
+		hits = [[0.167], [0.167], [0.244]][k].duplicate()
+		f.aire_n = k + 1
+		aereo = true
+		remate = k == 2
+	else:
+		if t_now > f.combo_t:
+			f.combo = 0
+		var i := f.combo % A.size()
+		if f.counter > 0.0:
+			var v: Array = A[2][1]
+			name = v[0]
+			hits = [v[1][0]]
+		else:
+			var v := f.pick(i, A)
+			name = v[0]
+			hits = (v[1] as Array).duplicate()
+			area = v.size() > 2 and v[2]
+			rt = RITMO.get(name, null)
+		f.combo += 1
+	if tgt != null and f.dash == null:
+		f.yaw = yaw_a(f, tgt.position)
+	f.guard = false
+	var crit: bool = tgt != null and tgt.st == "stun" and tgt.post >= 100.0
+	var cont := f.counter > 0.0
+	f.atk = {"name": name, "fin": false, "lanza": false, "aereo": aereo, "remate": remate, "hits": hits, "ultimo": hits[hits.size() - 1], "area": area, "t": 0.0,
+		"wu": 0.0 if aereo or dash_atk else maxf(0.0, hits[0] - 0.13), "wk": 1.0 if f.jug else 0.7, "h0": hits[0], "gl": false, "dur": DUR.get(name, 1.0),
+		"dashAtk": dash_atk, "crit": crit, "cont": cont, "red": false, "tgt": tgt, "rt": rt, "aviso": 0}
+	f.play(name, 0.06, SPD, true)
+	Sfx.swing(false, "espada")
+	f.combo_t = t_now + f.atk["dur"] / SPD + 0.7
+	f.t_combate = t_now
+	f.counter = 0.0
+	if alive(tgt):
+		var d: Vector3 = tgt.position - f.position
+		var dy := d.y
+		d.y = 0
+		var dl := d.length()
+		if dl > 1.5 and dl < 5.5 and absf(dy) < 2.0:
+			f.lunge = {"dir": d.normalized(), "rest": dl - 1.35, "t": 0.0, "dur": maxf(0.1, minf(0.24, hits[0] / SPD * 0.85))}
+	if f.lunge == null and not aereo and (not alive(tgt) or tgt.position.distance_to(f.position) > 1.25):
+		f.lunge = {"dir": f.fwd(), "rest": 0.8, "t": 0.0, "dur": 0.18}
+	if not f.jug and (dash_atk or f.combo % A.size() == 0):
+		f.atk["aviso"] = 1
+	if f.jug and dash_atk:
+		evento("GOLPE DE ACERCAMIENTO", C2Modelo.COL[f.el])
+	return true
+
+
+func patada(f: C2Luchador) -> bool:
+	if cuenta > 0.0:
+		return false
+	if puede_cancelar(f):
+		f.atk = null
+		f.lunge = null
+	if f.dead or f.atk != null or f.dash != null or ocupado(f) or not f.on_ground:
+		return false
+	var name := "Aire_K_kick"
+	var tgt = (LK() if LK() != null else objetivo_atq(f)) if f.jug else P
+	if tgt != null:
+		f.yaw = yaw_a(f, tgt.position)
+	f.guard = false
+	f.atk = {"name": name, "fin": true, "lanza": false, "aereo": false, "remate": false, "hits": [0.53], "ultimo": 0.53, "area": false, "t": 0.0, "wu": 0.0, "wk": 1.0, "h0": 0.53, "gl": false,
+		"dur": DUR.get(name, 1.17), "dashAtk": false, "crit": false, "cont": false, "red": false, "tgt": tgt, "rt": null, "patada": true, "aviso": 0}
+	f.play(name, 0.06, SPD, true)
+	f.combo_t = 0.0
+	f.combo = 0
+	f.t_combate = t_now
+	if alive(tgt):
+		var d: Vector3 = flat(tgt.position - f.position)
+		var dl := d.length()
+		if dl > 1.4 and dl < 4.0:
+			f.lunge = {"dir": d.normalized(), "rest": dl - 1.2, "t": 0.0, "dur": 0.25}
+	return true
+
+
+func forc_pose(x: C2Luchador, b: float, ini := false) -> void:
+	var w := [1.0 - absf(b), maxf(0.0, b), maxf(0.0, -b)]
+	x.m.pose_mix(["TR_forc_n", "TR_forc_g", "TR_forc_p"], w)
+
+
+func tick_forc(dt: float) -> void:
+	var F = forc
+	if F == null:
+		return
+	F["t"] += dt
+	var a: C2Luchador = F["p"][0]
+	var b: C2Luchador = F["p"][1]
+	if a.dead or b.dead:
+		forc = null
+		a.m.play("Aire_M_Guardia")
+		b.m.play("Aire_M_Guardia")
+		hud.forc(false, 0.0)
+		return
+	for k in 2:
+		var x: C2Luchador = F["p"][k]
+		if not x.jug or x.bot:
+			if randf() < dt * float(x.ai.get("forc_rate", 6.0)):
+				F["n"][k] += 1
+	var mpt: Vector3 = (a.position + b.position) * 0.5 + Vector3(0, 1.3, 0)
+	var d: Vector3 = F["d"]
+	a.yaw = atan2(d.x, d.z)
+	b.yaw = atan2(-d.x, -d.z)
+	a.st_t = maxf(a.st_t, 0.1)
+	b.st_t = maxf(b.st_t, 0.1)
+	var tot: float = F["n"][0] + F["n"][1]
+	var obj := clampf((F["n"][0] - F["n"][1]) / maxf(5.0, tot * 0.6), -1.0, 1.0)
+	F["vis"] += (obj - F["vis"]) * minf(1.0, dt * 5.0)
+	var sh: float = F["vis"] * 0.75
+	a.position = F["c"] + d * (-0.6 + sh)
+	b.position = F["c"] + d * (0.6 + sh)
+	forc_pose(a, F["vis"])
+	forc_pose(b, -F["vis"])
+	if randf() < dt * (6.0 + absf(F["vis"]) * 10.0):
+		chispa(mpt, Color("fff2c0"), 0.5 + absf(F["vis"]))
+	var ji := 0 if a == P else 1 if b == P else -1
+	if ji >= 0:
+		hud.forc(true, F["vis"] if ji == 0 else -F["vis"])
+	if F["t"] < 2.2 and absi(F["n"][0] - F["n"][1]) < 9:
+		return
+	forc = null
+	hud.forc(false, 0.0)
+	var na: int = F["n"][0]
+	var nb: int = F["n"][1]
+	var dir := flat(b.position - a.position).normalized()
+	a.m.play("Aire_M_Guardia", 0.1)
+	b.m.play("Aire_M_Guardia", 0.1)
+	if absi(na - nb) <= 1:
+		a.vel += dir * -7.0
+		b.vel += dir * 7.0
+		a.st = "idle"
+		b.st = "idle"
+		a.st_t = 0.0
+		b.st_t = 0.0
+		if a.jug or b.jug:
+			evento("EMPATE", Color.WHITE, 0.5)
+		return
+	var g: C2Luchador = a if na > nb else b
+	var l: C2Luchador = b if g == a else a
+	g.st = "idle"
+	g.st_t = 0.0
+	g.counter = 1.0
+	l.st = "broken"
+	l.st_t = 0.9
+	l.guard = false
+	l.play("Aire_M_Aturdido", 0.1, 1.3)
+	l.vel += flat(l.position - g.position).normalized() * 6.0
+	parar(0.12)
+	shake(0.3)
+	chispa(mpt, Color.WHITE, 2.0)
+	if g.jug or l.jug:
+		evento("¡GANAS EL FORCEJEO! · CONTRAATACA" if g.jug else "PIERDES EL FORCEJEO", Color("9ff3df") if g.jug else Color("f2453a"), 0.9)
+
+
+func romper_combo(o: C2Luchador) -> bool:
+	if o.dead or o.st != "hit" or o.racha < 4 or o.g_hp < 40.0 or t_now - o.racha_t > 1.2:
+		return false
+	o.g_hp -= 40.0
+	o.racha = 0
+	o.st = "idle"
+	o.st_t = 0.0
+	o.inv = 0.35
+	o.hit_fl = 0.0
+	for f in rivales(o):
+		if alive(f) and hd(f.position, o.position) < 3.5:
+			f.atk = null
+			f.lunge = null
+			f.st = "parried"
+			f.st_t = 0.5
+			f.play("Aire_M_Choque", 0.05, 1.0, true)
+			empujar(f, flat(f.position - o.position).normalized() * 10.0)
+	chispa(o.ctr(), C2Modelo.COL[o.el], 1.6)
+	shake(0.25)
+	o.play("Aire_M_Guardia", 0.1)
+	if o.jug or o == lock:
+		evento("COMBO ROTO", Color("bfe9ff"), 0.7)
+	return true
+
+
+func perseguir(f: C2Luchador, o: C2Luchador) -> void:
+	var d := flat(o.position - f.position)
+	var dl := d.length()
+	f.guard = false
+	f.atk = null
+	f.dash = {"dir": d.normalized(), "t": 0.0, "D": {"d": dl - 1.4, "t": minf(0.3, 0.1 + dl * 0.025), "c": 0.0}, "from": f.position, "atk": true, "clip": "Arrancada", "pers": true}
+	f.yaw = atan2(f.dash["dir"].x, f.dash["dir"].z)
+	f.play("Aire_M_Arrancada", 0.04, 1.8, true)
+	f.inv = 0.2
+	shake(0.1)
+	if f.jug:
+		evento("PERSECUCIÓN", C2Modelo.COL[f.el], 0.5)
+
+
+func choque(f: C2Luchador, o: C2Luchador) -> void:
+	for x in [f, o]:
+		x.atk = null
+		x.lunge = null
+		x.dash = null
+		x.guard = false
+		x.st = "parried"
+		x.st_t = 2.4
+		x.vel = Vector3.ZERO
+		forc_pose(x, 0.0, true)
+	var d := flat(o.position - f.position).normalized()
+	var mid := flat((f.position + o.position) * 0.5)
+	f.position = mid - d * 0.6
+	o.position = mid + d * 0.6
+	forc = {"p": [f, o], "n": [0, 0], "t": 0.0, "c": mid, "d": d, "vis": 0.0}
+	var mpt := (f.position + o.position) * 0.5 + Vector3(0, 1.3, 0)
+	chispa(mpt, Color.WHITE, 2.4)
+	parar(0.14)
+	shake(0.35)
+	cam_punch = -7.0
+	Sfx.play("block")
+	if f.jug or o.jug:
+		evento("¡FORCEJEO! · PULSA ATAQUE", Color.WHITE, 1.0)
+
+
+func objetivo_atq(f: C2Luchador):
+	var vivos := EN.filter(func(e): return not e.dead and e.position.distance_to(f.position) < 7.0)
+	if vivos.size() < 2:
+		return cercano_r(f, 6.0)
+	var w := -cam.global_transform.basis.z
+	w.y = 0
+	w = w.normalized()
+	var iv := dir_input()
+	if _mueve_teclas():
+		var r := Vector3(-w.z, 0, w.x)
+		w = (w * iv.z + r * iv.x).normalized()
+	var b = null
+	var bs := 1e9
+	for e in vivos:
+		var d := flat(e.position - f.position)
+		var L := d.length()
+		var sc := L - 4.0 * (d.normalized().dot(w) if L > 0.01 else 0.0)
+		if sc < bs:
+			bs = sc
+			b = e
+	return b
+
+
+func saltar(f: C2Luchador) -> void:
+	if f.atk != null and not puede_cancelar(f):
+		f.buf_salto = t_now + 0.4
+		return
+	f.buf_salto = 0.0
+	if puede_cancelar(f):
+		f.atk = null
+	if not f.on_ground or ocupado(f) or f.atk != null or f.dash != null:
+		return
+	f.vy = 10.5 if f.el == "aire" else 9.0
+	if f.lanz_o != null and t_now - f.lanz_t < 1.3 and alive(f.lanz_o):
+		var o: C2Luchador = f.lanz_o
+		var d := flat(o.position - f.position)
+		f.vel = d * 1.7
+		f.vy = 12.5
+		f.yaw = atan2(d.x, d.z)
+		f.lanz_o = null
+		if f.jug:
+			evento("¡TRAS ÉL!", Color("9ff3df"), 0.5)
+	f.salto_v = not (f.mov != null and Vector2(f.mov.x, f.mov.z).length() > 0.5) and Vector2(f.vel.x, f.vel.z).length() < 1.5
+	f.on_ground = false
+	f.aire = 0.0
+	f.rec = 0.2
+	f.play("Aire_M_SaltoInicio", 0.05, 1.6, true)
+	Sfx.play("jump")
+
+
+func dashear(f: C2Luchador, dir: Vector3, agacha := false) -> void:
+	if cuenta > 0.0:
+		return
+	if puede_cancelar(f):
+		f.atk = null
+		f.lunge = null
+	if f.atk != null and not f.atk["aereo"]:
+		f.atk = null
+		f.lunge = null
+	if f.dash != null or ocupado(f) or f.atk != null:
+		return
+	if not f.on_ground and not f.el in ["oscuridad", "fuego", "aire"]:
+		return
+	if agacha and f.on_ground:
+		if f.est < 0.15:
+			return
+		f.est -= 0.15
+		f.guard = false
+		f.dash = {"dir": Vector3.ZERO, "t": 0.0, "D": {"t": 0.42, "d": 0.0, "c": 0.15}, "from": f.position, "atk": false, "clip": "agachado"}
+		f.ult_esq = t_now
+		f.inv = 0.32
+		f.play("TR_agachado", 0.05, 1.0, true)
+		return
+	var D: Dictionary = DASH[f.el]
+	if f.est < D["c"]:
+		return
+	f.est -= D["c"]
+	f.guard = false
+	f.dash = {"dir": dir, "t": 0.0, "D": D, "from": f.position, "atk": false}
+	f.ult_esq = t_now
+	var fw := f.fwd()
+	var rt := Vector3(-fw.z, 0, fw.x)
+	var a := dir.dot(fw)
+	var b := dir.dot(rt)
+	var c := ("Arrancada" if a >= 0.0 else "SaltoAtras") if absf(a) >= absf(b) else ("EsquiveDer" if b > 0.0 else "EsquiveIzq")
+	if f.el == "fuego":
+		f.dash["clip"] = "Arrancada"
+		f.yaw = atan2(dir.x, dir.z)
+		f.play("L_Impulso", 0.05, 1.0, true)
+	else:
+		f.dash["clip"] = c
+		f.play("Aire_M_" + c, 0.04, clampf((0.36 if c == "Arrancada" else 0.37) / (D["t"] + 0.06), 0.8, 2.2), true)
+	shake(0.06)
+	f.inv = D["t"] + 0.05 if D.get("sombra", false) else 0.25
+	Sfx.play("dash")
+
+
+func romper_si_hace(o: C2Luchador) -> void:
+	if o.g_hp <= 0.0:
+		o.g_hp = 0.0
+		o.guard = false
+		o.st = "broken"
+		o.st_t = 1.2
+		o.play("Aire_M_Aturdido", 0.1, 1.3)
+		shake(0.15)
+		if o == lock or o.jug:
+			evento("GUARDIA ROTA", Color("f2453a"))
+
+
+func revisar_postura(o: C2Luchador) -> void:
+	if o.post >= 100.0 and o.st != "stun" and not o.dead:
+		o.post = 100.0
+		o.st = "stun"
+		o.st_t = STUN_POST
+		o.atk = null
+		o.guard = false
+		o.play("Aire_M_Aturdido", 0.1)
+		evento("TU POSTURA SE ROMPIÓ" if o.jug else "POSTURA ROTA", Color("ffd24a"))
+
+
+func revisar_muerte(o: C2Luchador) -> void:
+	if o.inmortal and o.hp <= 0.0:
+		o.hp = VIDA
+		return
+	if o.hp <= 0.0 and not o.dead:
+		o.hp = 0.0
+		o.dead = true
+		o.st = "down"
+		o.atk = null
+		o.guard = false
+		o.play("Aire_M_Muerte" if randf() < 0.5 else "Aire_M_Muerte2", 0.08, 1.0, true)
+		Sfx.play("die")
+		if lock == o:
+			lock = null
+		if o.jug:
+			evento("DERROTA", Color("f2453a"))
+			envainar(EN.filter(func(e): return not e.dead).front() if EN.any(func(e): return not e.dead) else null)
+			_terminar(false)
+		elif EN.all(func(e): return e.dead):
+			evento("VICTORIA", Color("9ff3df"))
+			envainar(P)
+			_terminar(true)
+
+
+func _terminar(gano: bool) -> void:
+	if fin:
+		return
+	fin = true
+	fin_t = 3.2
+	set_meta("gano", gano)
+
+
+func envainar(f) -> void:
+	if not alive(f):
+		return
+	await get_tree().create_timer(0.9).timeout
+	if not alive(f):
+		return
+	f.atk = null
+	f.lunge = null
+	f.guard = false
+	f.mov = null
+	f.st = "cast"
+	f.st_t = 99.0
+	f.play("TR_envaina1", 0.25, 1.0, true)
+	await get_tree().create_timer(0.65).timeout
+	if alive(f):
+		f.play("TR_envaina2", 0.35, 1.0, true)
+
+
+func golpeado(o: C2Luchador, de: C2Luchador, fuerte: bool, a: Dictionary) -> void:
+	if o.dead:
+		return
+	var dir := flat(o.position - de.position).normalized()
+	o.hit_fl = 0.15
+	o.atk = null
+	o.lunge = null
+	o.guard = false
+	o.dash = null
+	o.m.visible = true
+	o.t_combate = t_now
+	o.racha = o.racha + 1 if t_now - o.racha_t < 1.2 else 1
+	o.racha_t = t_now
+	if o.jug or de.jug:
+		cam_punch = minf(cam_punch, -4.0)
+	if a.get("lanza", false):
+		o.st = "aire"
+		o.st_t = 3.0
+		o.vy = 9.5
+		o.on_ground = false
+		o.vel = dir * 1.2
+		o.yaw = atan2(-dir.x, -dir.z)
+		o.play("Aire_M_Elevado", 0.04, 1.0, true)
+		de.lanz_o = o
+		de.lanz_t = t_now
+		parar(0.1)
+		shake(0.35)
+		cam_punch = 8.0
+		return
+	if a.get("remate", false):
+		o.st = "aire"
+		o.st_t = 3.0
+		o.vy = -17.0
+		o.on_ground = false
+		de.vy = -12.0
+		parar(0.12)
+		shake(0.4)
+		return
+	if not o.on_ground or o.st == "aire":
+		o.st = "aire"
+		o.st_t = 3.0
+		o.vy = minf(o.vy, 0.0) - 1.0
+		o.vel = dir * 0.8
+		o.play("Aire_M_Elevado", 0.04, 1.0, true)
+		parar(0.06)
+		shake(0.15)
+		return
+	if fuerte:
+		o.st = "hit"
+		o.st_t = 0.95
+		o.vel += dir * 11.0
+		o.vy = maxf(o.vy, 3.2)
+		o.on_ground = false
+		o.yaw = atan2(-dir.x, -dir.z)
+		o.play("Aire_M_Empujado", 0.04, 1.35, true)
+		o.rec = 0.0
+		parar(0.11)
+		shake(0.45)
+	else:
+		if o.st != "stun":
+			o.st = "hit"
+			o.st_t = 0.34
+			o.play("Aire_M_Golpe" if randf() < 0.5 else "Aire_M_Golpe2", 0.04, 1.1, true)
+		o.vel += dir * 3.4
+		parar(0.05)
+		shake(0.12)
+	o.flinch = {"t": 0.0, "k": 1.35 if fuerte else 1.0, "lado": signf(de.fwd().cross(Vector3.UP).dot(dir))}
+
+
+func resolver_golpe(f: C2Luchador) -> void:
+	var a: Dictionary = f.atk
+	var objetivos: Array = []
+	for o in rivales(f):
+		var d: Vector3 = o.position - f.position
+		if absf(d.y) > 1.9:
+			continue
+		d.y = 0
+		var dist := d.length()
+		var rango := 2.6 if a["area"] else 2.5
+		if dist > rango + 0.3:
+			continue
+		if not a["area"] and d.normalized().dot(f.fwd()) < 0.2:
+			continue
+		objetivos.append(o)
+	if not a["area"] and objetivos.size() > 1:
+		objetivos.sort_custom(func(x, y): return x.position.distance_to(f.position) < y.position.distance_to(f.position))
+		objetivos = [objetivos[0]]
+	for o in objetivos:
+		if o.inv > 0.0:
+			if o.dash != null and t_now - o.ult_esq < 0.25 and not a.get("esqP", false):
+				esquive_perfecto(o, f, a)
+			continue
+		if o.atk != null and not (o.atk["hits"] as Array).is_empty() and not a["area"] and not o.atk["area"] and not a["aereo"] and absf(o.atk["hits"][0] - o.atk["t"]) < 0.13 and o.fwd().dot(f.fwd()) < -0.3:
+			choque(f, o)
+			return
+		var pc: Vector3 = o.position + Vector3(0, 1.25, 0)
+		var de_frente := flat(f.position - o.position).normalized().dot(o.fwd()) > 0.15
+		if a.get("patada", false):
+			var dk := flat(o.position - f.position).normalized()
+			empujar(o, dk * (8.0 if o.guard and de_frente else 11.0))
+			shake(0.15)
+			if o.guard and de_frente:
+				tag(o, "APARTADO")
+				continue
+		if o.guard and de_frente and not a["red"] and not a["crit"] and not a["cont"]:
+			if t_now - o.g_set_t <= 0.2:
+				f.atk = null
+				f.st = "parried"
+				f.st_t = 0.7
+				f.post = minf(100.0, f.post + 32.0)
+				f.play("Aire_M_Choque", 0.05, 1.0, true)
+				f.vel += flat(f.position - o.position).normalized() * 6.0
+				parar(0.12)
+				shake(0.25)
+				o.counter = 1.0
+				ganar_en(o, 15)
+				chispa(pc, Color("bff5ff"), 1.6)
+				Sfx.play("block")
+				evento("PARADA · CONTRAATACA" if EN.size() > 1 and o.jug else "PARADA PERFECTA", Color("9ff3df"))
+				revisar_postura(f)
+				return
+			var k := (2.4 if f.charge > 0.0 else 1.0) * (1.6 if a["dashAtk"] else 1.0)
+			var gk := 14.0 * k
+			o.g_hp -= gk
+			o.post = minf(100.0, o.post + 7.0 * k)
+			chispa(pc, Color.WHITE, 0.9)
+			Sfx.play("block")
+			o.vel += flat(o.position - f.position).normalized() * 2.6 * k
+			parar(0.04)
+			shake(0.08)
+			if o.jug or o == lock:
+				evento("BLOQUEADO", Color.WHITE, 0.4)
+			romper_si_hace(o)
+			revisar_postura(o)
+		else:
+			var dmg := 8.0 * (1.4 if f.charge > 0.0 else 1.0)
+			var ps := 18.0 + (14.0 if f.charge > 0.0 else 0.0) + (30.0 if a["dashAtk"] else 0.0)
+			if a["crit"]:
+				dmg = 34.0
+				ps = 0.0
+				evento("GOLPE CRÍTICO", Color("ffd24a"))
+				o.post = 0.0
+				o.st = "idle"
+			if a["cont"]:
+				dmg = 40.0 if EN.size() > 1 else 14.0
+				evento("CONTRAATAQUE", Color("9ff3df"))
+				parar(0.16)
+			if a.get("patada", false):
+				dmg = 6.0
+			dmg *= MEL.get(f.el, 1.0)
+			o.hp -= dmg
+			o.post = minf(100.0, o.post + ps)
+			carga_impacto(f, o, dmg)
+			ganar_en(f, 4)
+			sumar_c(f)
+			Sfx.hit(a["crit"] or a["cont"], "espada")
+			chispa(pc, C2Modelo.COL[f.el] if f.charge > 0.0 else Color("ffd9a0"), 2.0 if a["crit"] else 1.2)
+			var fuerte: bool = f.charge > 0.0 or a["dashAtk"] or a["crit"] or a["cont"] or a["fin"]
+			golpeado(o, f, fuerte, a)
+			if (f.charge > 0.0 or a["crit"] or a["cont"] or a["fin"]) and not a["dashAtk"] and not a["lanza"] and not a["aereo"]:
+				f.persigue = {"o": o, "t": t_now + 1.0}
+			revisar_postura(o)
+			revisar_muerte(o)
+
+
+# ---------------- cuenta ----------------
+func empezar_cuenta(extra := 1.0) -> void:
+	cuenta = 3.0 + extra
+	cuenta_n = 4
+
+
+func tick_cuenta(dt: float) -> void:
+	if cuenta <= 0.0:
+		return
+	cuenta -= dt
+	var n := ceili(cuenta)
+	if n != cuenta_n:
+		cuenta_n = n
+		if n > 0:
+			evento(str(n), Color.WHITE, 1.1)
+		else:
+			evento("¡PELEA!", Color("9ff3df"), 0.8)
+
+
+# ---------------- entrada ----------------
+func _k(code: Key) -> bool:
+	return Input.is_physical_key_pressed(code)
+
+
+func _mueve_teclas() -> bool:
+	return _k(KEY_W) or _k(KEY_A) or _k(KEY_S) or _k(KEY_D)
+
+
+func dir_input() -> Vector3:
+	var v := Vector3((1.0 if _k(KEY_D) else 0.0) - (1.0 if _k(KEY_A) else 0.0), 0, (1.0 if _k(KEY_W) else 0.0) - (1.0 if _k(KEY_S) else 0.0))
+	if v.length_squared() == 0.0:
+		v = Vector3(0, 0, -1)
+	var yw: float = yaw_a(P, lock.position) if LK() != null else cam_yaw
+	return Vector3(v.x * -cos(yw) + v.z * sin(yw), 0, v.x * sin(yw) + v.z * cos(yw)).normalized()
+
+
+func input(e: InputEvent) -> void:
+	if fin or P == null or P.bot:
+		return
+	if e is InputEventKey and e.pressed and not e.echo:
+		var k: Key = e.physical_keycode
+		if k == KEY_W:
+			if t_now - last_w < 0.3:
+				sprint = true
+			last_w = t_now
+		elif k == KEY_SPACE:
+			saltar(P)
+		elif k == KEY_SHIFT:
+			P.shift_t = t_now
+			dashear(P, dir_input(), not _mueve_teclas())
+		elif k == KEY_TAB:
+			fijar()
+			fijo = lock != null
+		elif k == KEY_V:
+			fijo = not fijo
+			if fijo and not alive(lock):
+				lock = cercano_r(P, 40.0)
+			evento("RIVAL FIJADO" if fijo else "MOVIMIENTO LIBRE", Color("9ff3df"))
+	elif e is InputEventKey and not e.pressed:
+		if e.physical_keycode == KEY_W:
+			sprint = false
+		if e.physical_keycode == KEY_SHIFT:
+			P.shift_t = 0.0
+	elif e is InputEventMouseButton:
+		if e.pressed:
+			if e.button_index == MOUSE_BUTTON_LEFT:
+				if forc != null and P in forc["p"]:
+					forc["n"][forc["p"].find(P)] += 1
+				elif rmb:
+					rg_q = 0.3
+				else:
+					lmb_q = 0.3
+			elif e.button_index == MOUSE_BUTTON_RIGHT:
+				if romper_combo(P):
+					rmb = true
+					return
+				rmb = true
+				poner_guardia(P, true)
+			elif e.button_index == MOUSE_BUTTON_MIDDLE:
+				fijar()
+		elif e.button_index == MOUSE_BUTTON_RIGHT:
+			rmb = false
+			poner_guardia(P, false)
+	elif e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var sens: float = float(Game.get("sens")) if Game.get("sens") != null else 1.0
+		cam_yaw -= e.relative.x * 0.0028 * sens
+		cam_pitch = clampf(cam_pitch + e.relative.y * 0.0024 * sens, -0.7, 0.85)
+
+
+func fijar() -> void:
+	if lock != null:
+		lock = null
+		return
+	var best = null
+	var bd := 1e9
+	var fv := Vector3(sin(cam_yaw), 0, cos(cam_yaw))
+	for e in EN:
+		if e.dead:
+			continue
+		var d: Vector3 = e.position - P.position
+		var s: float = d.length() - d.normalized().dot(fv) * 4.0
+		if s < bd:
+			bd = s
+			best = e
+	lock = best
+
+
+func control_jugador(dt: float) -> void:
+	if P.dead:
+		return
+	var mv := Vector3((1.0 if _k(KEY_D) else 0.0) - (1.0 if _k(KEY_A) else 0.0), 0, (1.0 if _k(KEY_W) else 0.0) - (1.0 if _k(KEY_S) else 0.0))
+	P.moving = mv.length_squared() > 0.0
+	if alive(lock):
+		var dl: float = lock.position.distance_to(P.position)
+		cerca = dl < 7.5 if cerca else dl < 6.0
+	else:
+		cerca = false
+	var yaw_ref: float = yaw_a(P, lock.position) if LK() != null else cam_yaw
+	var foco = LK()
+	if foco == null and not sprint and fijo:
+		foco = cercano_r(P, 10.0)
+	if P.moving:
+		mv = mv.normalized()
+		var w := Vector3(mv.x * -cos(yaw_ref) + mv.z * sin(yaw_ref), 0, mv.x * sin(yaw_ref) + mv.z * cos(yaw_ref))
+		var velo := 1.9 if P.guard else (8.2 if sprint and P.est > 0.05 else 2.7 if foco != null else 4.4)
+		P.mov = w * velo
+		if foco == null and P.atk == null and not (P.guard and cercano_r(P, 12.0) != null):
+			P.yaw = lerp_ang(P.yaw, atan2(P.mov.x, P.mov.z), minf(1.0, dt * 12.0))
+		P.huye = (foco != null or P.guard) and mv.z < 0.0
+	else:
+		P.mov = null
+		P.huye = false
+	var cara = foco if foco != null else (cercano_r(P, 12.0) if (not P.moving or P.guard) else null)
+	if cara != null and P.atk == null and P.dash == null:
+		P.yaw = lerp_ang(P.yaw, yaw_a(P, cara.position), minf(1.0, dt * (12.0 if P.moving else 7.0)))
+	if rg_q > 0.0:
+		rg_q -= dt
+		if patada(P):
+			rg_q = 0.0
+	if lmb_q > 0.0:
+		lmb_q -= dt
+		if P.dash != null:
+			P.dash["atk"] = true
+			lmb_q = 0.0
+		elif P.atk == null and not ocupado(P):
+			if atacar(P, false):
+				lmb_q = 0.0
+	if rmb and not P.guard and P.atk == null and not ocupado(P) and P.dash == null:
+		poner_guardia(P, true)
+
+
+# ---------------- IA (mismas capacidades que el jugador) ----------------
+func ia(e: C2Luchador, dt: float, T: C2Luchador) -> void:
+	if e.dead or T.dead or e.pasivo:
+		return
+	var ai := e.ai
+	ai["t"] = ai.get("t", 0.0) + dt
+	ai["calma"] = ai.get("calma", 0.0) + dt
+	ai["pien"] = ai.get("pien", 0.0) - dt
+	var d := flat(T.position - e.position)
+	var dist := d.length()
+	var dir_p := d.normalized()
+	var lat := Vector3(-dir_p.z, 0, dir_p.x) * float(ai.get("strafe", 1.0))
+	var multitud: bool = not e.jug and EN.filter(func(x): return not x.dead).size() >= 2
+	if T.atk != null or e.atk != null or T.st == "hit" or e.st == "hit":
+		ai["calma"] = 0.0
+	if e.atk == null and e.dash == null and not ocupado(e):
+		e.yaw = lerp_ang(e.yaw, atan2(d.x, d.z), minf(1.0, dt * 8.0))
+	if e.st == "hit" and e.racha >= 4 and e.g_hp >= 40.0 and randf() < dt * 4.0:
+		romper_combo(e)
+		return
+	if ocupado(e):
+		return
+	if not ai.has("forc_rate"):
+		ai["forc_rate"] = 5.0 + randf() * 3.0
+	if ai.get("golpe", null) != null:
+		ai["golpe"] -= dt
+		if ai["golpe"] <= 0.0:
+			ai["golpe"] = null
+			if dist < 3.2:
+				atacar(e)
+	var D := dif_de()
+	if T.atk != null and dist < 3.6 and e.atk == null:
+		if ai.get("want", null) != T.atk:
+			ai["want"] = T.atk
+			var r := randf()
+			var mm := 0.6 if multitud else 1.0
+			var ts: Array = T.atk_ts.slice(-4)
+			var iv: Array = []
+			for i in range(1, ts.size()):
+				iv.append(ts[i] - ts[i - 1])
+			var repite: bool = iv.size() >= 2 and (float(iv.max()) - float(iv.min())) < 0.15
+			var pf: float = 0.0 if t_now < ai.get("perf_t", 0.0) else (D["perf"] + (D["rep"] if repite else 0.0)) * mm
+			ai["plan"] = "perfecta" if r < pf else "bloquea" if r < pf + D["bloq"] * mm else "esquiva" if r < pf + (D["bloq"] + D["esq"]) * mm else "falla"
+			if ai["plan"] == "perfecta":
+				ai["perf_t"] = t_now + 3.0
+			ai["lead"] = 0.05 + randf() * 0.12 if ai["plan"] == "perfecta" else maxf(0.05, 0.25 + randf() * 0.3 - D["lead"])
+			if e.guard and ai["plan"] == "perfecta":
+				poner_guardia(e, false)
+		var falta: float = (T.atk["hits"][0] if not (T.atk["hits"] as Array).is_empty() else 0.0) - T.atk["t"]
+		if ai.get("plan", null) != null and ai["plan"] != "falla" and falta <= ai["lead"]:
+			if ai["plan"] == "esquiva" and not multitud and e.est > 0.3 and randf() < 0.35:
+				dashear(e, dir_p, true)
+				ai["plan"] = "hecho"
+			elif ai["plan"] == "esquiva" and not multitud and e.est > 0.3:
+				dashear(e, (lat - dir_p * 0.3).normalized())
+				ai["golpe"] = 0.35
+			elif not e.guard:
+				poner_guardia(e, true)
+			ai["plan"] = null
+	elif T.atk == null and e.guard and randf() < dt * 2.5:
+		poner_guardia(e, false)
+	if e.atk != null or e.dash != null:
+		return
+	var TA = T.atk
+	if TA != null and not TA["aereo"] and (TA["hits"] as Array).is_empty() and TA["t"] > TA["ultimo"] + 0.04 and ai.get("rec_visto", null) != TA and dist < 4.2 and (not multitud or turno == e or turno == null):
+		ai["rec_visto"] = TA
+		if randf() < (0.35 if multitud else 0.7):
+			if e.guard:
+				poner_guardia(e, false)
+			if dist < 2.9:
+				if atacar(e):
+					ai["next_atk"] = 0.45
+			elif e.est > 0.2:
+				dashear(e, dir_p)
+				_luego(0.06, func(): if alive(e): atacar(e, true))
+				ai["next_atk"] = 0.55
+			return
+	if e.guard and (T.atk != null or T.st == "cast") and dist < 4.5:
+		e.mov = lat * 0.8
+		ai["calma"] = 0.0
+		return
+	var expuesto: bool = T.st in ["parried", "broken", "stun", "down"]
+	var puede: bool = not multitud or turno == e or turno == null
+	if expuesto and puede:
+		if e.guard:
+			poner_guardia(e, false)
+		if dist < 2.9:
+			if atacar(e):
+				ai["next_atk"] = 0.5
+		elif dist < 9.0 and e.est > 0.25:
+			dashear(e, dir_p)
+			ai["golpe"] = 0.1
+		else:
+			e.mov = dir_p * 5.2
+		return
+	if not multitud and not (ai.get("guardia_t", 0.0) > t_now):
+		var recientes := e.atk_ts.filter(func(t): return t_now - t < 3.0).size()
+		if ai.get("inter_n", 0) == 0:
+			ai["inter_n"] = 2 + randi() % 3
+		if recientes >= ai["inter_n"] and dist < 3.5 and T.atk == null and randf() < 0.5:
+			ai["guardia_t"] = t_now + 1.5 + randf() * 1.6
+			ai["inter_n"] = 0
+			e.atk_ts = []
+			ai["entrar"] = true
+			ai["strafe"] = 1.0 if randf() < 0.5 else -1.0
+	var en_guardia: bool = ai.get("guardia_t", 0.0) > t_now
+	var presion := 0.0 if en_guardia else minf(1.0, ai["calma"] / 2.2)
+	var quiero := 6.0 if en_guardia else ((1.9 if turno == e else 3.6) if multitud else 2.4 - presion * 0.9)
+	var mv := Vector3.ZERO
+	if dist > quiero + 0.4:
+		mv += dir_p
+	elif dist < quiero - 0.5:
+		mv -= dir_p
+	mv += lat * (1.0 if en_guardia else 0.55 * (1.0 - presion * 0.6))
+	if randf() < dt * 0.5:
+		ai["strafe"] = -float(ai["strafe"])
+	e.mov = mv.normalized() * (1.6 if e.guard else 2.6 + presion * 1.2) if mv.length_squared() > 0.0 else null
+	if dist > 7.5:
+		e.mov = dir_p * 5.2
+		if e.guard:
+			poner_guardia(e, false)
+	ai["next_atk"] = ai.get("next_atk", 1.0) - dt
+	if multitud and turno == null and ai["next_atk"] <= 0.0:
+		turno = e
+		e.warn = {"t": 0.75, "red": randf() < 0.28}
+		ai["next_atk"] = 0.75
+	if e.warn != null:
+		e.warn["t"] -= dt
+		if e.warn["t"] > 0.0:
+			return
+	if ai["pien"] > 0.0:
+		return
+	ai["pien"] = 0.18 + randf() * 0.22
+	var ruido := func() -> float: return (randf() - 0.5) * 0.5
+	var pm := 0.35 if multitud else 1.0
+	var ops: Array = []
+	if puede and ai["next_atk"] <= 0.0 and dist < 2.9 and not en_guardia:
+		ops.append(["atacar", 1.1 + presion + ruido.call()])
+	if puede and dist < 2.4 and T.guard and T.atk == null and not en_guardia:
+		ops.append(["patada", 0.75 + ruido.call()])
+	if puede and dist > 3.4 and dist < 10.0 and e.est > 0.35 and not en_guardia:
+		ops.append(["dashAtk", (0.45 + presion * 0.8 + (0.9 if ai.get("entrar", false) else 0.0) + ruido.call()) * pm])
+	if dist < 3.0 and not e.guard and T.charge > 0.0:
+		ops.append(["cubrir", 0.8 + ruido.call()])
+	if ops.is_empty():
+		return
+	ops.sort_custom(func(x, y): return x[1] > y[1])
+	var op: String = ops[0][0]
+	if ops[0][1] < 0.62:
+		return
+	if op == "atacar":
+		var red: bool = e.warn != null and e.warn["red"]
+		e.warn = null
+		if e.guard:
+			poner_guardia(e, false)
+		if atacar(e):
+			if e.atk != null:
+				e.atk["red"] = red
+			ai["next_atk"] = 2.4 + randf() * 1.5 if multitud else 0.35 + randf() * 0.9
+	elif op == "dashAtk":
+		ai["entrar"] = false
+		if e.guard:
+			poner_guardia(e, false)
+		dashear(e, (dir_p + lat * 0.25).normalized())
+		_luego(0.06, func(): if alive(e): atacar(e, true))
+		ai["next_atk"] = 0.6
+	elif op == "patada":
+		if e.guard:
+			poner_guardia(e, false)
+		patada(e)
+		ai["next_atk"] = 0.5
+	elif op == "cubrir":
+		poner_guardia(e, true)
+
+
+func _luego(t: float, fn: Callable) -> void:
+	await get_tree().create_timer(t).timeout
+	if is_instance_valid(self):
+		fn.call()
+
+
+# ---------------- actualizar luchador ----------------
+func rm_off(name: String, t: float):
+	var M = RM.get(name, null)
+	if M == null:
+		return null
+	var ts: Array = M["ts"]
+	var os: Array = M["os"]
+	if t <= ts[0]:
+		return Vector3(os[0][0], 0, os[0][1])
+	for i in range(1, ts.size()):
+		if t <= ts[i]:
+			var u: float = (t - ts[i - 1]) / maxf(0.0001, ts[i] - ts[i - 1])
+			return Vector3(lerpf(os[i - 1][0], os[i][0], u), 0, lerpf(os[i - 1][1], os[i][1], u))
+	return Vector3(os[os.size() - 1][0], 0, os[os.size() - 1][1])
+
+
+func actualizar(f: C2Luchador, dt: float) -> void:
+	f.inv = maxf(0.0, f.inv - dt)
+	f.rec = maxf(0.0, f.rec - dt)
+	if f.buf_salto > 0.0 and t_now < f.buf_salto and puede_cancelar(f):
+		saltar(f)
+	f.counter = maxf(0.0, f.counter - dt)
+	f.hit_fl = maxf(0.0, f.hit_fl - dt)
+	for k in ["Q", "E", "F"]:
+		f.cds[k] = maxf(0.0, f.cds[k] - dt)
+	f.en = minf(EN_MAX, f.en + dt * EN_REGEN * (1.7 if f.atk == null and not f.guard and f.st != "cast" else 1.0))
+	if f.charge > 0.0:
+		f.charge -= dt
+		f.luz_glow.light_energy = 6.0 + sin(t_now * 12.0) * 2.0
+	else:
+		f.luz_glow.light_energy = 0.0
+	if f.atk == null and f.dash == null:
+		f.est = minf(1.0, f.est + dt * (-0.05 if sprint and f.jug and f.moving else 0.16))
+	if not f.guard:
+		f.g_hp = minf(100.0, f.g_hp + dt * (6.0 if f.huye else 14.0))
+	if f.atk == null and f.st == "idle":
+		f.post = maxf(0.0, f.post - dt * 6.0)
+	if f.st_t > 0.0:
+		f.st_t -= dt
+		if f.st_t <= 0.0 and not f.dead:
+			if f.st == "stun":
+				f.post = 40.0
+			f.st = "idle"
+			f.play("Aire_M_Guardia", 0.2)
+	if f.atk != null:
+		var a: Dictionary = f.atk
+		var R: Dictionary = a["rt"] if a["rt"] != null else {}
+		var wk := 1.0
+		if a["t"] < a["wu"]:
+			wk = a["wk"] * R.get("w", 1.0)
+		elif a["t"] > a["h0"] - 0.1 and a["t"] < a["h0"] + 0.03:
+			wk = 1.45 * R.get("w", 1.0)
+		elif a["t"] > a["ultimo"] + 0.05:
+			wk = 0.82 * R.get("r", 1.0)
+		elif a["t"] > a["h0"] + 0.03 and a["t"] < a["ultimo"] - 0.1:
+			wk = R.get("g", 1.0)
+		a["t"] += dt * SPD * wk
+		f.m.set_ts(SPD * wk)
+		if a.get("aviso", 0) == 1 and a["t"] >= a["h0"] - 0.34:
+			a["aviso"] = 2
+			_aviso_arma(f)
+		if a["aereo"] and alive(a["tgt"]) and not a["tgt"].on_ground and not f.on_ground:
+			var T: C2Luchador = a["tgt"]
+			var kk := minf(1.0, dt * 9.0)
+			var h := flat(T.position - f.position)
+			var hl := h.length()
+			if hl > 1.3:
+				f.position += h.normalized() * (hl - 1.3) * kk
+			f.yaw = yaw_a(f, T.position)
+		if f.lunge != null:
+			var L: Dictionary = f.lunge
+			var stp := minf(dt, L["dur"] - L["t"])
+			if stp > 0.0:
+				f.position += L["dir"] * (L["rest"] / L["dur"] * stp)
+				L["t"] += stp
+			else:
+				f.lunge = null
+		var off = rm_off(a["name"], minf(a["t"], a["dur"]))
+		if off != null:
+			if f.rm_last != null:
+				f.position += (off - f.rm_last).rotated(Vector3.UP, f.yaw)
+			f.rm_last = off
+		while f.atk != null and not (a["hits"] as Array).is_empty() and a["t"] >= a["hits"][0]:
+			a["hits"].pop_front()
+			if a["lanza"]:
+				f.vel += f.fwd() * 1.5
+			resolver_golpe(f)
+		if f.atk != null and a["t"] >= a["dur"]:
+			f.atk = null
+			f.play("Aire_M_Guardia", 0.25)
+			if turno == f:
+				turno = null
+			if not f.jug:
+				f.ai["next_atk"] = maxf(f.ai.get("next_atk", 0.0), 0.4)
+	if f.dash != null:
+		var ds: Dictionary = f.dash
+		var D: Dictionary = ds["D"]
+		ds["t"] += dt
+		var u := minf(1.0, ds["t"] / D["t"])
+		f.position = ds["from"] + ds["dir"] * (D["d"] * (1.0 - (1.0 - u) * (1.0 - u)))
+		if D.has("h"):
+			f.position.y = ds["from"].y + sin(u * PI) * D["h"] * (0.4 if ds["from"].y > 0.05 else 1.0)
+		if LK() == null or not f.jug:
+			if ds.get("clip", "") == "Arrancada":
+				f.yaw = lerp_ang(f.yaw, atan2(ds["dir"].x, ds["dir"].z), 0.3)
+		f.m.visible = not (D.get("sombra", false) and u < 0.95)
+		if u >= 1.0:
+			f.dash = null
+			f.dash_fin = t_now
+			if ds["from"].y > 0.05:
+				f.on_ground = false
+				f.vy = 0.0
+			else:
+				f.position.y = 0.0
+			f.m.visible = true
+			f.rec = 0.2
+			if D.has("h") and ds["from"].y <= 0.05:
+				shake(0.15)
+			if ds["atk"]:
+				atacar(f, true)
+	if f.dash == null:
+		if f.on_ground and f.position.y > 0.01:
+			f.on_ground = false
+		if not f.on_ground:
+			f.aire += dt
+			f.vy -= 18.0 * dt
+			f.position.y += f.vy * dt
+			if f.position.y <= 0.0:
+				var vz := f.vy
+				f.position.y = 0.0
+				f.vy = 0.0
+				f.on_ground = true
+				aterrizar(f, vz)
+		f.position += f.vel * dt
+		f.vel *= maxf(0.0, 1.0 - dt * (5.0 if f.on_ground else 1.2))
+		if f.mov != null and f.atk == null and not ocupado(f):
+			f.position += f.mov * dt
+	var r := Vector2(f.position.x, f.position.z).length()
+	if r > arena_r:
+		f.position.x *= arena_r / r
+		f.position.z *= arena_r / r
+	for k in obst:
+		var dd := flat(f.position - k["p"])
+		var l := dd.length()
+		if l < k["r"] and f.position.y < 2.2 and l > 0.0001:
+			f.position += dd.normalized() * (k["r"] - l)
+	f.rotation = Vector3(0, f.yaw, 0)
+	f.m.avanzar(dt)
+	_flinch(f, dt)
+
+
+func _aviso_arma(f: C2Luchador) -> void:
+	var ms: Array = []
+	for mi in f.m.sw.find_children("*", "MeshInstance3D", true, false):
+		var g := mi as MeshInstance3D
+		var mt := StandardMaterial3D.new()
+		mt.albedo_color = Color("ff2a10")
+		mt.emission_enabled = true
+		mt.emission = Color("ff2a10")
+		mt.emission_energy_multiplier = 2.2
+		g.material_overlay = mt
+		ms.append(g)
+	await get_tree().create_timer(0.42).timeout
+	for g in ms:
+		if is_instance_valid(g):
+			g.material_overlay = null
+
+
+func _flinch(f: C2Luchador, dt: float) -> void:
+	var F = f.flinch
+	if F == null:
+		return
+	F["t"] += dt
+	var u: float = F["t"] / 0.38
+	if u >= 1.0:
+		f.flinch = null
+		return
+	var a: float = F["k"] * sin(minf(1.0, u * 5.0) * PI / 2.0) * pow(1.0 - u, 1.6)
+	for e in [["Spine", 0.22], ["Spine1", 0.22], ["Spine2", 0.2], ["Neck", 0.25], ["Head", 0.3]]:
+		var bi := f.m.skel.find_bone("mixamorig_" + e[0])
+		if bi < 0:
+			continue
+		var q := f.m.skel.get_bone_pose_rotation(bi)
+		q = q * Quaternion(Vector3.RIGHT, -a * e[1]) * Quaternion(Vector3.FORWARD, -a * e[1] * 0.5 * F["lado"])
+		f.m.skel.set_bone_pose_rotation(bi, q)
+
+
+func aterrizar(f: C2Luchador, vz: float) -> void:
+	f.aire_n = 0
+	if f.dead:
+		return
+	if f.st == "aire":
+		f.st = "hit"
+		f.st_t = 0.7
+		f.play("Aire_M_Caida", 0.05, 1.2, true)
+		shake(0.55 if vz < -10.0 else 0.2)
+		if vz < -10.0:
+			parar(0.08)
+			cam_punch = 6.0
+		return
+	if f.atk != null and f.atk["remate"]:
+		shake(0.5)
+		return
+	if f.atk != null and f.atk["aereo"]:
+		f.atk = null
+	if f.st == "hit":
+		return
+	if vz < -7.0 and f.atk == null:
+		f.play("L_Aterrizaje", 0.06, 1.0, true)
+		f.rec = 0.42
+		if f.jug or f == lock:
+			shake(minf(0.5, -vz * 0.04))
+	elif f.atk == null:
+		f.rec = 0.0
+
+
+func animar(f: C2Luchador, dt: float) -> void:
+	if f.dead or f.atk != null or ocupado(f) or f.dash != null or forc != null and f in forc["p"]:
+		return
+	if not f.on_ground:
+		if f.aire > 0.18 and f.rec <= 0.0:
+			var n := "L_SaltoV" if f.salto_v else "Aire_M_SaltoAire"
+			var ln: float = DUR.get(n, 1.0)
+			f.m.play_at(n, clampf((3.0 - f.vy) / 9.0, 0.0, 1.0) * ln, 0.2)
+		return
+	var v: Vector3 = flat(f.mov) if f.mov != null else Vector3.ZERO
+	var sp := v.length()
+	if f.rec > 0.0 and sp < 0.3:
+		return
+	if sp < 0.3:
+		if f.guard:
+			f.play_keep("L_Guardia", 0.15)
+			f.m.play_up("GU_R")
+		else:
+			f.play("Aire_M_Guardia" if en_combate(f) else "Aire_M_Reposo", 0.3)
+			f.m.set_ts(1.0)
+		return
+	if not en_combate(f):
+		var corre := sp > 3.2
+		f.play("Aire_M_Correr" if corre else "Aire_M_Caminar", 0.2)
+		f.m.set_ts(clampf(sp / (5.5 if corre else 1.33), 0.7, 1.4 if corre else 2.1))
+		return
+	var fw := f.fwd()
+	var rt := Vector3(-fw.z, 0, fw.x)
+	var a := v.dot(fw) / sp
+	var b := v.dot(rt) / sp
+	var mn := ""
+	var base := 1.0
+	if sp > 3.5 and a > 0.5:
+		mn = "Correr"
+		base = 5.5
+	elif absf(a) >= absf(b):
+		mn = "Adelante" if a > 0.0 else "Atras"
+		base = 1.33 if a > 0.0 else 1.0
+	else:
+		mn = "Der" if b > 0.0 else "Izq"
+	if f.guard:
+		f.play_keep("L_" + mn, 0.15)
+		f.m.play_up("GU_R")
+	else:
+		f.play("Aire_M_" + mn, 0.15)
+	f.m.set_ts(clampf(sp / base, 0.75, 1.4 if mn == "Correr" else 2.1))
+
+
+func separar() -> void:
+	var all := todos().filter(func(x): return not x.dead)
+	for i in all.size():
+		for j in range(i + 1, all.size()):
+			var a: C2Luchador = all[i]
+			var b: C2Luchador = all[j]
+			var d := flat(b.position - a.position)
+			var l := d.length()
+			if l < 0.85 and l > 0.0001:
+				var p := d * ((0.85 - l) / l / 2.0)
+				a.position -= p
+				b.position += p
+
+
+# ---------------- cámara ----------------
+func foco_cam():
+	if LK() != null:
+		return lock
+	return cercano_r(P, 25.0)
+
+
+func camara(dt: float) -> void:
+	sk = maxf(0.0, sk - dt * 1.8)
+	cam_punch *= maxf(0.0, 1.0 - dt * 5.0)
+	var fov_obj := (74.0 if (P.dash != null or (sprint and P.moving and not P.guard)) else 62.0) + cam_punch
+	cam.fov += (fov_obj - cam.fov) * minf(1.0, dt * 6.0)
+	var cp := cos(cam_pitch)
+	var dir := Vector3(sin(cam_yaw) * cp, -sin(cam_pitch), cos(cam_yaw) * cp)
+	var der := Vector3(-cos(cam_yaw), 0, sin(cam_yaw))
+	var piv := P.position + Vector3(0, 1.55, 0)
+	var p: Vector3
+	var mira: Vector3
+	var F = foco_cam()
+	if F != null:
+		var ax := flat(F.position - P.position)
+		var sep := maxf(0.5, ax.length())
+		ax = ax.normalized()
+		var n := Vector3(-ax.z, 0, ax.x)
+		var mid := P.position.lerp(F.position, 0.45)
+		mid.y = (P.position.y + F.position.y) / 2.0 + 1.1
+		var dist := clampf(4.2 + sep * 0.85, 5.0, 15.0)
+		var Aa := 0.7
+		var c1 := mid - ax * cos(Aa) * dist + n * (cam_lado * sin(Aa) * dist)
+		var c2 := mid - ax * cos(Aa) * dist + n * (-cam_lado * sin(Aa) * dist)
+		if c2.distance_to(cam.global_position) < c1.distance_to(cam.global_position) * 0.6:
+			cam_lado = -cam_lado
+		p = mid - ax * cos(Aa) * dist + n * (cam_lado * sin(Aa) * dist)
+		p.y = mid.y + 0.6 + dist * 0.22 + cam_pitch * 2.0
+		mira = mid
+		cam_yaw = lerp_ang(cam_yaw, atan2(mid.x - p.x, mid.z - p.z), minf(1.0, dt * 6.0))
+	else:
+		p = piv - dir * 3.6 + der * 0.95
+		mira = p + dir * 10.0
+	if forc != null and P in forc["p"]:
+		var Fc: Dictionary = forc
+		var mm: Vector3 = Fc["c"] + Fc["d"] * (Fc["vis"] * 0.75)
+		mm.y = 1.25
+		var lado := Vector3(-Fc["d"].z, 0, Fc["d"].x)
+		var sg := 1.0 if Fc["p"][0] == P else -1.0
+		p = mm + lado * (2.6 * cam_lado) - Fc["d"] * (0.9 * sg)
+		p.y = 1.45
+		mira = mm
+	p.y = maxf(0.35, p.y)
+	var sp := get_world_3d().direct_space_state
+	if sp:
+		var q := PhysicsRayQueryParameters3D.create(mira, p)
+		var hit := sp.intersect_ray(q)
+		if not hit.is_empty():
+			p = hit["position"] + (mira - p).normalized() * 0.3
+	if cam_mira == null:
+		cam.global_position = p
+	_tapar(dt)
+	var kk := 6.0 if forc != null and P in forc["p"] else 4.0 if F != null else 8.0
+	cam.global_position = cam.global_position.lerp(p, minf(1.0, dt * kk))
+	if cam_mira == null:
+		cam_mira = mira
+	else:
+		cam_mira = cam_mira.lerp(mira, minf(1.0, dt * 9.0))
+	if cam.global_position.distance_to(cam_mira) > 0.01:
+		cam.look_at(cam_mira, Vector3.UP)
+	if sk > 0.0:
+		cam.global_position += Vector3((randf() - 0.5) * sk * 0.5, (randf() - 0.5) * sk * 0.5, 0)
+
+
+var _tap: Array = []
+var _tap_t := 0.0
+
+
+## lo que queda entre la cámara y la pelea (copas de árboles, toldos) se oculta mientras estorba
+func _tapar(dt: float) -> void:
+	_tap_t -= dt
+	if _tap_t > 0.0:
+		return
+	_tap_t = 0.2
+	if _tap.is_empty() and game and is_instance_valid(game.map):
+		for g in game.map.find_children("*", "GeometryInstance3D", true, false):
+			var gi := g as GeometryInstance3D
+			var bb := gi.get_aabb()
+			if bb.size.length() < 40.0 and bb.size.length() > 0.3:
+				var gb := gi.global_transform * bb
+				if hd(gb.get_center(), P.position) < 24.0 and gb.end.y > 1.6 and gb.size.x < 14.0 and gb.size.z < 14.0:
+					_tap.append({"n": gi, "v": true})
+	var cp := cam.global_position
+	var mid: Vector3 = cam_mira if cam_mira != null else P.position
+	for x in _tap:
+		var gi: GeometryInstance3D = x["n"]
+		if not is_instance_valid(gi):
+			continue
+		var bb := gi.global_transform * gi.get_aabb()
+		var tapa: bool = bb.grow(0.4).has_point(cp) or bb.intersects_segment(cp, cp.lerp(mid, 0.6))
+		if tapa == x["v"]:
+			x["v"] = not tapa
+			gi.visible = not tapa
+
+
+func cleanup_tap() -> void:
+	for x in _tap:
+		if is_instance_valid(x["n"]):
+			x["n"].visible = true
+
+
+# ---------------- bucle ----------------
+func tick(dt0: float) -> void:
+	if P == null:
+		return
+	var dt := minf(dt0, 1.0 / 20.0)
+	if hs > 0.0:
+		hs -= dt
+		dt *= 0.06
+	if lento > 0.0:
+		lento -= dt
+		dt *= 0.3
+	t_now += dt
+	tick_forc(dt)
+	tick_cuenta(dt)
+	if cuenta > 0.0:
+		P.mov = null
+	elif P.bot:
+		P.mov = null
+		var t = cercano_r(P, 80.0)
+		if t != null:
+			ia(P, dt, t)
+	else:
+		control_jugador(dt)
+	for e in EN:
+		e.mov = null
+		if cuenta > 0.0:
+			continue
+		ia(e, dt, P)
+	if modo == "practica":
+		P.en = EN_MAX
+		if P.dash == null:
+			P.est = 1.0
+	if turno != null and (not alive(turno) or ocupado(turno)):
+		turno = null
+	for f in todos():
+		animar(f, dt)
+		actualizar(f, dt)
+	separar()
+	_tick_fx(dt)
+	camara(dt)
+	hud.tick(dt)
+	if fin:
+		fin_t -= dt0
+		if fin_t <= 0.0 and not has_meta("cerrado"):
+			set_meta("cerrado", true)
+			if game and game.has_method("c2_fin"):
+				game.c2_fin(bool(get_meta("gano")))

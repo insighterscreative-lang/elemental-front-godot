@@ -1,0 +1,147 @@
+class_name C2Hud
+extends CanvasLayer
+
+var C
+var _ev: Label
+var _ev_t := 0.0
+var _hp: Label
+var _gd: ColorRect
+var _enb: ColorRect
+var _est: ColorRect
+var _forc: Control
+var _forc_yo: ColorRect
+var _bars := {}
+var _font: Font
+
+
+func _box(parent: Node, pos: Vector2, size: Vector2, c: Color) -> ColorRect:
+	var r := ColorRect.new()
+	r.position = pos
+	r.size = size
+	r.color = c
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(r)
+	return r
+
+
+func _lab(parent: Node, txt: String, sz: int, c: Color) -> Label:
+	var l := Label.new()
+	l.text = txt
+	l.add_theme_font_size_override("font_size", sz)
+	l.add_theme_color_override("font_color", c)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	l.add_theme_constant_override("outline_size", 6)
+	if _font:
+		l.add_theme_font_override("font", _font)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(l)
+	return l
+
+
+func setup(c) -> void:
+	C = c
+	if ResourceLoader.exists("res://assets/fonts/Inter-ExtraBold.ttf"):
+		_font = load("res://assets/fonts/Inter-ExtraBold.ttf")
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(root)
+	var bot := Control.new()
+	root.add_child(bot)
+	_anclar(bot, 0.5, 1.0, Vector2(-260, -92), Vector2(520, 70))
+	_box(bot, Vector2(0, 0), Vector2(520, 70), Color(0.05, 0.06, 0.08, 0.72))
+	var col: Color = C2Modelo.COL[C.P.el]
+	_box(bot, Vector2(14, 13), Vector2(44, 44), col.darkened(0.35))
+	_est = _box(bot, Vector2(14, 59), Vector2(44, 4), col)
+	_hp = _lab(bot, "450", 30, Color.WHITE)
+	_hp.position = Vector2(70, 6)
+	var nm := _lab(bot, "CABALLERO DE " + Combate2.NOM[C.P.el], 13, Color(0.8, 0.85, 0.9))
+	nm.position = Vector2(176, 10)
+	_box(bot, Vector2(176, 34), Vector2(330, 7), Color(0, 0, 0, 0.6))
+	_gd = _box(bot, Vector2(176, 34), Vector2(330, 7), Color(0.85, 0.9, 0.95))
+	_box(bot, Vector2(176, 48), Vector2(330, 7), Color(0, 0, 0, 0.6))
+	_enb = _box(bot, Vector2(176, 48), Vector2(330, 7), Color("9ff3df"))
+	_ev = _lab(root, "", 44, Color.WHITE)
+	_anclar(_ev, 0.5, 0.0, Vector2(-450, 110), Vector2(900, 60))
+	_ev.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_forc = Control.new()
+	root.add_child(_forc)
+	_anclar(_forc, 0.5, 1.0, Vector2(-210, -150), Vector2(420, 40))
+	_box(_forc, Vector2(0, 0), Vector2(420, 14), Color("5a1a1a"))
+	_forc_yo = _box(_forc, Vector2(0, 0), Vector2(210, 14), Color("cffff4"))
+	var pl := _lab(_forc, "PULSA ATAQUE", 13, Color("e8dcc0"))
+	pl.position = Vector2(0, 18)
+	pl.size = Vector2(420, 20)
+	pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_forc.visible = false
+	for e in C.EN:
+		var g := Control.new()
+		root.add_child(g)
+		_box(g, Vector2(-55, -22), Vector2(110, 8), Color(0, 0, 0, 0.6))
+		var h := _box(g, Vector2(-55, -22), Vector2(110, 8), Color("e0423a"))
+		_box(g, Vector2(-44, -10), Vector2(88, 5), Color(0, 0, 0, 0.6))
+		var p := _box(g, Vector2(0, -10), Vector2(0, 5), Color("ffd24a"))
+		var w := _box(g, Vector2(-12, -64), Vector2(24, 24), Color("f2453a"))
+		w.rotation = PI / 4.0
+		w.pivot_offset = Vector2(12, 12)
+		var s := _lab(g, "ATURDIDO", 15, Color("ffd24a"))
+		s.position = Vector2(-50, -52)
+		_bars[e] = {"g": g, "h": h, "p": p, "w": w, "s": s}
+
+
+func _anclar(c: Control, ax: float, ay: float, off: Vector2, sz: Vector2) -> void:
+	c.anchor_left = ax
+	c.anchor_right = ax
+	c.anchor_top = ay
+	c.anchor_bottom = ay
+	c.offset_left = off.x
+	c.offset_top = off.y
+	c.offset_right = off.x + sz.x
+	c.offset_bottom = off.y + sz.y
+
+
+func evento(txt: String, c: Color, dur := 0.9) -> void:
+	if _ev == null:
+		return
+	_ev.text = txt
+	_ev.add_theme_color_override("font_color", c)
+	_ev.modulate.a = 1.0
+	_ev_t = dur
+
+
+func forc(on: bool, v: float) -> void:
+	if _forc == null:
+		return
+	_forc.visible = on
+	_forc_yo.size.x = 420.0 * (0.5 + v * 0.5)
+
+
+func tick(dt: float) -> void:
+	if C == null:
+		return
+	var P = C.P
+	_hp.text = str(maxi(0, ceili(P.hp)))
+	_gd.size.x = 330.0 * P.g_hp / 100.0
+	_enb.size.x = 330.0 * P.en / Combate2.EN_MAX
+	_est.size.x = 44.0 * P.est
+	if _ev_t > 0.0:
+		_ev_t -= dt
+		if _ev_t <= 0.0:
+			_ev.modulate.a = 0.0
+	var cam: Camera3D = C.cam
+	for e in _bars:
+		var B: Dictionary = _bars[e]
+		var g: Control = B["g"]
+		var p3: Vector3 = e.position + Vector3(0, 2.25, 0)
+		g.visible = not e.dead and not cam.is_position_behind(p3)
+		if not g.visible:
+			continue
+		g.position = cam.unproject_position(p3)
+		(B["h"] as ColorRect).size.x = 110.0 * e.hp / Combate2.VIDA
+		var pw: float = 44.0 * e.post / 100.0
+		(B["p"] as ColorRect).position.x = -pw
+		(B["p"] as ColorRect).size.x = pw * 2.0
+		var aviso: bool = e.warn != null or (e.atk != null and e.atk["red"] and not (e.atk["hits"] as Array).is_empty() and e.atk["t"] < e.atk["hits"][0])
+		(B["w"] as ColorRect).visible = aviso
+		(B["w"] as ColorRect).position.y = -64 + sin(C.t_now * 8.0) * 4.0
+		(B["s"] as Label).visible = e.st == "stun"

@@ -147,6 +147,8 @@ static func telegraph(parent: Node, pos: Vector3, r: float, c: Color, life: floa
 
 ## Numero de dano flotante.
 static func number(parent: Node, pos: Vector3, text: String, c: Color) -> void:
+	if Engine.has_meta("no_num"):
+		return
 	if parent == null or not parent.is_inside_tree():
 		return
 	var l := Label3D.new()

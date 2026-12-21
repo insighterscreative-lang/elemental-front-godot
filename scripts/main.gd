@@ -26,6 +26,7 @@ var over: OverScreen
 var shop: Shop
 var powers: Powers
 var joust: Joust
+var c2: Combate2
 var siege: Siege
 var _t := 0.0
 var menu_map_hook := false
@@ -294,6 +295,7 @@ func show_menu() -> void:
 	if joust:
 		joust.cleanup()
 		joust = null
+	_c2_stop()
 	_end_siege()
 	# Al volver al menu no debe quedar abierta la tienda de oleadas
 	if shop:
@@ -392,6 +394,7 @@ func start_game() -> void:
 	if joust:
 		joust.cleanup()
 		joust = null
+	_c2_stop()
 	_end_siege()
 	player.visible = true
 	if Game.sel_mode == "asedio":
@@ -431,6 +434,9 @@ func start_game() -> void:
 			_load_map(fm)
 	elif map.get_script().resource_path != MAP_SCRIPTS.get(Game.sel_map, ""):
 		_load_map(Game.sel_map)
+	if Game.sel_mode in ["duelo", "entreno"] and not net.in_game and not duel_spect:
+		_c2_start(duel_load_b[0][0] if duel_load_b.size() > 0 else _rand_loadout()[0])
+		return
 	if Game.sel_mode in ["duelo", "entreno"]:
 		_next_duel()
 	elif guest_now:
@@ -467,6 +473,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if joust:
 		joust.input(e)
+	if c2 and not e.is_action_pressed("ui_pause"):
+		c2.input(e)
 	if e.is_action_pressed("ui_pause"):
 		_pause()
 	elif e is InputEventMouseButton and e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not (duel_spect and Game.sel_mode == "duelo"):
@@ -774,6 +782,172 @@ func _shots(dt: float) -> void:
 				_test_step = 80
 				if _atk_n >= 3:
 					get_tree().quit()
+		return
+	if _test_step == 151:
+		_test_t += dt
+		var T := [_test_t - dt, _test_t]
+		var at := func(x: float) -> bool: return T[0] < x and T[1] >= x
+		var P: Player = player
+		var aim := func() -> void:
+			pass
+		wave_state = "solo"
+		for e in enemies:
+			if is_instance_valid(e):
+				e.el = P.el
+				e.visible = false
+				e.process_mode = Node.PROCESS_MODE_DISABLED
+				e.hp = e.max_hp
+				if P.has_meta("H"):
+					var hh: float = P.get_meta("H")
+					e.global_position = P.global_position + P.fwd_of(hh) * 4.0
+		if not P.has_meta("H") and _test_t < 1.0:
+			return
+		if not P.has_meta("H"):
+			P.set_meta("H", P.yaw)
+			if "--negro" in OS.get_cmdline_user_args():
+				Engine.set_meta("no_num", true)
+				var c3 := Camera3D.new()
+				c3.name = "CamSolo"
+				add_child(c3)
+				var wf0 := P.fwd_of(P.yaw)
+				var wr0 := Vector3(-wf0.z, 0, wf0.x)
+				var mid := P.global_position + wf0 * 2.0
+				c3.fov = 50.0
+				c3.global_position = mid + wr0 * 8.5 + wf0 * 1.0 + Vector3(0, 2.4, 0)
+				c3.look_at(mid + Vector3(0, 1.0, 0))
+				c3.current = true
+				hud.visible = false
+				var stack: Array = [map]
+				while stack.size() > 0:
+					var nd: Node = stack.pop_back()
+					if nd is GeometryInstance3D or nd is GPUParticles3D or nd is CPUParticles3D:
+						(nd as Node3D).visible = false
+					for ch in nd.get_children():
+						stack.append(ch)
+				var ev := Environment.new()
+				ev.background_mode = Environment.BG_COLOR
+				ev.background_color = Color(0.02, 0.02, 0.025)
+				ev.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+				ev.ambient_light_color = Color(0.55, 0.55, 0.6)
+				ev.ambient_light_energy = 0.9
+				ev.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+				ev.glow_enabled = true
+				ev.glow_intensity = 0.9
+				ev.glow_bloom = 0.15
+				world_env.environment = ev
+		var H: float = P.get_meta("H")
+		var cs := get_node_or_null("CamSolo") as Camera3D
+		if cs:
+			var hf := P.fwd_of(H)
+			var hr := Vector3(-hf.z, 0, hf.x)
+			var tg: Vector3 = Vector3(P.global_position.x, 0, P.global_position.z) + hf * (2.0 if _test_t > 15.5 else 0.0)
+			var dd := 6.0 if _test_t > 15.5 else 4.6
+			var cp: Vector3 = tg + hr * dd + Vector3(0, 1.7, 0)
+			if not cs.has_meta("ok"):
+				cs.set_meta("ok", true)
+				cs.global_position = cp
+			cs.global_position = cs.global_position.lerp(cp, minf(1.0, dt * 2.5))
+			cs.look_at(Vector3(cs.global_position.x, 1.05, cs.global_position.z) - hr * dd)
+		var front := _test_t < 15.0
+		var tc: float = H + PI - 0.75 if front else H + PI * 0.5
+		cam.yaw = lerp_angle(cam.yaw, tc, minf(1.0, dt * (2.0 if front else 4.0)))
+		cam.zoom_t = 0.62 if front else 0.45
+		var wf := P.fwd_of(H)
+		var wr := Vector3(-wf.z, 0, wf.x)
+		var w := Vector3.ZERO
+		if _test_t > 2.0 and _test_t < 4.5:
+			w = wf
+		elif _test_t > 4.5 and _test_t < 5.4:
+			w = wr
+		elif _test_t > 5.4 and _test_t < 6.3:
+			w = -wr
+		elif _test_t > 6.9 and _test_t < 7.4:
+			w = wf
+		var cf := P.fwd_of(cam.yaw)
+		var cr := Vector3(-cf.z, 0, cf.x)
+		P.sim_move = Vector2(w.dot(cr), w.dot(cf))
+		if _test_t > 9.0 and P.atk.is_empty() and P.dash.is_empty():
+			P.yaw = lerp_angle(P.yaw, H, minf(1.0, dt * 6.0))
+		if at.call(7.0):
+			Input.action_press("k_dash")
+		if at.call(7.2):
+			Input.action_release("k_dash")
+		if at.call(8.5):
+			P.sim_jump = true
+		for x in [10.0, 10.45, 10.9, 11.35]:
+			if at.call(x):
+				aim.call()
+				P._attack(H)
+		P.sim_block = _test_t > 12.6 and _test_t < 14.0
+		if at.call(14.6):
+			P._imbue()
+		if at.call(16.0):
+			aim.call()
+			P.cds["q"] = 0.0
+			var cyq: float = cam.yaw
+			cam.yaw = H
+			P.yaw = H
+			abil.try_ability("q")
+			cam.yaw = cyq
+		if at.call(19.5):
+			aim.call()
+			P.cds["e"] = 0.0
+			var cye: float = cam.yaw
+			cam.yaw = H
+			P.yaw = H
+			abil.try_ability("e")
+			cam.yaw = cye
+		if at.call(23.0):
+			aim.call()
+			P.ult = 100.0
+			var cyr: float = cam.yaw
+			cam.yaw = H
+			P.yaw = H
+			abil.try_ability("r")
+			cam.yaw = cyr
+		P.hp = P.max_hp
+		P.stam = 100.0
+		for x in [1.5, 3.0, 5.0, 7.0, 9.0, 12.0, 17.0]:
+			if at.call(x):
+				print("SOLO t=", x, " pos=", P.global_position, " yaw=", P.yaw, " H=", P.get_meta("H"), " cam=", get_viewport().get_camera_3d().name, " ", get_viewport().get_camera_3d().global_position)
+		if _test_t > 28.0:
+			get_tree().quit()
+		return
+	if _test_step == 150:
+		_test_t += dt
+		var T := [_test_t - dt, _test_t]
+		var at := func(x: float) -> bool: return T[0] < x and T[1] >= x
+		var foe = null
+		for e in enemies:
+			if e is Fighter and is_instance_valid(e) and e.alive:
+				foe = e
+		if foe:
+			var d: Vector3 = foe.global_position - player.global_position
+			d.y = 0
+			var yw := atan2(d.x, d.z)
+			if player.atk.is_empty():
+				player.yaw = yw
+			cam.yaw = lerp_angle(cam.yaw, yw, minf(1.0, dt * 3.0))
+			if at.call(1.6) or at.call(12.0):
+				player.global_position = foe.global_position - d.normalized() * 2.4
+		for x in [2.0, 2.45, 2.9, 3.35, 3.8, 12.5, 12.95, 13.4, 13.85]:
+			if at.call(x):
+				player._attack(player.yaw)
+		if at.call(5.0):
+			player.cds["q"] = 0.0
+			abil.try_ability("q")
+		if at.call(7.5):
+			player.cds["e"] = 0.0
+			abil.try_ability("e")
+		if at.call(10.0):
+			player.ult = 100.0
+			abil.try_ability("r")
+		if foe and foe.hp < foe.max_hp * 0.3:
+			foe.hp = foe.max_hp * 0.6
+		if player.hp < 40.0:
+			player.hp = 80.0
+		if _test_t > 16.0:
+			get_tree().quit()
 		return
 	if _test_step == 143:
 		_test_t += dt
@@ -1131,6 +1305,16 @@ func _shots(dt: float) -> void:
 				start_game()
 				_test_t = 0.0
 				_test_step = 143
+				return
+			if _test_t > 2.0 and "--video" in OS.get_cmdline_user_args():
+				var A := OS.get_cmdline_user_args()
+				Game.sel_mode = "entreno"
+				Game.sel_el = A[A.find("--video") + 1]
+				Game.sel_wp = "espada"
+				Game.sel_map = "santuario"
+				start_game()
+				_test_t = 0.0
+				_test_step = 151 if "--solo" in A else 150
 				return
 			if _test_t > 2.0 and "--anim" in OS.get_cmdline_user_args():
 				Game.sel_mode = "entreno"
@@ -2496,6 +2680,37 @@ func joust_over(win: bool, lab: String, val: String, how: String, pts: String) -
 	over.show_result("VICTORIA" if win else "DERROTA", win, lab, val, 0, 0, [[val, lab], [how, "VICTORIA POR"], [pts, "PUNTOS"]])
 
 
+## Combate nuevo (el del prototipo): cuerpo sin skin, espada y su sistema de duelo
+func _c2_start(riv: String) -> void:
+	player.visible = false
+	player.input_enabled = false
+	cam.active = false
+	hud.visible = false
+	var difs := ["facil", "normal", "dificil"]
+	c2 = Combate2.new()
+	add_child(c2)
+	var md := "practica" if Game.sel_mode == "entreno" else "duelo"
+	c2.start(self, Game.sel_el if Game.sel_el != "magia" else "aire", riv if riv != "magia" else "fuego", md, difs[clampi(int(Game.cfg.get("dif", 1)), 0, 2)])
+	wave_state = "c2"
+	if not Game.autotest:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _c2_stop() -> void:
+	if c2:
+		c2.cleanup()
+		c2 = null
+	if cam:
+		cam.current = true
+
+
+func c2_fin(win: bool) -> void:
+	duel_a = 1 if win else 0
+	duel_b = 0 if win else 1
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_game_over(win)
+
+
 func end_joust() -> void:
 	if joust:
 		joust.cleanup()
@@ -2507,6 +2722,9 @@ func end_joust() -> void:
 func _tick_play(dt: float) -> void:
 	if joust:
 		joust.tick(dt)
+		return
+	if c2:
+		c2.tick(dt)
 		return
 	if coop_on:
 		coop_tick(dt)
