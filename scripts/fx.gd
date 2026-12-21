@@ -71,6 +71,8 @@ static func ring(parent: Node, pos: Vector3, c: Color, r0: float, r1: float, lif
 
 ## Chispas que salen de un punto.
 static func burst(parent: Node, pos: Vector3, c: Color, n := 12, speed := 4.0, life := 0.5, size := 0.12) -> void:
+	if Engine.has_meta("c2"):
+		return
 	if parent == null or not parent.is_inside_tree():
 		return
 	var p := CPUParticles3D.new()

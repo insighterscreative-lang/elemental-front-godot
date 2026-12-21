@@ -66,6 +66,7 @@ var obst: Array = []
 var fin := false
 var fin_t := 0.0
 var hud: C2Hud
+var habs: C2Habs
 var tags: Array = []
 var _fx: Array = []
 
@@ -84,6 +85,8 @@ func start(g, el: String, riv: String, md := "duelo", dificultad := "normal") ->
 	if g and g.map and g.map.get("colliders") != null:
 		for c in g.map.colliders:
 			obst.append({"p": Vector3(c["x"], 0, c["z"]), "r": float(c["r"]) + 0.35})
+	habs = C2Habs.new(self)
+	Engine.set_meta("c2", true)
 	cam = Camera3D.new()
 	cam.fov = 62
 	cam.near = 0.05
@@ -130,10 +133,13 @@ func _nuevo(el: String, jug: bool, tinte: bool) -> C2Luchador:
 	x.hp = VIDA
 	x.ai = {"t": randf() * 2.0, "strafe": 1.0 if randf() < 0.5 else -1.0, "next_atk": 1.5 + randf() * 2.0}
 	x.play("Aire_M_Guardia")
+	x.kit = habs.kit_de(el) if jug else habs.kit_azar(el)
 	return x
 
 
 func cleanup() -> void:
+	if Engine.has_meta("c2"):
+		Engine.remove_meta("c2")
 	cleanup_tap()
 	queue_free()
 
@@ -332,7 +338,7 @@ func _tick_fx(dt: float) -> void:
 
 # ---------------- acciones ----------------
 func poner_guardia(f: C2Luchador, on: bool) -> void:
-	if on and (f.atk != null or ocupado(f) or f.dash != null):
+	if on and (f.atk != null or ocupado(f) or f.dash != null or habs.sx_on(f, "noBlk")):
 		return
 	if on and not f.guard:
 		f.g_set_t = t_now - (9.0 if t_now - f.g_prev < 0.45 else 0.0)
@@ -372,6 +378,13 @@ func atacar(f: C2Luchador, dash_atk := false) -> bool:
 		f.lunge = null
 	if f.dead or f.atk != null or ocupado(f):
 		return false
+	if habs.sx_on(f, "noAtk") or habs.sx_on(f, "fear"):
+		return false
+	if f.rk != null and habs.sx_on(f, "rock"):
+		habs.roca_lanzar(f)
+		return true
+	if f.modo_c != "" and f.on_ground and habs.ataque_dist_c(f):
+		return true
 	var tgt = (LK() if LK() != null else objetivo_atq(f)) if f.jug else P
 	if f.persigue != null and t_now < f.persigue["t"] and alive(f.persigue["o"]) and f.on_ground and not dash_atk:
 		var o: C2Luchador = f.persigue["o"]
@@ -444,7 +457,7 @@ func patada(f: C2Luchador) -> bool:
 	if puede_cancelar(f):
 		f.atk = null
 		f.lunge = null
-	if f.dead or f.atk != null or f.dash != null or ocupado(f) or not f.on_ground:
+	if f.dead or f.atk != null or f.dash != null or ocupado(f) or not f.on_ground or habs.sx_on(f, "noAtk"):
 		return false
 	var name := "Aire_K_kick"
 	var tgt = (LK() if LK() != null else objetivo_atq(f)) if f.jug else P
@@ -637,7 +650,7 @@ func saltar(f: C2Luchador) -> void:
 	f.buf_salto = 0.0
 	if puede_cancelar(f):
 		f.atk = null
-	if not f.on_ground or ocupado(f) or f.atk != null or f.dash != null:
+	if not f.on_ground or ocupado(f) or f.atk != null or f.dash != null or habs.sx_on(f, "noJump") or habs.sx_on(f, "root"):
 		return
 	f.vy = 10.5 if f.el == "aire" else 9.0
 	if f.lanz_o != null and t_now - f.lanz_t < 1.3 and alive(f.lanz_o):
@@ -666,7 +679,7 @@ func dashear(f: C2Luchador, dir: Vector3, agacha := false) -> void:
 	if f.atk != null and not f.atk["aereo"]:
 		f.atk = null
 		f.lunge = null
-	if f.dash != null or ocupado(f) or f.atk != null:
+	if f.dash != null or ocupado(f) or f.atk != null or habs.sx_on(f, "noDash") or habs.sx_on(f, "root"):
 		return
 	if not f.on_ground and not f.el in ["oscuridad", "fuego", "aire"]:
 		return
@@ -681,9 +694,13 @@ func dashear(f: C2Luchador, dir: Vector3, agacha := false) -> void:
 		f.play("TR_agachado", 0.05, 1.0, true)
 		return
 	var D: Dictionary = DASH[f.el]
-	if f.est < D["c"]:
+	var pies: bool = habs.sx_on(f, "piesR") or habs.sx_on(f, "ctierra")
+	if not pies and f.est < D["c"]:
 		return
-	f.est -= D["c"]
+	if not pies:
+		f.est -= D["c"]
+	if habs.sx_on(f, "sparks"):
+		habs.herir(f.get_meta("chispas_de") if f.has_meta("chispas_de") else null, f, 6.0, {"dot": true})
 	f.guard = false
 	f.dash = {"dir": dir, "t": 0.0, "D": D, "from": f.position, "atk": false}
 	f.ult_esq = t_now
@@ -700,7 +717,9 @@ func dashear(f: C2Luchador, dir: Vector3, agacha := false) -> void:
 		f.dash["clip"] = c
 		f.play("Aire_M_" + c, 0.04, clampf((0.36 if c == "Arrancada" else 0.37) / (D["t"] + 0.06), 0.8, 2.2), true)
 	shake(0.06)
-	f.inv = D["t"] + 0.05 if D.get("sombra", false) else 0.25
+	f.inv = D["t"] + 0.05 if D.get("sombra", false) or pies else 0.25
+	if f.el == "rayo" or pies:
+		habs.v_electro(f, D["t"] + 0.2)
 	Sfx.play("dash")
 
 
@@ -779,6 +798,10 @@ func envainar(f) -> void:
 
 func golpeado(o: C2Luchador, de: C2Luchador, fuerte: bool, a: Dictionary) -> void:
 	if o.dead:
+		return
+	if o.armadura > t_now:
+		o.hit_fl = 0.12
+		o.t_combate = t_now
 		return
 	var dir := flat(o.position - de.position).normalized()
 	o.hit_fl = 0.15
@@ -869,6 +892,15 @@ func resolver_golpe(f: C2Luchador) -> void:
 			if o.dash != null and t_now - o.ult_esq < 0.25 and not a.get("esqP", false):
 				esquive_perfecto(o, f, a)
 			continue
+		var M = habs.bloquea_muro(f.position, o.position)
+		if M != null:
+			habs._muro_golpe(M)
+			continue
+		if habs.esquivo(o, false):
+			continue
+		if habs.sx_on(f, "blind") and randf() < 0.5:
+			tag(o, "FALLO", Color("dddddd"))
+			continue
 		if o.atk != null and not (o.atk["hits"] as Array).is_empty() and not a["area"] and not o.atk["area"] and not a["aereo"] and absf(o.atk["hits"][0] - o.atk["t"]) < 0.13 and o.fwd().dot(f.fwd()) < -0.3:
 			choque(f, o)
 			return
@@ -882,6 +914,8 @@ func resolver_golpe(f: C2Luchador) -> void:
 				tag(o, "APARTADO")
 				continue
 		if o.guard and de_frente and not a["red"] and not a["crit"] and not a["cont"]:
+			if habs.sx_on(o, "guardiaC"):
+				habs.guardia_conductora(o, f, t_now - o.g_set_t <= 0.2)
 			if t_now - o.g_set_t <= 0.2:
 				f.atk = null
 				f.st = "parried"
@@ -900,6 +934,14 @@ func resolver_golpe(f: C2Luchador) -> void:
 				return
 			var k := (2.4 if f.charge > 0.0 else 1.0) * (1.6 if a["dashAtk"] else 1.0)
 			var gk := 14.0 * k
+			if habs.sx_on(f, "stoneW"):
+				gk = 999.0
+			if habs.sx_on(o, "coraza"):
+				gk *= 0.6
+			if habs.sx_on(o, "firm"):
+				gk = minf(gk, maxf(0.0, o.g_hp - 1.0))
+			if habs.sx_on(o, "embers"):
+				habs.quemar(f, 3.0, 8.0)
 			o.g_hp -= gk
 			o.post = minf(100.0, o.post + 7.0 * k)
 			chispa(pc, Color.WHITE, 0.9)
@@ -926,7 +968,24 @@ func resolver_golpe(f: C2Luchador) -> void:
 				parar(0.16)
 			if a.get("patada", false):
 				dmg = 6.0
-			dmg *= MEL.get(f.el, 1.0)
+			dmg *= MEL.get(f.el, 1.0) * habs.k_in(o, f) * (1.3 if habs.sx_on(f, "stoneW") else 1.0)
+			if habs.sx_on(o, "embers"):
+				habs.quemar(f, 3.0, 8.0)
+			if habs.sx_on(f, "cluz"):
+				dmg *= 1.0 + 0.06 * f.luz_stack
+				f.luz_stack = mini(6, f.luz_stack + 1)
+			if habs.sx_on(f, "armaduraR"):
+				habs.aturdir(o, 0.3)
+				habs.v_bolt(habs.punta(f), habs.punto_cuerpo(o))
+			if habs.sx_on(f, "cfuego"):
+				habs.lento(o, 1.6, 0.55)
+				habs.quemar(o, 3.0, 8.0)
+			if habs.sx_on(o, "crayo") and f != o:
+				f.hp -= 5.0
+				habs.v_bolt(o.ctr(), f.ctr())
+				empujar(f, flat(f.position - o.position).normalized() * 7.0)
+				habs.aturdir(f, 0.3)
+				revisar_muerte(f)
 			o.hp -= dmg
 			o.post = minf(100.0, o.post + ps)
 			carga_impacto(f, o, dmg)
@@ -992,6 +1051,10 @@ func input(e: InputEvent) -> void:
 		elif k == KEY_SHIFT:
 			P.shift_t = t_now
 			dashear(P, dir_input(), not _mueve_teclas())
+		elif k == KEY_C:
+			habs.activar_c(P)
+		elif k in [KEY_Q, KEY_E, KEY_F]:
+			habs.habilidad(P, OS.get_keycode_string(k))
 		elif k == KEY_TAB:
 			fijar()
 			fijo = lock != null
@@ -1052,7 +1115,17 @@ func fijar() -> void:
 func control_jugador(dt: float) -> void:
 	if P.dead:
 		return
+	if habs.sx_on(P, "fear") and P.fear_from != null:
+		var dfe := flat(P.position - P.fear_from)
+		if dfe.length_squared() < 0.01:
+			dfe = Vector3(0, 0, 1)
+		P.mov = dfe.normalized() * 4.5
+		P.yaw = atan2(dfe.x, dfe.z)
+		P.guard = false
+		return
 	var mv := Vector3((1.0 if _k(KEY_D) else 0.0) - (1.0 if _k(KEY_A) else 0.0), 0, (1.0 if _k(KEY_W) else 0.0) - (1.0 if _k(KEY_S) else 0.0))
+	if habs.sx_on(P, "invertido"):
+		mv = -mv
 	P.moving = mv.length_squared() > 0.0
 	if alive(lock):
 		var dl: float = lock.position.distance_to(P.position)
@@ -1096,6 +1169,12 @@ func control_jugador(dt: float) -> void:
 # ---------------- IA (mismas capacidades que el jugador) ----------------
 func ia(e: C2Luchador, dt: float, T: C2Luchador) -> void:
 	if e.dead or T.dead or e.pasivo:
+		return
+	if habs.sx_on(e, "fear"):
+		var dfe := flat(e.position - (e.fear_from if e.fear_from != null else T.position)).normalized()
+		e.mov = dfe * 4.5
+		e.yaw = atan2(dfe.x, dfe.z)
+		e.guard = false
 		return
 	var ai := e.ai
 	ai["t"] = ai.get("t", 0.0) + dt
@@ -1237,6 +1316,76 @@ func ia(e: C2Luchador, dt: float, T: C2Luchador) -> void:
 		ops.append(["dashAtk", (0.45 + presion * 0.8 + (0.9 if ai.get("entrar", false) else 0.0) + ruido.call()) * pm])
 	if dist < 3.0 and not e.guard and T.charge > 0.0:
 		ops.append(["cubrir", 0.8 + ruido.call()])
+	var vida := e.hp / VIDA
+	var mi_c: bool = e.modo_c != "" or (e.el == "aire" and e.charge > 0.0)
+	if not multitud and e.cds["C"] <= 0.0 and not mi_c:
+		var lejos: bool = e.el == "luz" or e.el == "tierra"
+		var cs := (0.78 if dist < 14.0 else 0.3) if lejos else (0.82 if dist < 4.5 else 0.3)
+		if T.modo_c != "":
+			cs += 0.35
+		if vida < 0.4:
+			cs += 0.15
+		ops.append(["cargar", cs + ruido.call() * 0.5])
+	if e.modo_c != "" and dist > 4.6 and dist < 20.0 and ((e.modo_c == "tierra" and t_now > e.roca_t) or (e.modo_c == "luz" and e.luz_n > 0) or (e.modo_c == "oscuridad" and t_now > e.sombra_t)):
+		ops.append(["distC", 0.95 + ruido.call()])
+	for k in ["Q", "E", "F"]:
+		if not e.kit.has(k) or e.cds[k] > 0.0 or e.en < habs.costo(e, k):
+			continue
+		var id: String = e.kit[k]
+		var tp := habs.tipo(e.el, id)
+		var rg := habs.alcance(e.el, id)
+		var sc := -1.0
+		if e.el == "tierra" and id == "g:0:1":
+			if T.st == "cast" and dist > 4.0 and dist < 14.0:
+				sc = 1.1
+			elif dist > 1.8 and dist < 3.4 and T.dash == null:
+				sc = 0.95
+			elif vida < 0.4 and dist > 2.8 and dist < 7.0:
+				sc = 0.85
+			if sc > 0.0:
+				ops.append([k, (sc + ruido.call() * 0.5) * pm])
+			continue
+		if tp == "DEF":
+			if (T.atk != null and dist < 4.0) or (T.st == "cast" and dist < 9.0):
+				sc = 1.0
+			elif vida < 0.45:
+				sc = 0.75
+		elif tp == "CUR":
+			if vida < 0.55:
+				sc = 0.8 + (1.0 - vida) * 0.6
+		elif tp == "MEJ":
+			if dist < 4.5 and not expuesto:
+				sc = 0.72 + presion * 0.3
+		elif tp == "MOV":
+			if dist > 6.5:
+				sc = 0.82
+			elif vida < 0.3 and dist < 3.0:
+				sc = 0.75
+		elif dist <= rg:
+			sc = 0.7 + presion * 0.3
+			if tp == "CON":
+				sc += 0.25 if T.guard else 0.0
+			if tp == "ARE":
+				sc += 0.3 if T.guard else 0.0
+			if tp == "DIR" and dist > 4.0:
+				sc += 0.2
+		if sc > 0.0 and tp != "DEF":
+			if t_now < ai.get("hab_t", 0.0):
+				continue
+			var TA2 = T.atk
+			var mia: bool = habs.sx_on(T, "marca") and T.marca_de == e
+			var bueno: bool = (TA2 != null and (TA2["hits"] as Array).is_empty()) or T.st in ["cast", "stun", "parried", "broken", "hit"] or (mia and tp != "CON") or (tp == "CON" and not habs.sx_on(T, "marca") and TA2 == null and randf() < 0.35)
+			if not bueno:
+				sc -= 0.45
+		if sc > 0.0:
+			if (tp == "DIR" or tp == "ARE") and habs.sx_on(T, "marca") and T.marca_de == e:
+				sc += 0.35
+			if tp != "DEF" and e.en - habs.costo(e, k) < 25.0:
+				sc -= 0.2
+			var r = habs.RANGO_OK.get(tp, null)
+			if r != null and (dist < r[0] or dist > r[1]):
+				sc -= 0.1
+			ops.append([k, (sc + ruido.call()) * pm])
 	if ops.is_empty():
 		return
 	ops.sort_custom(func(x, y): return x[1] > y[1])
@@ -1266,6 +1415,20 @@ func ia(e: C2Luchador, dt: float, T: C2Luchador) -> void:
 		ai["next_atk"] = 0.5
 	elif op == "cubrir":
 		poner_guardia(e, true)
+	elif op == "cargar":
+		habs.activar_c(e)
+	elif op == "distC":
+		if e.guard:
+			poner_guardia(e, false)
+		atacar(e)
+		ai["next_atk"] = 0.4
+	elif op in ["Q", "E", "F"]:
+		if e.guard:
+			poner_guardia(e, false)
+		if habs.habilidad(e, op) and habs.tipo(e.el, e.kit[op]) != "DEF":
+			var H: Array = dif_de()["hab"]
+			ai["hab_t"] = t_now + H[0] + randf() * (H[1] - H[0])
+		ai["calma"] = 0.0
 
 
 func _luego(t: float, fn: Callable) -> void:
@@ -1306,7 +1469,8 @@ func actualizar(f: C2Luchador, dt: float) -> void:
 	else:
 		f.luz_glow.light_energy = 0.0
 	if f.atk == null and f.dash == null:
-		f.est = minf(1.0, f.est + dt * (-0.05 if sprint and f.jug and f.moving else 0.16))
+		if not habs.sx_on(f, "noRegen"):
+			f.est = minf(1.0, f.est + dt * (-0.05 if sprint and f.jug and f.moving else 0.16))
 	if not f.guard:
 		f.g_hp = minf(100.0, f.g_hp + dt * (6.0 if f.huye else 14.0))
 	if f.atk == null and f.st == "idle":
@@ -1410,7 +1574,7 @@ func actualizar(f: C2Luchador, dt: float) -> void:
 		f.position += f.vel * dt
 		f.vel *= maxf(0.0, 1.0 - dt * (5.0 if f.on_ground else 1.2))
 		if f.mov != null and f.atk == null and not ocupado(f):
-			f.position += f.mov * dt
+			f.position += f.mov * dt * habs.vel_k(f)
 	var r := Vector2(f.position.x, f.position.z).length()
 	if r > arena_r:
 		f.position.x *= arena_r / r
@@ -1693,9 +1857,12 @@ func tick(dt0: float) -> void:
 			P.est = 1.0
 	if turno != null and (not alive(turno) or ocupado(turno)):
 		turno = null
+	habs.tick(dt)
 	for f in todos():
 		animar(f, dt)
 		actualizar(f, dt)
+		habs.tick_sx(f, dt)
+		habs.tick_c(f, dt)
 	separar()
 	_tick_fx(dt)
 	camara(dt)

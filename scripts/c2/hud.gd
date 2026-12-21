@@ -12,6 +12,9 @@ var _forc: Control
 var _forc_yo: ColorRect
 var _bars := {}
 var _font: Font
+var _ov: ColorRect
+var _ov_t := 0.0
+var _slots := {}
 
 
 func _box(parent: Node, pos: Vector2, size: Vector2, c: Color) -> ColorRect:
@@ -48,7 +51,7 @@ func setup(c) -> void:
 	add_child(root)
 	var bot := Control.new()
 	root.add_child(bot)
-	_anclar(bot, 0.5, 1.0, Vector2(-260, -92), Vector2(520, 70))
+	_anclar(bot, 0.5, 1.0, Vector2(-260, -140), Vector2(520, 70))
 	_box(bot, Vector2(0, 0), Vector2(520, 70), Color(0.05, 0.06, 0.08, 0.72))
 	var col: Color = C2Modelo.COL[C.P.el]
 	_box(bot, Vector2(14, 13), Vector2(44, 44), col.darkened(0.35))
@@ -61,6 +64,24 @@ func setup(c) -> void:
 	_gd = _box(bot, Vector2(176, 34), Vector2(330, 7), Color(0.85, 0.9, 0.95))
 	_box(bot, Vector2(176, 48), Vector2(330, 7), Color(0, 0, 0, 0.6))
 	_enb = _box(bot, Vector2(176, 48), Vector2(330, 7), Color("9ff3df"))
+	_ov = _box(root, Vector2.ZERO, Vector2(4000, 3000), Color(1, 1, 1, 0))
+	for i in 3:
+		var k: String = ["Q", "E", "F"][i]
+		var sl := Control.new()
+		bot.add_child(sl)
+		sl.position = Vector2(14 + i * 52, 78)
+		_box(sl, Vector2(0, 0), Vector2(46, 46), Color(0.05, 0.06, 0.08, 0.8))
+		var cd := _box(sl, Vector2(0, 0), Vector2(46, 46), Color(0, 0, 0, 0.6))
+		var kl := _lab(sl, k, 14, Color.WHITE)
+		kl.position = Vector2(4, 2)
+		var nm2 := _lab(sl, "", 9, Color(0.8, 0.85, 0.9))
+		nm2.position = Vector2(2, 28)
+		nm2.size = Vector2(44, 14)
+		nm2.clip_text = true
+		var id: String = C.P.kit.get(k, "")
+		if id != "":
+			nm2.text = C.habs.nombre(C.P.el, id)
+		_slots[k] = {"cd": cd, "n": sl}
 	_ev = _lab(root, "", 44, Color.WHITE)
 	_anclar(_ev, 0.5, 0.0, Vector2(-450, 110), Vector2(900, 60))
 	_ev.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -116,10 +137,32 @@ func forc(on: bool, v: float) -> void:
 	_forc_yo.size.x = 420.0 * (0.5 + v * 0.5)
 
 
+func blancura(t: float) -> void:
+	_ov.color = Color(1, 0.98, 0.9, 0.85)
+	_ov_t = t
+
+
+func oscuro(t: float) -> void:
+	_ov.color = Color(0, 0, 0, 0.8)
+	_ov_t = t
+
+
 func tick(dt: float) -> void:
 	if C == null:
 		return
 	var P = C.P
+	if _ov_t > 0.0:
+		_ov_t -= dt
+		if _ov_t <= 0.0:
+			_ov.color.a = 0.0
+	for k in _slots:
+		var S: Dictionary = _slots[k]
+		var tot: float = C2Habs.CD_CORTO
+		var cdr: ColorRect = S["cd"]
+		var fr: float = clampf(P.cds[k] / tot, 0.0, 1.0)
+		cdr.size.y = 46.0 * fr
+		var sin_en: bool = P.en < C.habs.costo(P, k)
+		(S["n"] as Control).modulate = Color(0.6, 0.55, 0.8) if sin_en else Color.WHITE
 	_hp.text = str(maxi(0, ceili(P.hp)))
 	_gd.size.x = 330.0 * P.g_hp / 100.0
 	_enb.size.x = 330.0 * P.en / Combate2.EN_MAX

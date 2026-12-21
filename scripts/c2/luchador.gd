@@ -60,6 +60,26 @@ var inmortal := false
 var ai := {}
 var flinch = null
 var luz_glow: OmniLight3D
+var kit := {}
+var sx := {}
+var dot = null
+var paral := 0.0
+var rk = null
+var ult_uso = null
+var tether_src = null
+var fear_from = null
+var marca_de = null
+var marca_t := -9.0
+var c_hit_t := -9.0
+var armadura := -9.0
+var en_aviso := -9.0
+var glow_n = null
+var luz_n := 0
+var luz_t := 0.0
+var luz_lt := -9.0
+var luz_stack := 0
+var roca_t := -9.0
+var sombra_t := -9.0
 
 
 func setup(element: String, es_jug: bool, tinte: bool) -> void:
