@@ -124,7 +124,7 @@ func nombre(el: String, id: String) -> String:
 
 
 func activo() -> bool:
-	return U != null
+	return U != null or (H != null and H.get("U") != null)
 
 
 ## lanzar la R: si no conecta, queda expuesto
@@ -146,6 +146,8 @@ func ulti(f) -> bool:
 	if C.alive(L):
 		H.face(f, L.position)
 	f.play("Aire_M_CastR", 0.06, 0.95, true)
+	if H.has_method("carga_ult"):
+		H.carga_ult(f)
 	C.evento(nombre(f.el, id), C2Modelo.COL[f.el], 1.1)
 	f.armadura = C.t_now + 0.85
 	f.ult_win = {"hasta": C.t_now + 2.4, "hit": false}
@@ -153,6 +155,14 @@ func ulti(f) -> bool:
 	H.later(0.6, func():
 		if f.dead or f.st in ["hit", "stun", "aire"]:
 			f.ult_win = null
+			return
+		var fn := "_%s_g_2_%d" % [f.el, j]
+		if H.has_method(fn):
+			var r = H.call(fn, f)
+			if r is bool and r == false:
+				f.cds["R"] = 0.6
+				C.fijar_ult(f, f.ult_prev)
+				f.ult_win = null
 			return
 		var x = H.tgt(f, RNG[f.el][j])
 		if x == null:
@@ -221,6 +231,9 @@ func golpe(d: float) -> void:
 
 
 func paso(dt: float) -> void:
+	if H.get("U") != null:
+		H.paso_ult(dt)
+		return
 	var f = U["C"]
 	var x = U["x"]
 	U["t"] += dt
@@ -451,7 +464,7 @@ func _fx(k: String) -> void:
 				H.v_pico(xp + Vector3(cos(a) * 1.2, 0, sin(a) * 1.2), 0.9)
 			H.v_polvo(xp, 10, 1.5)
 		"roca_x":
-			var r := H.v_roca(1.2)
+			var r = H.v_roca(1.2)
 			r.global_position = xp + Vector3(0, 7, 0)
 			H.fx_t(0.35, func(u, _dt):
 				if is_instance_valid(r):
@@ -462,7 +475,7 @@ func _fx(k: String) -> void:
 		"rocas_x":
 			for i in 5:
 				H.later(i * 0.18, func():
-					var r2 := H.v_roca(0.35 + randf() * 0.2)
+					var r2 = H.v_roca(0.35 + randf() * 0.2)
 					var a0: Vector3 = cp + Vector3(randf_range(-1.5, 1.5), 0.2, randf_range(-1.5, 1.5))
 					H.fx_t(0.4, func(u, _dt):
 						if is_instance_valid(r2) and C.alive(x):
@@ -493,7 +506,7 @@ func _fx(k: String) -> void:
 				cm.bottom_radius = 0.18
 				cm.height = 2.4
 				mi.mesh = cm
-				var mt := H._mat_add(Color("fff3c4"), 0.6)
+				var mt = H._mat_add(Color("fff3c4"), 0.6)
 				mi.material_override = mt
 				C.add_child(mi)
 				mi.global_position = xp + Vector3(cos(a) * 1.0, 1.2, sin(a) * 1.0)
@@ -514,7 +527,7 @@ func _fx(k: String) -> void:
 			cm2.bottom_radius = 1.0
 			cm2.height = 14.0
 			mi2.mesh = cm2
-			var mt2 := H._mat_add(Color("fff3c4"), 0.5)
+			var mt2 = H._mat_add(Color("fff3c4"), 0.5)
 			mi2.material_override = mt2
 			C.add_child(mi2)
 			mi2.global_position = C.flat(xp) + Vector3(0, 7, 0)

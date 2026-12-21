@@ -86,7 +86,7 @@ func _luz_g_0_2(f):
 				c.avanzar(dt)
 		var gi: int = st["gi"]
 		if gi < gs.size() and t >= gs[gi]:
-			var c: C2Modelo = cls[gi % 2]
+			var c = cls[gi % 2]
 			if C.alive(x) and is_instance_valid(c):
 				var a := atan2(c.global_position.x - x.position.x, c.global_position.z - x.position.z) + (1.0 if gi % 2 == 1 else -1.0) * (1.1 + randf() * 0.8)
 				var np: Vector3 = sety(x.position + Vector3(sin(a) * 1.3, 0, cos(a) * 1.3), 0)

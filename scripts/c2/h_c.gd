@@ -474,7 +474,7 @@ func arma_cargada(f, dt: float) -> void:
 			f.set_meta("llamas", ll)
 		var ll: Array = f.get_meta("llamas")
 		for i in ll.size():
-			var m: MeshInstance3D = ll[i]
+			var m = ll[i]
 			var p: Vector3 = H.call(0.3 + 0.7 * i / 5.0)
 			var fk := (1 + 0.25 * sin(t * 17 + i * 2.3) + 0.15 * sin(t * 31 + i)) * k
 			m.visible = true
@@ -512,7 +512,7 @@ func arma_cargada(f, dt: float) -> void:
 			f.set_meta("halos", hs)
 		var hs: Array = f.get_meta("halos")
 		for i in hs.size():
-			var m: MeshInstance3D = hs[i]
+			var m = hs[i]
 			m.visible = true
 			m.global_position = H.call(0.3 + 0.7 * (i + 0.5) / 3.0)
 			m.scale = Vector3.ONE * ((0.55 + 0.08 * sin(t * 5.5 + i)) * k)

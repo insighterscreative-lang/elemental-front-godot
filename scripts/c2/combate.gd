@@ -87,7 +87,7 @@ func start(g, el: String, riv: String, md := "duelo", dificultad := "normal") ->
 	if g and g.map and g.map.get("colliders") != null:
 		for c in g.map.colliders:
 			obst.append({"p": Vector3(c["x"], 0, c["z"]), "r": float(c["r"]) + 0.35})
-	habs = C2HC.new(self)
+	habs = C2UTierra.new(self)
 	ultis = C2Ultis.new(self)
 	Engine.set_meta("c2", true)
 	cam = Camera3D.new()
@@ -1923,8 +1923,10 @@ func tick(dt0: float) -> void:
 		dt *= 0.3
 	t_now += dt
 	if ultis.activo():
+		var nuevo: bool = habs.get("U") != null
 		ultis.paso(dt)
-		habs.tick(dt)
+		if not nuevo:
+			habs.tick(dt)
 		_tick_fx(dt)
 		hud.tick(dt)
 		return
@@ -1952,11 +1954,12 @@ func tick(dt0: float) -> void:
 		turno = null
 	habs.tick(dt)
 	for f in todos():
-		animar(f, dt)
-		actualizar(f, dt)
-		habs.tick_sx(f, dt)
-		habs.tick_c(f, dt)
-		habs.tick_manten(f, dt)
+		var d2: float = dt * 0.12 if habs.sx_on(f, "tiempo") else dt
+		animar(f, d2)
+		actualizar(f, d2)
+		habs.tick_sx(f, d2)
+		habs.tick_c(f, d2)
+		habs.tick_manten(f, d2)
 	separar()
 	_tick_fx(dt)
 	camara(dt)

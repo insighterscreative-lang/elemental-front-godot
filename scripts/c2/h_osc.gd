@@ -36,7 +36,7 @@ func _oscuridad_g_0_1(f):
 	fx_t(1.0, func(u, _dt):
 		if not C.alive(f) or not C.alive(x):
 			return
-		var g: Node3D = H["g"]
+		var g = H["g"]
 		if not is_instance_valid(g):
 			return
 		var h := manoP(f)
@@ -141,7 +141,7 @@ func _oscuridad_g_1_1(f):
 		if is_instance_valid(ch):
 			ch.global_position = sety(x.position, 0.03)
 		for o in hs:
-			var g: Node3D = o["H"]["g"]
+			var g = o["H"]["g"]
 			if not is_instance_valid(g):
 				continue
 			var fp := wp(x, o["b"])

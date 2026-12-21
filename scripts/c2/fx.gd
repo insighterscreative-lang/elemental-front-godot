@@ -884,7 +884,7 @@ static func g_torus(R: float, tube: float, rs: int, ts: int, arc := TAU) -> Arra
 	return _mk(V, N, U, I)
 
 
-static func g_ring(r0: float, r1: float, seg: int) -> ArrayMesh:
+static func g_ring(r0: float, r1: float, seg: int, t0 := 0.0, tl := TAU) -> ArrayMesh:
 	var V := PackedVector3Array()
 	var N := PackedVector3Array()
 	var U := PackedVector2Array()
@@ -892,7 +892,7 @@ static func g_ring(r0: float, r1: float, seg: int) -> ArrayMesh:
 	for k in 2:
 		var r := r0 if k == 0 else r1
 		for i in seg + 1:
-			var a := float(i) / seg * TAU
+			var a := t0 + float(i) / seg * tl
 			V.append(Vector3(cos(a) * r, sin(a) * r, 0))
 			N.append(Vector3(0, 0, 1))
 			U.append(Vector2(float(i) / seg, k))
@@ -1326,7 +1326,7 @@ func remolino(c: Vector3, r: float, T: float, o := {}) -> void:
 		ms.append(m)
 	fx_t(T, func(u, dt):
 		for i in ms.size():
-			var m: MeshInstance3D = ms[i]
+			var m = ms[i]
 			if not is_instance_valid(m):
 				continue
 			m.rotation.z += dt * float(o.get("sentido", 1)) * (10 - i * 2)
@@ -1495,7 +1495,7 @@ func tornado(p: Vector3, o := {}) -> Dictionary:
 			e["a"] += dt * e["w"]
 			var kk: float = e["y"] / h
 			var r := (0.25 + 0.9 * pow(kk, 1.6)) * R
-			var mm: MeshInstance3D = e["m"]
+			var mm = e["m"]
 			mm.position = Vector3(cos(e["a"]) * r + sin(e["y"] * 0.7 + t * 2.2) * 0.35 * kk, e["y"], sin(e["a"]) * r + cos(e["y"] * 0.55 + t * 1.7) * 0.25 * kk)
 			mm.rotation.x += dt * 9
 			mm.visible = k > 0.2
@@ -1716,7 +1716,7 @@ func cadena(n := 20) -> Dictionary:
 		var L := d.length()
 		var N := mini(n, maxi(2, ceili(L / 0.13)))
 		for i in n:
-			var m: MeshInstance3D = ms[i]
+			var m = ms[i]
 			if not is_instance_valid(m):
 				continue
 			m.visible = i < N
