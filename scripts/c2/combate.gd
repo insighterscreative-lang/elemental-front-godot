@@ -87,7 +87,7 @@ func start(g, el: String, riv: String, md := "duelo", dificultad := "normal") ->
 	if g and g.map and g.map.get("colliders") != null:
 		for c in g.map.colliders:
 			obst.append({"p": Vector3(c["x"], 0, c["z"]), "r": float(c["r"]) + 0.35})
-	habs = C2UTierra.new(self)
+	habs = C2UOsc.new(self)
 	ultis = C2Ultis.new(self)
 	Engine.set_meta("c2", true)
 	cam = Camera3D.new()
