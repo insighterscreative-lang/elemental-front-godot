@@ -87,7 +87,7 @@ func start(g, el: String, riv: String, md := "duelo", dificultad := "normal") ->
 	if g and g.map and g.map.get("colliders") != null:
 		for c in g.map.colliders:
 			obst.append({"p": Vector3(c["x"], 0, c["z"]), "r": float(c["r"]) + 0.35})
-	habs = C2Habs.new(self)
+	habs = C2HC.new(self)
 	ultis = C2Ultis.new(self)
 	Engine.set_meta("c2", true)
 	cam = Camera3D.new()
@@ -1390,8 +1390,8 @@ func ia(e: C2Luchador, dt: float, T: C2Luchador) -> void:
 		if not e.kit.has(k) or e.cds[k] > 0.0 or e.en < habs.costo(e, k):
 			continue
 		var id: String = e.kit[k]
-		var tp := habs.tipo(e.el, id)
-		var rg := habs.alcance(e.el, id)
+		var tp = habs.tipo(e.el, id)
+		var rg = habs.alcance(e.el, id)
 		var sc := -1.0
 		if e.el == "tierra" and id == "g:0:1":
 			if T.st == "cast" and dist > 4.0 and dist < 14.0:

@@ -1,5 +1,5 @@
 class_name C2Habs
-extends RefCounted
+extends C2Fx
 ## Habilidades Q, E y F del prototipo: datos, lanzamiento, estados y efectos
 
 const TIPOS := {"MEJ": "MEJORA", "CON": "CONTROL", "ARE": "DAÑO DE ÁREA", "DIR": "DAÑO DIRECTO", "MOV": "MOVILIDAD", "DEF": "DEFENSA", "CUR": "CURACIÓN"}
@@ -66,14 +66,12 @@ const TIERRA_C := Color("b08a5a")
 const LUZ_C := Color("fff3c4")
 const OSC_C := Color("7a1fb3")
 
-var C  # Combate2
 var proy: Array = []
-var areas: Array = []
 var muros: Array = []
 
 
 func _init(c) -> void:
-	C = c
+	fx_init(c)
 
 
 # ---------------- datos ----------------
@@ -511,21 +509,14 @@ func punto_cuerpo(x) -> Vector3:
 	return x.position + Vector3(randf_range(-0.25, 0.25), 0.4 + randf() * 1.2, randf_range(-0.25, 0.25))
 
 
-func later(t: float, fn: Callable) -> void:
-	areas.append({"dur": t, "t": 0.0, "end": fn})
 
 
-func area(o: Dictionary) -> void:
-	o["t"] = 0.0
-	o["acc"] = 0.0
-	areas.append(o)
 
 
-func fx_t(T: float, upd: Callable, fin := Callable()) -> void:
-	areas.append({"dur": T, "t": 0.0, "u": upd, "end": fin})
 
 
 func tick(dt: float) -> void:
+	fx_tick(dt)
 	for i in range(areas.size() - 1, -1, -1):
 		if i >= areas.size():
 			continue
@@ -905,6 +896,8 @@ func habilidad(f, k: String) -> bool:
 	if C.alive(L):
 		face(f, L.position)
 	f.play(clip, 0.06, sp, true)
+	if f.el != "aire":
+		nube(manoP(f), COLS[f.el], 10, {"sp": 2, "T": 0.4, "s": 0.2})
 	if f.jug:
 		C.evento(nombre(f.el, id), C2Modelo.COL[f.el], 0.7)
 	if peso == "media":
