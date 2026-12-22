@@ -330,6 +330,8 @@ func _build_anims() -> void:
 		if own and kind == "aireg":
 			_aire_clips(lib, own)
 		_mx_clips(lib)
+		if kind.begins_with("race_") or kind == "general":
+			_limitar(lib)
 		_anim_cache[kind] = lib
 	player.add_animation_library("", lib)
 	play("idle")
@@ -504,6 +506,86 @@ func _mx_clips(lib: AnimationLibrary) -> void:
 			if a.get_track_count() > 0:
 				lib.add_animation("mx_" + nm, a)
 	inst.free()
+
+
+## Giros maximos de columna, cuello, cabeza y clavicula respecto a la pose de reposo (idle).
+## Lo que sobra pasa al hueso hijo, asi brazos y cabeza siguen apuntando a donde iban
+## pero sin que el torso, el cuello o los hombros se doblen de forma imposible.
+const LIMITES := {"Spine": 30.0, "Spine1": 30.0, "Spine2": 30.0, "Neck": 30.0, "Head": 40.0, "LeftShoulder": 25.0, "RightShoulder": 25.0}
+const HIJOS := {"Spine": ["Spine1"], "Spine1": ["Spine2"], "Spine2": ["Neck", "LeftShoulder", "RightShoulder"], "Neck": ["Head"], "LeftShoulder": ["LeftArm"], "RightShoulder": ["RightArm"]}
+const ORDEN := ["Spine", "Spine1", "Spine2", "Neck", "Head", "LeftShoulder", "RightShoulder"]
+
+
+func _limitar(lib: AnimationLibrary) -> void:
+	if skel == null:
+		return
+	var sp := str(model.get_path_to(skel))
+	var hb := {}
+	for k in ["Spine", "Spine1", "Spine2", "Neck", "Head", "LeftShoulder", "RightShoulder", "LeftArm", "RightArm"]:
+		var b := _bone(k)
+		if b >= 0:
+			hb[k] = skel.get_bone_name(b)
+	if not hb.has("Spine2"):
+		return
+	var idle: Animation = lib.get_animation("idle") if lib.has_animation("idle") else null
+	var ref := {}
+	for k in hb:
+		var q := skel.get_bone_rest(skel.find_bone(hb[k])).basis.get_rotation_quaternion()
+		if idle:
+			var t := idle.find_track(NodePath(sp + ":" + hb[k]), Animation.TYPE_ROTATION_3D)
+			if t >= 0 and idle.track_get_key_count(t) > 0:
+				q = idle.track_get_key_value(t, 0)
+		ref[k] = q
+	for an in lib.get_animation_list():
+		var a: Animation = lib.get_animation(an)
+		if an == "idle" or a.has_meta("limitado"):
+			continue
+		a.set_meta("limitado", true)
+		var n := maxi(1, int(ceil(a.length * 30.0)))
+		var tr := {}
+		var Q := {}
+		var toca := false
+		for k in hb:
+			var t := a.find_track(NodePath(sp + ":" + hb[k]), Animation.TYPE_ROTATION_3D)
+			tr[k] = t
+			var L := []
+			for i in n + 1:
+				var tm := minf(a.length, i / 30.0)
+				L.append(a.rotation_track_interpolate(t, tm) if t >= 0 else ref[k])
+			Q[k] = L
+		for i in n + 1:
+			for k in ORDEN:
+				if not hb.has(k):
+					continue
+				var q: Quaternion = Q[k][i]
+				var r: Quaternion = ref[k]
+				var rel := r.inverse() * q
+				var ang := rad_to_deg(rel.get_angle())
+				if ang > 180.0:
+					ang = 360.0 - ang
+				var lim: float = LIMITES[k]
+				if ang <= lim + 0.01:
+					continue
+				toca = true
+				var q2 := r * Quaternion.IDENTITY.slerp(rel, lim / ang)
+				Q[k][i] = q2
+				# el hijo recibe lo que sobra para quedar orientado igual en el mundo
+				var resto := q2.inverse() * q
+				for h in HIJOS.get(k, []):
+					if hb.has(h):
+						Q[h][i] = resto * Q[h][i]
+		if not toca:
+			continue
+		for k in hb:
+			var t: int = tr[k]
+			if t < 0:
+				t = a.add_track(Animation.TYPE_ROTATION_3D)
+				a.track_set_path(t, NodePath(sp + ":" + hb[k]))
+			else:
+				while a.track_get_key_count(t) > 0:
+					a.track_remove_key(t, 0)
+			for i in n + 1:
+				a.rotation_track_insert_key(t, minf(a.length, i / 30.0), (Q[k][i] as Quaternion).normalized())
 
 
 ## Rayo usa los clips hechos para su esqueleto (rg_fh, rg_blk, rg_jr), como RG_FH en la web.
