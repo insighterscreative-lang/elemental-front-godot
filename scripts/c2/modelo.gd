@@ -18,6 +18,7 @@ var sw: Node3D
 var cur := ""
 var cur_speed := 1.0
 var up_name := ""
+static var _guardia := {}
 
 static func _meta() -> void:
 	if not _grip.is_empty():
@@ -56,6 +57,8 @@ func setup(element: String, tinte := false) -> void:
 	ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	up.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	var lib := AnimationLibrary.new()
+	if _guardia.is_empty() and FileAccess.file_exists("res://assets/models/c2/guardia.json"):
+		_guardia = JSON.parse_string(FileAccess.get_file_as_string("res://assets/models/c2/guardia.json"))
 	for n in ap.get_animation_list():
 		if str(n).begins_with("GU_"):
 			# la guardia solo mueve el torso, brazos y cabeza: las piernas siguen caminando
@@ -64,6 +67,11 @@ func setup(element: String, tinte := false) -> void:
 				var bn := str(a.track_get_path(i)).get_slice(":", 1)
 				if bn.ends_with("Hips") or "Leg" in bn or "Foot" in bn or "Toe" in bn:
 					a.remove_track(i)
+				elif n == "GU_R" and _guardia.has(bn) and a.track_get_type(i) == Animation.TYPE_ROTATION_3D:
+					# guardia a dos manos hecha en Blender
+					var q: Array = _guardia[bn]
+					for k in a.track_get_key_count(i):
+						a.track_set_key_value(i, k, Quaternion(q[0], q[1], q[2], q[3]))
 			lib.add_animation(n, a)
 	up.add_animation_library("", lib)
 	var ba := BoneAttachment3D.new()
