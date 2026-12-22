@@ -15,6 +15,7 @@ func _ready():
 	C.cuenta = 0.0
 	ep = C.P.position + Vector3(0, 0, 8)
 	C.EN[0].pasivo = true
+	C.fijo = true
 	C.EN[0].position = ep
 	cam = Camera3D.new(); add_child(cam)
 func _set(k, on):
@@ -27,7 +28,7 @@ func _process(dt):
 	C.EN[0].position = ep
 	C.EN[0].atk = null
 	C.EN[0].hp = C.EN[0].hp_max
-	C.poner_guardia(C.P, true)
+	C.poner_guardia(C.P, not ("sin" in OS.get_cmdline_user_args()))
 	var seg := int(tt / 2.4)
 	for i in DIRS.size():
 		_set(DIRS[i], i == seg)
