@@ -137,6 +137,16 @@ func _gemelos() -> void:
 				x.queue_free()
 				gem.erase(f)
 			continue
+		# sin postura ni retroceso propios: eso lo maneja el enemigo de siempre
+		x.post = 0.0
+		if x.st in ["hit", "down", "parried", "broken"] and x.position.y <= 0.3:
+			x.st = "idle"
+			x.st_t = 0.0
+		if x.st == "stun" and not x.get_meta("aturde", false):
+			x.set_meta("aturde", true)
+			f.stun = maxf(float(f.stun), x.st_t)
+		elif x.st != "stun":
+			x.set_meta("aturde", false)
 		if not _manda(x):
 			x.position = Vector3(f.global_position.x, 0, f.global_position.z)
 			x.yaw = float(f.yaw)
@@ -168,9 +178,10 @@ func _en_ult(x) -> bool:
 	return false
 
 
-## El gemelo manda sobre el enemigo cuando el combate nuevo lo empuja, levanta o aturde
+## El gemelo manda sobre el enemigo solo cuando lo levantas, lo aturde una habilidad o
+## esta en tu ulti. Los golpes normales no lo frenan: el enemigo sigue atacando.
 func _manda(x) -> bool:
-	return x.st in ["stun", "aire", "down"] or x.vel.length() > 2.0 or not x.on_ground or _en_ult(x)
+	return x.st == "aire" or x.position.y > 0.3 or bool(x.get_meta("aturde", false)) or _en_ult(x)
 
 
 func _tras_tick() -> void:
@@ -196,9 +207,15 @@ func _tras_tick() -> void:
 			f.hit(f.hp + 99999.0, {"src_node": G.player})
 		x.set_meta("pend", pend)
 		x.set_meta("hp0", x.hp)
+		if is_instance_valid(f) and f.alive and not _manda(x):
+			# los empujones del combate nuevo se pasan al enemigo sin detenerlo
+			var dd := Vector3(x.position.x - f.global_position.x, 0, x.position.z - f.global_position.z)
+			if dd.length() > 0.001 and dd.length() < 1.5:
+				f.global_position += dd
 		if is_instance_valid(f) and f.alive and _manda(x):
 			f.global_position = Vector3(x.position.x, maxf(0.0, x.position.y), x.position.z)
-			f.stun = maxf(float(f.stun), 0.25)
+			if x.st == "aire" or u:
+				f.stun = maxf(float(f.stun), 0.1)
 
 
 # ------------------------------------------------------------------ tus golpes

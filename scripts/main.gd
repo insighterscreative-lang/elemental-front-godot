@@ -2728,10 +2728,22 @@ func _c2_stop() -> void:
 
 
 func c2_fin(win: bool) -> void:
-	duel_a = 1 if win else 0
-	duel_b = 0 if win else 1
+	if win:
+		duel_a += 1
+	else:
+		duel_b += 1
+	# Rondas del duelo: se sigue hasta llegar a las rondas elegidas
+	if Game.sel_mode == "duelo" and duel_a < _wins_needed() and duel_b < _wins_needed():
+		var riv: String = c2.EN[0].el if c2 and not c2.EN.is_empty() else ""
+		_c2_stop()
+		_c2_start(riv)
+		var wn := _wins_needed()
+		var fin_r: bool = wn < (1 << 29) and duel_a == wn - 1 and duel_b == wn - 1
+		if hud:
+			hud.banner("RONDA FINAL" if fin_r else "RONDA %d" % (duel_a + duel_b + 1), "TÚ %d : %d RIVAL" % [duel_a, duel_b])
+		return
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	_game_over(win)
+	_game_over(duel_a > duel_b if Game.sel_mode == "duelo" else win)
 
 
 func end_joust() -> void:

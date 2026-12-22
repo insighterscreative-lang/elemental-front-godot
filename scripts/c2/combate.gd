@@ -54,6 +54,7 @@ var cam_yaw := PI
 var cam_pitch := 0.12
 var cam_lado := 1.0
 var cam_mira = null
+var cam_col := -1.0
 var rmb := false
 var lmb_q := 0.0
 var rg_q := 0.0
@@ -1849,18 +1850,19 @@ func camara(dt: float) -> void:
 		var n := Vector3(-ax.z, 0, ax.x)
 		var mid := P.position.lerp(F.position, 0.45)
 		mid.y = (P.position.y + F.position.y) / 2.0 + 1.1
-		var dist := clampf(4.2 + sep * 0.85, 5.0, 15.0)
-		var Aa := 0.7
+		# camara cercana y baja, de costado (como Naruto Storm)
+		var dist := clampf(2.7 + sep * 0.55, 3.6, 10.0)
+		var Aa := 0.8
 		var c1 := mid - ax * cos(Aa) * dist + n * (cam_lado * sin(Aa) * dist)
 		var c2 := mid - ax * cos(Aa) * dist + n * (-cam_lado * sin(Aa) * dist)
 		if c2.distance_to(cam.global_position) < c1.distance_to(cam.global_position) * 0.6:
 			cam_lado = -cam_lado
 		p = mid - ax * cos(Aa) * dist + n * (cam_lado * sin(Aa) * dist)
-		p.y = mid.y + 0.6 + dist * 0.22 + cam_pitch * 2.0
+		p.y = mid.y + 0.3 + dist * 0.1 + cam_pitch * 1.2
 		mira = mid
 		cam_yaw = lerp_ang(cam_yaw, atan2(mid.x - p.x, mid.z - p.z), minf(1.0, dt * 6.0))
 	else:
-		p = piv - dir * 3.6 + der * 0.95
+		p = piv - dir * 3.1 + der * 0.8
 		mira = p + dir * 10.0
 	if forc != null and P in forc["p"]:
 		var Fc: Dictionary = forc
@@ -1878,8 +1880,16 @@ func camara(dt: float) -> void:
 		if ext != null:
 			q.exclude = ext.excluir()
 		var hit := sp.intersect_ray(q)
+		# distancia suavizada: se acerca rapido al chocar y se aleja despacio (sin temblar)
+		var full := mira.distance_to(p)
+		var want := full
 		if not hit.is_empty():
-			p = hit["position"] + (mira - p).normalized() * 0.3
+			want = maxf(0.9, mira.distance_to(hit["position"]) - 0.3)
+		if cam_col < 0.0:
+			cam_col = want
+		cam_col += (want - cam_col) * minf(1.0, dt * (14.0 if want < cam_col else 2.5))
+		if full > 0.01:
+			p = mira + (p - mira) * (minf(cam_col, full) / full)
 	if cam_mira == null:
 		cam.global_position = p
 	_tapar(dt)
