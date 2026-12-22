@@ -73,9 +73,10 @@ var MANT_V := {"fuego": 12.5, "rayo": 13.0, "oscuridad": 9.0, "aire": 10.5, "tie
 var tags: Array = []
 var _fx: Array = []
 var ext: C2Puente
+var AL: Array = []
 
 
-func start(g, el: String, riv: String, md := "duelo", dificultad := "normal") -> void:
+func start(g, el: String, riv: String, md := "duelo", dificultad := "normal", rivs: Array = [], alis: Array = []) -> void:
 	game = g
 	modo = md
 	dif = dificultad
@@ -125,16 +126,30 @@ func start(g, el: String, riv: String, md := "duelo", dificultad := "normal") ->
 		hud.setup(self)
 		ext = C2Puente.new(self)
 		return
-	var n := 3 if modo == "multitud" else 1
+	var n := 3 if modo == "multitud" else maxi(1, rivs.size())
 	for i in n:
-		var e := _nuevo(riv, false, riv == el)
-		var a := 0.0 if n == 1 else (i - 1) * 1.1
+		var re: String = str(rivs[i]) if i < rivs.size() and str(rivs[i]) in ELEMS else riv
+		var e := _nuevo(re, false, re == el)
+		var a := 0.0 if n == 1 else (i - (n - 1) * 0.5) * 1.1
 		e.position = c0 + Vector3(sin(a) * 3.6, 0, 3.0 - cos(a) * 3.6 - 3.0)
+		if not alis.is_empty() and n > 1:
+			e.position = c0 + Vector3((i - (n - 1) * 0.5) * 2.4, 0, -3.0)
 		e.yaw = 0.0
 		if modo == "practica":
 			e.pasivo = true
 			e.inmortal = true
 		EN.append(e)
+	# aliados de tu equipo (duelo por equipos)
+	for i in alis.size():
+		var ae: String = str(alis[i]) if str(alis[i]) in ELEMS else ELEMS[randi() % ELEMS.size()]
+		var a2 := _nuevo(ae, false, false)
+		a2.eq = 0
+		a2.bot = true
+		a2.position = c0 + Vector3((i + 1) * 2.4 * (1.0 if i % 2 == 0 else -1.0) * (1.0 + i / 2), 0, 3.0)
+		a2.yaw = PI
+		AL.append(a2)
+	if not AL.is_empty():
+		P.position = c0 + Vector3(0, 0, 3.0)
 	lock = EN[0] if n == 1 else null
 	hud.setup(self)
 	evento("DUELO" if modo == "duelo" else "PRÁCTICA" if modo == "practica" else "MULTITUD", Color("9ff3df"))
@@ -147,6 +162,7 @@ func _nuevo(el: String, jug: bool, tinte: bool) -> C2Luchador:
 	var x := C2Luchador.new()
 	add_child(x)
 	x.setup(el, jug, tinte)
+	x.eq = 0 if jug else 1
 	x.hp = VIDA
 	x.ai = {"t": randf() * 2.0, "strafe": 1.0 if randf() < 0.5 else -1.0, "next_atk": 1.5 + randf() * 2.0}
 	x.play("Aire_M_Guardia")
@@ -193,15 +209,32 @@ func ocupado(f: C2Luchador) -> bool:
 
 
 func rivales(f: C2Luchador) -> Array:
-	if f.jug:
+	if f.eq == 0:
 		return EN.filter(func(e): return not e.dead)
-	return [] if P.dead else [P]
+	var L: Array = [] if P.dead else [P]
+	for a in AL:
+		if not a.dead:
+			L.append(a)
+	return L
 
 
 func todos() -> Array:
 	var L: Array = [P]
+	L.append_array(AL)
 	L.append_array(EN)
 	return L
+
+
+## Rival mas cercano (para bots y habilidades de los que no son el jugador)
+func objetivo_de(f: C2Luchador):
+	var b = null
+	var bd := 1e9
+	for o in rivales(f):
+		var d: float = o.position.distance_to(f.position)
+		if d < bd:
+			bd = d
+			b = o
+	return b
 
 
 func en_combate(f: C2Luchador) -> bool:
@@ -214,20 +247,34 @@ func en_combate(f: C2Luchador) -> bool:
 			if not e.dead and e.position.distance_to(f.position) < 10.0:
 				return true
 		return false
-	return not P.dead and P.position.distance_to(f.position) < 7.5
+	for o in rivales(f):
+		if o.position.distance_to(f.position) < 7.5:
+			return true
+	return false
 
 
 func cercano_r(f: C2Luchador, r: float):
 	var b = null
 	var bd := r
-	for e in EN:
-		if e.dead:
-			continue
+	for e in rivales(f):
 		var d: float = e.position.distance_to(f.position)
 		if d < bd:
 			bd = d
 			b = e
 	return b
+
+
+## Cada bot se queda con su rival hasta que caiga o otro este mucho mas cerca
+func _obj_ia(f: C2Luchador):
+	var t = f.ai.get("T")
+	var c = objetivo_de(f)
+	if t == null or not is_instance_valid(t) or t.dead or not t in rivales(f):
+		f.ai["T"] = c
+		return c
+	if c != null and c != t and c.position.distance_to(f.position) + 4.0 < t.position.distance_to(f.position):
+		f.ai["T"] = c
+		return c
+	return t
 
 
 func dif_de() -> Dictionary:
@@ -781,7 +828,10 @@ func revisar_muerte(o: C2Luchador) -> void:
 			lock = null
 		if o.jug and ext != null:
 			ext.jug_muere()
-		elif o.jug:
+		elif o.eq == 0 and AL.any(func(a): return not a.dead) or (o.eq == 0 and not o.jug and not P.dead):
+			if o.jug:
+				evento("HAS CAÍDO · TU EQUIPO SIGUE", Color("f2453a"))
+		elif o.eq == 0:
 			evento("DERROTA", Color("f2453a"))
 			envainar(EN.filter(func(e): return not e.dead).front() if EN.any(func(e): return not e.dead) else null)
 			_terminar(false)
@@ -1223,7 +1273,7 @@ func ia(e: C2Luchador, dt: float, T: C2Luchador) -> void:
 	var dist := d.length()
 	var dir_p := d.normalized()
 	var lat := Vector3(-dir_p.z, 0, dir_p.x) * float(ai.get("strafe", 1.0))
-	var multitud: bool = not e.jug and EN.filter(func(x): return not x.dead).size() >= 2
+	var multitud: bool = e.eq == 1 and AL.is_empty() and EN.filter(func(x): return not x.dead).size() >= 2
 	if T.atk != null or e.atk != null or T.st == "hit" or e.st == "hit":
 		ai["calma"] = 0.0
 	if e.manten != null:
@@ -1956,11 +2006,23 @@ func tick(dt0: float) -> void:
 			ia(P, dt, t)
 	else:
 		control_jugador(dt)
+	for a in AL:
+		a.mov = null
+		if cuenta > 0.0 or a.dead:
+			continue
+		var ta = _obj_ia(a)
+		if ta != null:
+			ia(a, dt, ta)
 	for e in EN:
 		e.mov = null
 		if cuenta > 0.0:
 			continue
-		ia(e, dt, P)
+		if AL.is_empty():
+			ia(e, dt, P)
+		else:
+			var te = _obj_ia(e)
+			if te != null:
+				ia(e, dt, te)
 	if modo == "practica":
 		P.en = EN_MAX
 		if P.dash == null:

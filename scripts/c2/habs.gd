@@ -441,8 +441,10 @@ func tgt(f, rng: float):
 	var L = C.LK() if f.jug else null
 	if L != null and C.hd(L.position, f.position) <= rng:
 		return L
-	if not f.jug and C.alive(C.P) and C.hd(C.P.position, f.position) <= rng:
-		return C.P
+	if not f.jug:
+		var o = C.objetivo_de(f)
+		if o != null and C.hd(o.position, f.position) <= rng:
+			return o
 	return objetivo(f, rng, -0.2)
 
 
@@ -893,7 +895,7 @@ func habilidad(f, k: String) -> bool:
 	f.guard = false
 	f.st = "cast"
 	f.st_t = minf(C.DUR.get(clip, 0.6) / sp, st_max)
-	var L = (C.LK() if C.LK() != null else C.cercano_r(f, 25.0)) if f.jug else C.P
+	var L = (C.LK() if C.LK() != null else C.cercano_r(f, 25.0)) if f.jug else C.objetivo_de(f)
 	if C.alive(L):
 		face(f, L.position)
 	f.play(clip, 0.06, sp, true)
@@ -2025,7 +2027,7 @@ func ataque_dist_c(f) -> bool:
 	var el: String = f.modo_c
 	if el == "":
 		return false
-	var x = tgt(f, 22.0) if f.jug else C.P
+	var x = tgt(f, 22.0) if f.jug else C.objetivo_de(f)
 	if not C.alive(x):
 		return false
 	var d: float = C.hd(x.position, f.position)

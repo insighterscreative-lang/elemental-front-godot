@@ -271,7 +271,7 @@ func ataque_dist_c(f) -> bool:
 	var el: String = f.modo_c
 	if el == "":
 		return false
-	var x = tgt(f, 22.0) if f.jug else C.P
+	var x = tgt(f, 22.0) if f.jug else C.objetivo_de(f)
 	if not C.alive(x):
 		return false
 	var d: float = C.hd(x.position, f.position)

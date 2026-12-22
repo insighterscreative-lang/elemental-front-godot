@@ -91,6 +91,7 @@ var k_def := 1.0
 var k_cd := 1.0
 var k_ult := 1.0
 var unidad := {}
+var eq := 0
 var muerto_t := 0.0
 
 

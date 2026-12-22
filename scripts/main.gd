@@ -2336,6 +2336,8 @@ func _duel_team_tick(dt: float, b_alive: int) -> void:
 func _sel_loadout(R: Array) -> Array:
 	var el = R[0] if R.size() > 0 else null
 	var wp = R[1] if R.size() > 1 else null
+	if Game.sel_mode in ["duelo", "oleadas", "jefes"]:
+		wp = "espada"
 	var els: Array = Game.EL_ORDER.filter(func(k): return k != "magia")
 	if el == null:
 		el = els[randi() % els.size()]
@@ -2700,7 +2702,17 @@ func _c2_start(riv: String) -> void:
 		mi_el = "aire"
 	if not riv in Combate2.ELEMS:
 		riv = Combate2.ELEMS[randi() % Combate2.ELEMS.size()]
-	c2.start(self, mi_el, riv, md, difs[clampi(int(Game.cfg.get("dif", 1)), 0, 2)])
+	# duelo por equipos: rivales y aliados del combate nuevo
+	var rivs := []
+	var alis := []
+	if md == "duelo" and duel_size > 1:
+		for L in duel_load_b:
+			rivs.append(str(L[0]))
+		for i in duel_load_a.size():
+			if duel_spect and i == 0:
+				continue
+			alis.append(str(duel_load_a[i][0]))
+	c2.start(self, mi_el, riv, md, difs[clampi(int(Game.cfg.get("dif", 1)), 0, 2)], rivs, alis)
 	if duel_spect and md == "duelo":
 		c2.P.bot = true
 	wave_state = "c2"

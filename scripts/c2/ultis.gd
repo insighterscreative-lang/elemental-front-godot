@@ -142,7 +142,7 @@ func ulti(f) -> bool:
 	f.st = "cast"
 	f.st_t = 0.8
 	f.atk = null
-	var L = (C.LK() if C.LK() != null else C.cercano_r(f, 25.0)) if f.jug else C.P
+	var L = (C.LK() if C.LK() != null else C.cercano_r(f, 25.0)) if f.jug else C.objetivo_de(f)
 	if C.alive(L):
 		H.face(f, L.position)
 	f.play("Aire_M_CastR", 0.06, 0.95, true)

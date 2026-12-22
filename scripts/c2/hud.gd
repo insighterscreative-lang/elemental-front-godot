@@ -116,7 +116,7 @@ func _barra(e) -> void:
 		var g := Control.new()
 		root.add_child(g)
 		_box(g, Vector2(-55, -22), Vector2(110, 8), Color(0, 0, 0, 0.6))
-		var h := _box(g, Vector2(-55, -22), Vector2(110, 8), Color("e0423a"))
+		var h := _box(g, Vector2(-55, -22), Vector2(110, 8), Color("4aa8ff") if e.eq == 0 else Color("e0423a"))
 		_box(g, Vector2(-44, -10), Vector2(88, 5), Color(0, 0, 0, 0.6))
 		var p := _box(g, Vector2(0, -10), Vector2(0, 5), Color("ffd24a"))
 		var w := _box(g, Vector2(-12, -64), Vector2(24, 24), Color("f2453a"))
@@ -205,11 +205,11 @@ func tick(dt: float) -> void:
 		if _ev_t <= 0.0:
 			_ev.modulate.a = 0.0
 	var cam: Camera3D = C.cam
-	for e in C.EN:
+	for e in C.EN + C.AL:
 		if not _bars.has(e) and not e.pasivo:
 			_barra(e)
 	for e in _bars.keys():
-		if not is_instance_valid(e) or not e in C.EN:
+		if not is_instance_valid(e) or not (e in C.EN or e in C.AL):
 			(_bars[e]["g"] as Control).queue_free()
 			_bars.erase(e)
 	for e in _bars:

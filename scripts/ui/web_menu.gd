@@ -537,8 +537,6 @@ func _build_panel() -> void:
 			_panel.add_child(_map_row(el))
 			_panel.add_child(_lbl("ELEMENTO"))
 			_panel.add_child(_riv_el_row(R))
-			_panel.add_child(_lbl("ARMA"))
-			_panel.add_child(_riv_wp_row(R))
 			_panel.add_child(_lbl("PODERES"))
 			_panel.add_child(_riv_abil(R))
 			var sp0 := Control.new()
@@ -565,7 +563,9 @@ func _build_panel() -> void:
 		_panel.add_child(_map_row(el))
 	_panel.add_child(_lbl("ELEMENTO"))
 	_panel.add_child(_el_row())
-	if _mode in ["duelos", "entreno"]:
+	if _mode in ["duelos", "entreno", "oleadas", "jefes"]:
+		# por ahora solo espada (aun no hay animaciones del combate nuevo para otras armas)
+		Game.sel_wp = "espada"
 		_c2_kit(el)
 	else:
 		_panel.add_child(_lbl("ARMA"))
