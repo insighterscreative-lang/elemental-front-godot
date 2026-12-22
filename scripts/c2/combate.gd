@@ -54,7 +54,7 @@ var cam_yaw := PI
 var cam_pitch := 0.12
 var cam_lado := 1.0
 var cam_mira = null
-var cam_col := -1.0
+var cam_piv = null
 var rmb := false
 var lmb_q := 0.0
 var rg_q := 0.0
@@ -1834,36 +1834,24 @@ func foco_cam():
 func camara(dt: float) -> void:
 	sk = maxf(0.0, sk - dt * 1.8)
 	cam_punch *= maxf(0.0, 1.0 - dt * 5.0)
-	var fov_obj := (74.0 if (P.dash != null or (sprint and P.moving and not P.guard)) else 62.0) + cam_punch
+	var fov_obj := (70.0 if (P.dash != null or (sprint and P.moving and not P.guard)) else 62.0) + cam_punch
 	cam.fov += (fov_obj - cam.fov) * minf(1.0, dt * 6.0)
+	# Detras del hombro (como la camara de siempre del juego): la manejas tu con el mouse.
+	# Solo si fijas a un rival con la tecla de fijar, gira para mirarlo.
+	if LK() != null:
+		cam_yaw = lerp_ang(cam_yaw, yaw_a(P, lock.position), minf(1.0, dt * 6.0))
 	var cp := cos(cam_pitch)
 	var dir := Vector3(sin(cam_yaw) * cp, -sin(cam_pitch), cos(cam_yaw) * cp)
 	var der := Vector3(-cos(cam_yaw), 0, sin(cam_yaw))
-	var piv := P.position + Vector3(0, 1.55, 0)
-	var p: Vector3
-	var mira: Vector3
-	var F = foco_cam()
-	if F != null:
-		var ax := flat(F.position - P.position)
-		var sep := maxf(0.5, ax.length())
-		ax = ax.normalized()
-		var n := Vector3(-ax.z, 0, ax.x)
-		var mid := P.position.lerp(F.position, 0.45)
-		mid.y = (P.position.y + F.position.y) / 2.0 + 1.1
-		# camara cercana y baja, de costado (como Naruto Storm)
-		var dist := clampf(2.7 + sep * 0.55, 3.6, 10.0)
-		var Aa := 0.8
-		var c1 := mid - ax * cos(Aa) * dist + n * (cam_lado * sin(Aa) * dist)
-		var c2 := mid - ax * cos(Aa) * dist + n * (-cam_lado * sin(Aa) * dist)
-		if c2.distance_to(cam.global_position) < c1.distance_to(cam.global_position) * 0.6:
-			cam_lado = -cam_lado
-		p = mid - ax * cos(Aa) * dist + n * (cam_lado * sin(Aa) * dist)
-		p.y = mid.y + 0.3 + dist * 0.1 + cam_pitch * 1.2
-		mira = mid
-		cam_yaw = lerp_ang(cam_yaw, atan2(mid.x - p.x, mid.z - p.z), minf(1.0, dt * 6.0))
-	else:
-		p = piv - dir * 3.1 + der * 0.8
-		mira = p + dir * 10.0
+	var piv_obj := P.position + Vector3(0, 1.48, 0)
+	if cam_piv == null or (cam_piv as Vector3).distance_to(piv_obj) > 6.0:
+		cam_piv = piv_obj
+	cam_piv = (cam_piv as Vector3).lerp(piv_obj, 1.0 - exp(-dt * 18.0))
+	var piv: Vector3 = cam_piv
+	var D := 2.2
+	var off := der * 0.4
+	var p := piv - dir * D + off
+	var mira := piv + dir * 30.0 + off
 	if forc != null and P in forc["p"]:
 		var Fc: Dictionary = forc
 		var mm: Vector3 = Fc["c"] + Fc["d"] * (Fc["vis"] * 0.75)
@@ -1873,36 +1861,31 @@ func camara(dt: float) -> void:
 		p = mm + lado * (2.6 * cam_lado) - Fc["d"] * (0.9 * sg)
 		p.y = 1.45
 		mira = mm
-	p.y = maxf(0.35, p.y)
-	var sp := get_world_3d().direct_space_state
-	if sp:
-		var q := PhysicsRayQueryParameters3D.create(mira, p)
-		if ext != null:
-			q.exclude = ext.excluir()
-		var hit := sp.intersect_ray(q)
-		# distancia suavizada: se acerca rapido al chocar y se aleja despacio (sin temblar)
-		var full := mira.distance_to(p)
-		var want := full
-		if not hit.is_empty():
-			want = maxf(0.9, mira.distance_to(hit["position"]) - 0.3)
-		if cam_col < 0.0:
-			cam_col = want
-		cam_col += (want - cam_col) * minf(1.0, dt * (14.0 if want < cam_col else 2.5))
-		if full > 0.01:
-			p = mira + (p - mira) * (minf(cam_col, full) / full)
-	if cam_mira == null:
-		cam.global_position = p
+	# no meterse en el piso ni en los objetos del mapa (columnas, casas, arboles)
+	if p.y < 0.35:
+		p.y = 0.35
+	var cols: Array = game.cam.colliders if game and game.get("cam") != null and game.cam.get("colliders") != null else []
+	for k in 12:
+		var dentro := false
+		for c in cols:
+			if Vector2(p.x - float(c["x"]), p.z - float(c["z"])).length() < float(c["r"]) + 0.35 and p.y < float(c.get("h", 99.0)) + 0.4:
+				dentro = true
+				break
+		if not dentro:
+			for o in obst:
+				if hd(o["p"], p) < float(o["r"]):
+					dentro = true
+					break
+		if not dentro:
+			break
+		p = p.lerp(piv, 0.15)
 	_tapar(dt)
-	var kk := 6.0 if forc != null and P in forc["p"] else 4.0 if F != null else 8.0
-	cam.global_position = cam.global_position.lerp(p, minf(1.0, dt * kk))
-	if cam_mira == null:
-		cam_mira = mira
-	else:
-		cam_mira = cam_mira.lerp(mira, minf(1.0, dt * 9.0))
-	if cam.global_position.distance_to(cam_mira) > 0.01:
-		cam.look_at(cam_mira, Vector3.UP)
+	cam.global_position = p
+	cam_mira = mira
+	if p.distance_to(mira) > 0.01:
+		cam.look_at(mira, Vector3.UP)
 	if sk > 0.0:
-		cam.global_position += Vector3((randf() - 0.5) * sk * 0.5, (randf() - 0.5) * sk * 0.5, 0)
+		cam.global_position += Vector3((randf() - 0.5) * sk * 0.3, (randf() - 0.5) * sk * 0.3, 0)
 
 
 var _tap: Array = []
