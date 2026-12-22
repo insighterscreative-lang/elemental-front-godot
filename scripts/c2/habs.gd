@@ -204,7 +204,7 @@ func curar(x, v: float) -> void:
 	var u = x.ult_uso
 	if u != null and C.t_now - u["t"] < 3.0:
 		v *= BAL_ID.get(x.el + ":" + u["id"], [1.0, 1.0])[1]
-	x.hp = minf(C.VIDA, x.hp + v)
+	x.hp = minf(x.hp_max, x.hp + v)
 	C.tag(x, "+%d" % roundi(v), Color("7dff9e"))
 
 
@@ -343,6 +343,7 @@ func herir(f, x, d: float, o := {}) -> void:
 	if f != null and sx_on(f, "devour") and not dot:
 		f.hp -= d * 0.4
 		C.revisar_muerte(f)
+	d *= (f.k_ab if f != null else 1.0) * x.k_def
 	x.hp -= d
 	x.t_combate = C.t_now
 	if not dot:
@@ -391,10 +392,10 @@ func danio(f, o, dmg: float, x := {}) -> void:
 		C.romper_si_hace(o)
 		o.post = minf(100.0, o.post + dmg * 1.4)
 		if o.g_hp > 0.0:
-			o.hp -= dmg * 0.3
+			o.hp -= dmg * 0.3 * (f.k_ab if f != null else 1.0) * o.k_def
 		C.chispa(o.position + Vector3(0, 1.25, 0), C2Modelo.COL[f.el], 1.2)
 	else:
-		o.hp -= dmg
+		o.hp -= dmg * (f.k_ab if f != null else 1.0) * o.k_def
 		o.post = minf(100.0, o.post + dmg * 2.0)
 		o.t_combate = C.t_now
 		if o.armadura > C.t_now:
@@ -1736,7 +1737,7 @@ func _luz_v_F(f):
 	l.global_position = p + Vector3(0, 1.5, 0)
 	fx_t(3.5, func(_u, dt):
 		if f.position.distance_to(p) < 4.4:
-			f.hp = minf(C.VIDA, f.hp + dt * 12.0 * 0.45)
+			f.hp = minf(f.hp_max, f.hp + dt * 12.0 * 0.45)
 		for o in foes(f):
 			if o.position.distance_to(p) <= 4.3:
 				var t: float = toc.get(o, 0.0) + dt
@@ -2010,7 +2011,7 @@ func tick_c(f, dt: float) -> void:
 	elif el == "tierra":
 		f.paral = 0.0
 	elif el == "luz":
-		f.hp = minf(C.VIDA, f.hp + 1.8 * dt)
+		f.hp = minf(f.hp_max, f.hp + 1.8 * dt)
 		f.luz_t += dt
 		if f.luz_n < 3 and f.luz_t > 1.2:
 			f.luz_t = 0.0

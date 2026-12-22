@@ -795,8 +795,8 @@ func _process(dt: float) -> void:
 		_c2_slots()
 		_emb.queue_redraw()
 		_hp_n.text = str(maxi(0, ceili(c2f.hp)))
-		_hp_m.text = "/%d" % int(Combate2.VIDA)
-		var low2: bool = c2f.hp < Combate2.VIDA * 0.3 and not c2f.dead
+		_hp_m.text = "/%d" % int(c2f.hp_max)
+		var low2: bool = c2f.hp < c2f.hp_max * 0.3 and not c2f.dead
 		var pulse2 := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.0105)
 		_hp_n.add_theme_color_override("font_color", Color("ff5a5a").lerp(Color("f4ecdc"), pulse2 * 0.4) if low2 else Color("f4ecdc"))
 		_hp_box.queue_redraw()

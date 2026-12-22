@@ -15,6 +15,7 @@ var _font: Font
 var _ov: ColorRect
 var _ov_t := 0.0
 var _slots := {}
+var _root: Control
 
 
 func _box(parent: Node, pos: Vector2, size: Vector2, c: Color) -> ColorRect:
@@ -104,7 +105,14 @@ func setup(c) -> void:
 	pl.size = Vector2(420, 20)
 	pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_forc.visible = false
+	_root = root
 	for e in C.EN:
+		_barra(e)
+
+
+func _barra(e) -> void:
+	if true:
+		var root: Control = _root
 		var g := Control.new()
 		root.add_child(g)
 		_box(g, Vector2(-55, -22), Vector2(110, 8), Color(0, 0, 0, 0.6))
@@ -197,6 +205,13 @@ func tick(dt: float) -> void:
 		if _ev_t <= 0.0:
 			_ev.modulate.a = 0.0
 	var cam: Camera3D = C.cam
+	for e in C.EN:
+		if not _bars.has(e):
+			_barra(e)
+	for e in _bars.keys():
+		if not is_instance_valid(e) or not e in C.EN:
+			(_bars[e]["g"] as Control).queue_free()
+			_bars.erase(e)
 	for e in _bars:
 		var B: Dictionary = _bars[e]
 		var g: Control = B["g"]
@@ -205,7 +220,7 @@ func tick(dt: float) -> void:
 		if not g.visible:
 			continue
 		g.position = cam.unproject_position(p3)
-		(B["h"] as ColorRect).size.x = 110.0 * e.hp / Combate2.VIDA
+		(B["h"] as ColorRect).size.x = 110.0 * e.hp / e.hp_max
 		var pw: float = 44.0 * e.post / 100.0
 		(B["p"] as ColorRect).position.x = -pw
 		(B["p"] as ColorRect).size.x = pw * 2.0

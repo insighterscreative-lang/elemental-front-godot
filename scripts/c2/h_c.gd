@@ -194,7 +194,7 @@ func fin_c(f) -> void:
 				r["m"].queue_free()
 		f.remove_meta("rocas")
 	elif el == "luz":
-		var g = f.get_meta("espCorta", null)
+		var g = (f.get_meta("espCorta") if f.has_meta("espCorta") else null)
 		if g != null and is_instance_valid(g):
 			g.queue_free()
 		f.remove_meta("espCorta")
@@ -239,13 +239,13 @@ func tick_c(f, dt: float) -> void:
 			polvo(sety(f.position, 0.05), 1, {"r": 0.4, "sp": 2, "s": 1, "T": 0.8, "op": 0.35})
 		f.paral = 0.0
 	elif el == "luz":
-		f.hp = minf(C.VIDA, f.hp + 1.8 * dt)
+		f.hp = minf(f.hp_max, f.hp + 1.8 * dt)
 		f.luz_t += dt
 		if f.luz_n < 3 and f.luz_t > 1.2:
 			f.luz_t = 0.0
 			f.luz_n += 1
 			destello(wp(f, "LeftHand"), 0xfff2c0, 0.6, 0.15)
-		var g = f.get_meta("espCorta", null)
+		var g = (f.get_meta("espCorta") if f.has_meta("espCorta") else null)
 		if g != null and is_instance_valid(g):
 			g.visible = f.luz_n > 0
 			var h := wp(f, "LeftHand")
@@ -294,7 +294,7 @@ func ataque_dist_c(f) -> bool:
 		f.luz_lt = C.t_now + 0.35
 		face(f, x.position)
 		f.play("Aire_M_Cast2", 0.06, 1.8, true)
-		var src = f.get_meta("espCorta", null)
+		var src = (f.get_meta("espCorta") if f.has_meta("espCorta") else null)
 		var g: Node3D = (src as Node3D).duplicate() if src != null and is_instance_valid(src) else Node3D.new()
 		C.add_child(g)
 		g.visible = true
@@ -552,7 +552,7 @@ func arma_cargada(f, dt: float) -> void:
 func estela(f) -> void:
 	var a = f.atk
 	var activo: bool = a != null and not a["aereo"] and a["t"] > a["h0"] - 0.2 and a["t"] < a["ultimo"] + 0.1
-	var T = f.get_meta("trail", null)
+	var T = f.get_meta("trail") if f.has_meta("trail") else null
 	if T == null:
 		var im := ImmediateMesh.new()
 		var mi := MeshInstance3D.new()

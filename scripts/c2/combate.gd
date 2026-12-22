@@ -71,6 +71,7 @@ var ultis: C2Ultis
 var MANT_V := {"fuego": 12.5, "rayo": 13.0, "oscuridad": 9.0, "aire": 10.5, "tierra": 7.5, "luz": 0.0}
 var tags: Array = []
 var _fx: Array = []
+var ol: C2Oleadas
 
 
 func start(g, el: String, riv: String, md := "duelo", dificultad := "normal") -> void:
@@ -111,6 +112,15 @@ func start(g, el: String, riv: String, md := "duelo", dificultad := "normal") ->
 	P.position = c0 + Vector3(0, 0, 3)
 	P.yaw = PI
 	cam_yaw = PI
+	if modo in ["oleadas", "jefes"]:
+		var sp = g.map.get("spawn") if g and g.map else null
+		if sp is Vector3:
+			P.position = Vector3(sp.x, 0, sp.z)
+		hud.setup(self)
+		ol = C2Oleadas.new(self)
+		ol.iniciar()
+		cam.global_position = P.position + Vector3(0, 3, 8)
+		return
 	var n := 3 if modo == "multitud" else 1
 	for i in n:
 		var e := _nuevo(riv, false, riv == el)
@@ -269,7 +279,7 @@ func carga_impacto(C: C2Luchador, x: C2Luchador, d: float) -> void:
 	if d <= 0.0 or ultis.activo():
 		return
 	if C and C != x and not C.dead:
-		fijar_ult(C, C.ult_c + d * 0.27 + 0.7)
+		fijar_ult(C, C.ult_c + (d * 0.27 + 0.7) * C.k_ult)
 	if x and not x.dead:
 		fijar_ult(x, x.ult_c + d * 0.15)
 
@@ -751,7 +761,9 @@ func revisar_postura(o: C2Luchador) -> void:
 
 func revisar_muerte(o: C2Luchador) -> void:
 	if o.inmortal and o.hp <= 0.0:
-		o.hp = VIDA
+		o.hp = o.hp_max
+		return
+	if o.hp <= 0.0 and not o.dead and o.jug and ol != null and ol.revivir(o):
 		return
 	if o.hp <= 0.0 and not o.dead:
 		o.hp = 0.0
@@ -767,6 +779,8 @@ func revisar_muerte(o: C2Luchador) -> void:
 			evento("DERROTA", Color("f2453a"))
 			envainar(EN.filter(func(e): return not e.dead).front() if EN.any(func(e): return not e.dead) else null)
 			_terminar(false)
+		elif ol != null:
+			ol.muere(o)
 		elif EN.all(func(e): return e.dead):
 			evento("VICTORIA", Color("9ff3df"))
 			envainar(P)
@@ -984,11 +998,12 @@ func resolver_golpe(f: C2Luchador) -> void:
 				habs.lento(o, 1.6, 0.55)
 				habs.quemar(o, 3.0, 8.0)
 			if habs.sx_on(o, "crayo") and f != o:
-				f.hp -= 5.0
+				f.hp -= 5.0 * f.k_def
 				habs.v_bolt(o.ctr(), f.ctr())
 				empujar(f, flat(f.position - o.position).normalized() * 7.0)
 				habs.aturdir(f, 0.3)
 				revisar_muerte(f)
+			dmg *= f.k_dmg * o.k_def
 			o.hp -= dmg
 			o.post = minf(100.0, o.post + ps)
 			carga_impacto(f, o, dmg)
@@ -1238,7 +1253,7 @@ func ia(e: C2Luchador, dt: float, T: C2Luchador) -> void:
 			ai["golpe"] = null
 			if dist < 3.2:
 				atacar(e)
-	var D := dif_de()
+	var D: Dictionary = e.ai.get("D", dif_de())
 	if T.atk != null and dist < 3.6 and e.atk == null:
 		if ai.get("want", null) != T.atk:
 			ai["want"] = T.atk
@@ -1365,9 +1380,9 @@ func ia(e: C2Luchador, dt: float, T: C2Luchador) -> void:
 		ops.append(["dashAtk", (0.45 + presion * 0.8 + (0.9 if ai.get("entrar", false) else 0.0) + ruido.call()) * pm])
 	if dist < 3.0 and not e.guard and T.charge > 0.0:
 		ops.append(["cubrir", 0.8 + ruido.call()])
-	var vida := e.hp / VIDA
+	var vida := e.hp / e.hp_max
 	if e.cds["R"] <= 0.0 and dist < 7.0 and T.dash == null and T.inv <= 0.0:
-		ops.append(["R", (0.95 + (0.2 if T.hp / VIDA < 0.55 else 0.0) + (0.3 if T.st == "cast" or (T.atk != null and (T.atk["hits"] as Array).is_empty()) else 0.0) - (0.3 if T.st == "stun" else 0.0) + ruido.call()) * pm])
+		ops.append(["R", (0.95 + (0.2 if T.hp / T.hp_max < 0.55 else 0.0) + (0.3 if T.st == "cast" or (T.atk != null and (T.atk["hits"] as Array).is_empty()) else 0.0) - (0.3 if T.st == "stun" else 0.0) + ruido.call()) * pm])
 	if not multitud and e.est > 0.55 and MANT_V.has(e.el):
 		if dist > 8.0:
 			ops.append(["mantAcercar", 0.9 + ruido.call()])
@@ -1496,7 +1511,7 @@ func ia(e: C2Luchador, dt: float, T: C2Luchador) -> void:
 		if e.guard:
 			poner_guardia(e, false)
 		if habs.habilidad(e, op) and habs.tipo(e.el, e.kit[op]) != "DEF":
-			var H: Array = dif_de()["hab"]
+			var H: Array = e.ai.get("D", dif_de())["hab"]
 			ai["hab_t"] = t_now + H[0] + randf() * (H[1] - H[0])
 		ai["calma"] = 0.0
 
@@ -1531,7 +1546,7 @@ func actualizar(f: C2Luchador, dt: float) -> void:
 	f.counter = maxf(0.0, f.counter - dt)
 	f.hit_fl = maxf(0.0, f.hit_fl - dt)
 	for k in ["Q", "E", "F"]:
-		f.cds[k] = maxf(0.0, f.cds[k] - dt)
+		f.cds[k] = maxf(0.0, f.cds[k] - dt * f.k_cd)
 	f.en = minf(EN_MAX, f.en + dt * EN_REGEN * (1.7 if f.atk == null and not f.guard and f.st != "cast" else 1.0))
 	if f.charge > 0.0:
 		f.charge -= dt
@@ -1952,6 +1967,8 @@ func tick(dt0: float) -> void:
 			P.est = 1.0
 	if turno != null and (not alive(turno) or ocupado(turno)):
 		turno = null
+	if ol != null:
+		ol.tick(dt)
 	habs.tick(dt)
 	for f in todos():
 		var d2: float = dt * 0.12 if habs.sx_on(f, "tiempo") else dt

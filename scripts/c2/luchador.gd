@@ -84,6 +84,14 @@ var ult_win = null
 var manten = null
 var losa_caida := false
 var sombra_t := -9.0
+var hp_max := 450.0
+var k_dmg := 1.0
+var k_ab := 1.0
+var k_def := 1.0
+var k_cd := 1.0
+var k_ult := 1.0
+var unidad := {}
+var muerto_t := 0.0
 
 
 func setup(element: String, es_jug: bool, tinte: bool) -> void:

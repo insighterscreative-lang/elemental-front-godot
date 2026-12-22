@@ -19,7 +19,7 @@ func _oscuridad_g_0_0(f):
 		func(y):
 			herir(f, y, 44.0)
 			envenenar(y, 3.0)
-			f.hp = minf(C.VIDA, f.hp + 22 * KG * 1.6))
+			f.hp = minf(f.hp_max, f.hp + 22 * KG * 1.6))
 
 
 # ZARPA DE SOMBRA

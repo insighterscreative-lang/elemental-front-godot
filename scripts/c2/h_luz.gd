@@ -210,7 +210,7 @@ func _luz_v_F(f):
 				m.rotation.z += dt * (i - 1) * 0.8
 				op(m, 0.9 * minf(1.0, minf(u * 8, (1 - u) * 6)))
 		if f.position.distance_to(p) < 4.4:
-			f.hp = minf(C.VIDA, f.hp + dt * 12 * 0.45)
+			f.hp = minf(f.hp_max, f.hp + dt * 12 * 0.45)
 		nube(p + Vector3((randf() - 0.5) * 8, 0, (randf() - 0.5) * 8), 0xffe04a, 1, {"sp": 0.5, "up": 4, "T": 1, "s": 0.15})
 		for o in enemigos_cerca(f, p, 4.3):
 			var t: float = toc.get(o, 0.0) + dt

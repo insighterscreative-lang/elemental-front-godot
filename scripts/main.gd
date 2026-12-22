@@ -208,6 +208,10 @@ func _ready() -> void:
 	shop.closed.connect(func():
 		if state == "play" and not Game.autotest:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		if c2 and c2.ol:
+			wave_state = "c2"
+			c2.ol.siguiente()
+			return
 		if coop_on and coop_guest:
 			net.ev({"k": "sdone"})
 			return
@@ -434,8 +438,11 @@ func start_game() -> void:
 			_load_map(fm)
 	elif map.get_script().resource_path != MAP_SCRIPTS.get(Game.sel_map, ""):
 		_load_map(Game.sel_map)
-	if Game.sel_mode in ["duelo", "entreno"] and not net.in_game and not duel_spect:
+	if Game.sel_mode in ["duelo", "entreno"] and not net.in_game:
 		_c2_start(duel_load_b[0][0] if duel_load_b.size() > 0 else _rand_loadout()[0])
+		return
+	if Game.sel_mode in ["oleadas", "jefes"] and not net_go:
+		_c2_start("")
 		return
 	if Game.sel_mode in ["duelo", "entreno"]:
 		_next_duel()
@@ -473,7 +480,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if joust:
 		joust.input(e)
-	if c2 and not e.is_action_pressed("ui_pause"):
+	if c2 and not e.is_action_pressed("ui_pause") and not (shop and shop.visible):
 		c2.input(e)
 	if e.is_action_pressed("ui_pause"):
 		_pause()
@@ -2688,8 +2695,17 @@ func _c2_start(riv: String) -> void:
 	var difs := ["facil", "normal", "dificil"]
 	c2 = Combate2.new()
 	add_child(c2)
-	var md := "practica" if Game.sel_mode == "entreno" else "duelo"
-	c2.start(self, Game.sel_el if Game.sel_el != "magia" else "aire", riv if riv != "magia" else "fuego", md, difs[clampi(int(Game.cfg.get("dif", 1)), 0, 2)])
+	var md := "practica" if Game.sel_mode == "entreno" else (Game.sel_mode if Game.sel_mode in ["oleadas", "jefes"] else "duelo")
+	var mi_el: String = Game.sel_el
+	if duel_spect and duel_load_a.size() > 0:
+		mi_el = str(duel_load_a[0][0])
+	if not mi_el in Combate2.ELEMS:
+		mi_el = "aire"
+	if not riv in Combate2.ELEMS:
+		riv = Combate2.ELEMS[randi() % Combate2.ELEMS.size()]
+	c2.start(self, mi_el, riv, md, difs[clampi(int(Game.cfg.get("dif", 1)), 0, 2)])
+	if duel_spect and md == "duelo":
+		c2.P.bot = true
 	wave_state = "c2"
 	if not Game.autotest:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

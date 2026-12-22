@@ -111,7 +111,7 @@ func golpeUlt(_c, x, d: float, _o := {}) -> void:
 	if x == null or x.dead:
 		return
 	var k: float = C.ultis.BAL_ULT.get(U["id"], 1.0) * (0.7 if U["red"] else 1.0) if U != null else 1.0
-	x.hp -= d * KG * 1.6 * k
+	x.hp -= d * KG * 1.6 * k * x.k_def * (U["C"].k_ab if U != null and U.get("C") != null else 1.0)
 	x.t_combate = C.t_now
 	C.revisar_muerte(x)
 
