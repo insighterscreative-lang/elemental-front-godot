@@ -58,7 +58,13 @@ func setup(element: String, tinte := false) -> void:
 	var lib := AnimationLibrary.new()
 	for n in ap.get_animation_list():
 		if str(n).begins_with("GU_"):
-			lib.add_animation(n, ap.get_animation(n))
+			# la guardia solo mueve el torso, brazos y cabeza: las piernas siguen caminando
+			var a: Animation = ap.get_animation(n).duplicate()
+			for i in range(a.get_track_count() - 1, -1, -1):
+				var bn := str(a.track_get_path(i)).get_slice(":", 1)
+				if bn.ends_with("Hips") or "Leg" in bn or "Foot" in bn or "Toe" in bn:
+					a.remove_track(i)
+			lib.add_animation(n, a)
 	up.add_animation_library("", lib)
 	var ba := BoneAttachment3D.new()
 	ba.bone_name = _hueso("RightHand")
