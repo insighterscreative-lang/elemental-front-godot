@@ -41,6 +41,7 @@ var combo_t := 0.0
 var think := 0.0
 var strafe := 1.0
 var fac := ""
+var voz := ""  # "orco" o "duende": gruñidos al atacar y al morir
 var no_el := false  # enanos, bandidos y orcos no usan elementos
 var _troop_r := ""
 var react_s := 0.3  # tiempo de reaccion (style.react de la web)
@@ -158,6 +159,7 @@ func setup_troop(g, key: String, wave: int, at: Vector3, force := {}) -> void:
 	# Armas del paquete segun el bando (wpkUpgrade, wpkLuc, wpkName, bowRace de la web)
 	var fk := uk.split(".")[0] if "." in uk else uk
 	var mk := str(u["mk"])
+	voz = "duende" if "duende" in mk else ("orco" if ("orco" in mk or "ogro" in mk) else "")
 	var luc := not fk.begins_with("s_") and (fk.begins_with("l_") or fk in ["horda", "demonios"] or mk.begins_with("l_") or mk.begins_with("horda") or mk.begins_with("demon") or mk.begins_with("orco") or mk.begins_with("duende") or mk.begins_with("ogro"))
 	var dw := "s_ena" in mk or "enano" in mk
 	match w:
@@ -603,7 +605,7 @@ func _mx_death() -> void:
 func _die_now() -> void:
 	hp = 0.0
 	alive = false
-	Sfx.play("die")
+	Sfx.play(voz + "_muere" if voz != "" else "die", -2.0 if voz != "" else 0.0)
 	death_t = 0.0
 	_bar.visible = false
 	_bar_bg.visible = false
@@ -718,6 +720,8 @@ func ghost_attack(s) -> void:
 		return
 	atk = {"step": steps[clampi(i, 0, steps.size() - 1)], "t": 0.0, "done": true}
 	Sfx.swing(atk["step"].get("heavy", false), weapon)
+	if voz != "" and randf() < 0.35:
+		Sfx.play(voz + "_grito", -5.0)
 	_drive()
 
 

@@ -18,8 +18,24 @@ func _ready() -> void:
 		_players.append(p)
 
 
+var _n := {}
+
+
+## cuántas variantes hay de cada sonido (nombre_0, nombre_1, ...)
+func _variantes(name: String) -> int:
+	if not _n.has(name):
+		var k := 0
+		while ResourceLoader.exists("res://assets/sfx/%s_%d.ogg" % [name, k]):
+			k += 1
+		_n[name] = k
+	return _n[name]
+
+
 func _stream(name: String) -> AudioStream:
-	var v := randi() % 3
+	var nv := _variantes(name)
+	if nv == 0:
+		return null
+	var v := randi() % nv
 	var key := "%s_%d" % [name, v]
 	if not _cache.has(key):
 		var path := "res://assets/sfx/%s.ogg" % key

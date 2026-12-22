@@ -2243,6 +2243,8 @@ func next_wave() -> void:
 	wave_state = "inter"
 	wave_timer = 3.4
 	Sfx.play("wave")
+	if Game.sel_mode == "oleadas" and Game.sel_fac == "horda":
+		Sfx.play("orco_guerra", -3.0)
 	if coop_on and not coop_guest:
 		net.ev({"k": "wv", "n": wave, "t": P["t"], "s": P["s"]})
 	if hud:

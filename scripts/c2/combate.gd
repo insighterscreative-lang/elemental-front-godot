@@ -497,7 +497,7 @@ func atacar(f: C2Luchador, dash_atk := false) -> bool:
 		"wu": 0.0 if aereo or dash_atk else maxf(0.0, hits[0] - 0.13), "wk": 1.0 if f.jug else 0.7, "h0": hits[0], "gl": false, "dur": DUR.get(name, 1.0),
 		"dashAtk": dash_atk, "crit": crit, "cont": cont, "red": false, "tgt": tgt, "rt": rt, "aviso": 0}
 	f.play(name, 0.06, SPD, true)
-	Sfx.swing(false, "espada")
+	Sfx.swing(remate or hits.size() > 1, "espada")
 	f.combo_t = t_now + f.atk["dur"] / SPD + 0.7
 	f.t_combate = t_now
 	f.counter = 0.0
@@ -1086,6 +1086,7 @@ func resolver_golpe(f: C2Luchador) -> void:
 func empezar_cuenta(extra := 1.0) -> void:
 	cuenta = 3.0 + extra
 	cuenta_n = 4
+	Sfx.play("desenvainar", -4.0)
 
 
 func tick_cuenta(dt: float) -> void:
