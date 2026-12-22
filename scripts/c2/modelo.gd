@@ -50,6 +50,7 @@ func setup(element: String, tinte := false) -> void:
 	for n in ap.get_animation_list():
 		var a := ap.get_animation(n)
 		a.loop_mode = Animation.LOOP_LINEAR if n in LOOPS else Animation.LOOP_NONE
+	_pasos_guardia()
 	up = AnimationPlayer.new()
 	up.name = "Arriba"
 	ap.get_parent().add_child(up)
@@ -85,6 +86,28 @@ func setup(element: String, tinte := false) -> void:
 	sw = _sw[el].instantiate()
 	hold.add_child(sw)
 	play("Aire_M_Guardia")
+
+static var _gw: AnimationLibrary
+
+
+## caminar en guardia (piernas y cadera), hecho en Blender
+func _pasos_guardia() -> void:
+	if not ResourceLoader.exists("res://assets/models/c2/guardia_pasos.res"):
+		return
+	var ref := ap.get_animation("L_Guardia")
+	var pre := str(ref.track_get_path(0)).get_slice(":", 0)
+	if _gw == null or not _gw.has_meta("pre") or _gw.get_meta("pre") != pre:
+		var src: AnimationLibrary = load("res://assets/models/c2/guardia_pasos.res")
+		_gw = AnimationLibrary.new()
+		for n in src.get_animation_list():
+			var a: Animation = src.get_animation(n).duplicate(true)
+			for i in a.get_track_count():
+				a.track_set_path(i, NodePath(pre + ":" + str(a.track_get_path(i)).get_slice(":", 1)))
+			a.loop_mode = Animation.LOOP_NONE if str(n).begins_with("GD_") else Animation.LOOP_LINEAR
+			_gw.add_animation(n, a)
+		_gw.set_meta("pre", pre)
+	ap.add_animation_library("gw", _gw)
+
 
 func _hueso(n: String) -> String:
 	for i in skel.get_bone_count():

@@ -781,7 +781,12 @@ func dashear(f: C2Luchador, dir: Vector3, agacha := false) -> void:
 		f.play("L_Impulso", 0.05, 1.0, true)
 	else:
 		f.dash["clip"] = c
-		f.play("Aire_M_" + c, 0.04, clampf((0.36 if c == "Arrancada" else 0.37) / (D["t"] + 0.06), 0.8, 2.2), true)
+		# esquivas propias en guardia (atrás y a los lados)
+		var gd: String = {"SaltoAtras": "gw/GD_Atras", "EsquiveDer": "gw/GD_Der", "EsquiveIzq": "gw/GD_Izq"}.get(c, "")
+		if gd != "" and f.m.has(gd):
+			f.play(gd, 0.04, clampf(0.42 / (D["t"] + 0.08), 0.8, 2.2), true)
+		else:
+			f.play("Aire_M_" + c, 0.04, clampf((0.36 if c == "Arrancada" else 0.37) / (D["t"] + 0.06), 0.8, 2.2), true)
 	shake(0.06)
 	f.inv = D["t"] + 0.05 if D.get("sombra", false) or pies else 0.25
 	if f.el == "rayo" or pies:
@@ -1855,7 +1860,11 @@ func animar(f: C2Luchador, dt: float) -> void:
 	else:
 		mn = "Der" if b > 0.0 else "Izq"
 	if f.guard:
-		f.play_keep("L_" + mn, 0.15)
+		if mn != "Correr" and f.m.has("gw/GW_" + mn):
+			f.play_keep("gw/GW_" + mn, 0.15)
+			base = {"Adelante": 1.6, "Atras": 1.4}.get(mn, 1.4)
+		else:
+			f.play_keep("L_" + mn, 0.15)
 		f.m.play_up("GU_R")
 	else:
 		f.play("Aire_M_" + mn, 0.15)
