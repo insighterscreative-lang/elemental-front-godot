@@ -84,10 +84,17 @@ jobs:
           du -sh .godot/imported; ls -S -l .godot/imported | head -15
           test -f build/ElementalFront.exe
 
+      - name: Comprimir en 7z
+        run: |
+          which 7z || sudo apt-get install -y -qq p7zip-full >/dev/null
+          cd build && 7z a -t7z -mx=7 -mmt=on ElementalFront.7z ElementalFront.exe >/dev/null
+          ls -la
+
       - uses: actions/upload-artifact@v4
         with:
           name: ElementalFront-windows
-          path: build/ElementalFront.exe
+          path: build/ElementalFront.7z
+          compression-level: 0
           retention-days: 14
 
       - name: Publicar en Releases
@@ -95,7 +102,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release delete ultima --yes --cleanup-tag 2>/dev/null || true
-          gh release create ultima build/ElementalFront.exe build/version.txt \
+          gh release create ultima build/ElementalFront.7z build/ElementalFront.exe build/version.txt \
             --title "Elemental Front (version Godot) ultima" \
-            --notes "Descarga ElementalFront.exe y abrelo. No necesita instalacion. Compilado desde el commit ${GITHUB_SHA::7}." \
+            --notes "Descarga ElementalFront.7z (pesa menos), extraelo y abre ElementalFront.exe. Tambien esta el .exe directo. No necesita instalacion. Compilado desde el commit ${GITHUB_SHA::7}." \
             --target ${GITHUB_SHA}
