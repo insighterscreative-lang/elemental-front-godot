@@ -13,7 +13,7 @@ func _ready():
 	Game.sel_el = A[1] if A.size() > 1 else "rayo"
 	if A.size() > 2:
 		Game.sel_fac = A[2]
-	Game.sel_map = "camelot" if Game.MAPS.has("camelot") else Game.sel_map
+	Game.sel_map = (A[3] if A.size() > 3 else "camelot")
 	printerr("start ", Time.get_ticks_msec())
 	M.start_game()
 	printerr("started ", Time.get_ticks_msec())
@@ -28,6 +28,11 @@ func _process(dt):
 	if M == null or M.c2 == null:
 		return
 	tt += dt
+	if int(tt*5) != int((tt-dt)*5):
+		var h := 0
+		for x in M.c2._tap:
+			if not x["v"]: h += 1
+		if h > 0: printerr("OCULTOS ", h, " t=", snappedf(tt,0.1))
 	if n < T.size() and tt > T[n]:
 		_shot(n); n += 1
 	if tt > 16.0:

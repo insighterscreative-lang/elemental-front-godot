@@ -826,8 +826,10 @@ func revisar_muerte(o: C2Luchador) -> void:
 		Sfx.play("die")
 		if lock == o:
 			lock = null
-		if o.jug and ext != null:
-			ext.jug_muere()
+		if ext != null:
+			# oleadas y jefes: el modo decide cuándo se acaba, no el combate
+			if o.jug:
+				ext.jug_muere()
 		elif o.eq == 0 and AL.any(func(a): return not a.dead) or (o.eq == 0 and not o.jug and not P.dead):
 			if o.jug:
 				evento("HAS CAÍDO · TU EQUIPO SIGUE", Color("f2453a"))
@@ -1957,13 +1959,14 @@ func _tapar(dt: float) -> void:
 				if hd(gb.get_center(), P.position) < 24.0 and gb.end.y > 1.6 and gb.size.x < 14.0 and gb.size.z < 14.0:
 					_tap.append({"n": gi, "v": true})
 	var cp := cam.global_position
-	var mid: Vector3 = cam_mira if cam_mira != null else P.position
+	# solo entre la cámara y el jugador, nunca lo que está delante
+	var mid: Vector3 = (cam_piv as Vector3) if cam_piv != null else P.position + Vector3(0, 1.4, 0)
 	for x in _tap:
 		var gi: GeometryInstance3D = x["n"]
 		if not is_instance_valid(gi):
 			continue
 		var bb := gi.global_transform * gi.get_aabb()
-		var tapa: bool = bb.grow(0.4).has_point(cp) or bb.intersects_segment(cp, cp.lerp(mid, 0.6))
+		var tapa: bool = bb.grow(0.4).has_point(cp) or bb.intersects_segment(cp, cp.lerp(mid, 0.85))
 		if tapa == x["v"]:
 			x["v"] = not tapa
 			gi.visible = not tapa
