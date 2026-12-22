@@ -2,8 +2,9 @@ extends Node
 var M
 var tt := 0.0
 var n := 0
-var T := [5.0, 9.0, 13.0, 17.0]
+var T := [6.0, 9.0, 12.0, 15.0]
 func _ready():
+	Game.cfg["nick"] = "Prueba"
 	M = load("res://scenes/main.tscn").instantiate()
 	add_child(M)
 	await get_tree().create_timer(2.0).timeout
@@ -17,6 +18,8 @@ func _ready():
 	M.start_game()
 	printerr("started ", Time.get_ticks_msec())
 	M.c2.P.bot = true
+	if M.get("nickp") != null:
+		M.nickp.visible = false
 	if M.menu: M.menu.visible = false
 	for c in M.get_children():
 		if c is CanvasLayer and c != M.c2.hud and c.name.to_lower().contains("nick"): c.visible = false
@@ -27,7 +30,7 @@ func _process(dt):
 	tt += dt
 	if n < T.size() and tt > T[n]:
 		_shot(n); n += 1
-	if tt > 18.0:
+	if tt > 16.0:
 		print("FIN ", M.c2.P.hp, " EN=", M.c2.EN.size(), " map=", M.map.get_script().resource_path, " ola=", M.wave, " kills=", M.kills, " score=", M.score)
 		get_tree().quit()
 func _shot(k):

@@ -206,7 +206,7 @@ func tick(dt: float) -> void:
 			_ev.modulate.a = 0.0
 	var cam: Camera3D = C.cam
 	for e in C.EN:
-		if not _bars.has(e):
+		if not _bars.has(e) and not e.pasivo:
 			_barra(e)
 	for e in _bars.keys():
 		if not is_instance_valid(e) or not e in C.EN:

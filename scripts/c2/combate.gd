@@ -71,7 +71,7 @@ var ultis: C2Ultis
 var MANT_V := {"fuego": 12.5, "rayo": 13.0, "oscuridad": 9.0, "aire": 10.5, "tierra": 7.5, "luz": 0.0}
 var tags: Array = []
 var _fx: Array = []
-var ol: C2Oleadas
+var ext: C2Puente
 
 
 func start(g, el: String, riv: String, md := "duelo", dificultad := "normal") -> void:
@@ -91,11 +91,15 @@ func start(g, el: String, riv: String, md := "duelo", dificultad := "normal") ->
 	habs = C2UOsc.new(self)
 	ultis = C2Ultis.new(self)
 	Engine.set_meta("c2", true)
-	cam = Camera3D.new()
-	cam.fov = 62
-	cam.near = 0.05
-	cam.far = 1500.0
-	add_child(cam)
+	if modo == "puente" and g and g.get("cam") != null:
+		cam = g.cam
+		g.cam.active = false
+	else:
+		cam = Camera3D.new()
+		cam.fov = 62
+		cam.near = 0.05
+		cam.far = 1500.0
+		add_child(cam)
 	cam.current = true
 	hud = C2Hud.new()
 	add_child(hud)
@@ -112,14 +116,13 @@ func start(g, el: String, riv: String, md := "duelo", dificultad := "normal") ->
 	P.position = c0 + Vector3(0, 0, 3)
 	P.yaw = PI
 	cam_yaw = PI
-	if modo in ["oleadas", "jefes"]:
-		var sp = g.map.get("spawn") if g and g.map else null
-		if sp is Vector3:
-			P.position = Vector3(sp.x, 0, sp.z)
+	if modo == "puente":
+		var pp: Vector3 = g.player.global_position
+		P.position = Vector3(pp.x, 0, pp.z)
+		P.yaw = g.player.yaw
+		cam_yaw = P.yaw
 		hud.setup(self)
-		ol = C2Oleadas.new(self)
-		ol.iniciar()
-		cam.global_position = P.position + Vector3(0, 3, 8)
+		ext = C2Puente.new(self)
 		return
 	var n := 3 if modo == "multitud" else 1
 	for i in n:
@@ -153,6 +156,8 @@ func _nuevo(el: String, jug: bool, tinte: bool) -> C2Luchador:
 func cleanup() -> void:
 	if Engine.has_meta("c2"):
 		Engine.remove_meta("c2")
+	if ext != null:
+		ext.soltar()
 	cleanup_tap()
 	queue_free()
 
@@ -763,8 +768,6 @@ func revisar_muerte(o: C2Luchador) -> void:
 	if o.inmortal and o.hp <= 0.0:
 		o.hp = o.hp_max
 		return
-	if o.hp <= 0.0 and not o.dead and o.jug and ol != null and ol.revivir(o):
-		return
 	if o.hp <= 0.0 and not o.dead:
 		o.hp = 0.0
 		o.dead = true
@@ -775,12 +778,12 @@ func revisar_muerte(o: C2Luchador) -> void:
 		Sfx.play("die")
 		if lock == o:
 			lock = null
-		if o.jug:
+		if o.jug and ext != null:
+			ext.jug_muere()
+		elif o.jug:
 			evento("DERROTA", Color("f2453a"))
 			envainar(EN.filter(func(e): return not e.dead).front() if EN.any(func(e): return not e.dead) else null)
 			_terminar(false)
-		elif ol != null:
-			ol.muere(o)
 		elif EN.all(func(e): return e.dead):
 			evento("VICTORIA", Color("9ff3df"))
 			envainar(P)
@@ -888,6 +891,8 @@ func golpeado(o: C2Luchador, de: C2Luchador, fuerte: bool, a: Dictionary) -> voi
 
 func resolver_golpe(f: C2Luchador) -> void:
 	var a: Dictionary = f.atk
+	if ext != null and f.jug:
+		ext.golpe_jug(f, a)
 	var objetivos: Array = []
 	for o in rivales(f):
 		var d: Vector3 = o.position - f.position
@@ -1870,6 +1875,8 @@ func camara(dt: float) -> void:
 	var sp := get_world_3d().direct_space_state
 	if sp:
 		var q := PhysicsRayQueryParameters3D.create(mira, p)
+		if ext != null:
+			q.exclude = ext.excluir()
 		var hit := sp.intersect_ray(q)
 		if not hit.is_empty():
 			p = hit["position"] + (mira - p).normalized() * 0.3
@@ -1967,8 +1974,6 @@ func tick(dt0: float) -> void:
 			P.est = 1.0
 	if turno != null and (not alive(turno) or ocupado(turno)):
 		turno = null
-	if ol != null:
-		ol.tick(dt)
 	habs.tick(dt)
 	for f in todos():
 		var d2: float = dt * 0.12 if habs.sx_on(f, "tiempo") else dt

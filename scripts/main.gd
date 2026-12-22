@@ -208,10 +208,6 @@ func _ready() -> void:
 	shop.closed.connect(func():
 		if state == "play" and not Game.autotest:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-		if c2 and c2.ol:
-			wave_state = "c2"
-			c2.ol.siguiente()
-			return
 		if coop_on and coop_guest:
 			net.ev({"k": "sdone"})
 			return
@@ -239,6 +235,8 @@ func _ready() -> void:
 		show_menu())
 	sun.add_to_group("sun")
 	Game.apply_graphics()
+	# Volumen guardado (el control de SONIDO solo lo aplicaba al moverlo)
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.001, float(Game.cfg.get("vol", 1.0)))))
 
 	music = AudioStreamPlayer.new()
 	var ms: AudioStream = load("res://assets/music/tema2.mp3")
@@ -441,9 +439,6 @@ func start_game() -> void:
 	if Game.sel_mode in ["duelo", "entreno"] and not net.in_game:
 		_c2_start(duel_load_b[0][0] if duel_load_b.size() > 0 else _rand_loadout()[0])
 		return
-	if Game.sel_mode in ["oleadas", "jefes"] and not net_go:
-		_c2_start("")
-		return
 	if Game.sel_mode in ["duelo", "entreno"]:
 		_next_duel()
 	elif guest_now:
@@ -466,6 +461,8 @@ func start_game() -> void:
 	cam.active = true
 	player.input_enabled = true
 	hud.set_player(player)
+	if Game.sel_mode in ["oleadas", "jefes"] and not net_go:
+		_c2_puente()
 	if net_go and Game.sel_mode != "duelo":
 		coop_start()
 	if duel_spect and Game.sel_mode == "duelo":
@@ -480,7 +477,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if joust:
 		joust.input(e)
-	if c2 and not e.is_action_pressed("ui_pause") and not (shop and shop.visible):
+	if c2 and not e.is_action_pressed("ui_pause") and not (shop and shop.visible) and (c2.ext == null or c2.ext.activo()):
 		c2.input(e)
 	if e.is_action_pressed("ui_pause"):
 		_pause()
@@ -2695,7 +2692,7 @@ func _c2_start(riv: String) -> void:
 	var difs := ["facil", "normal", "dificil"]
 	c2 = Combate2.new()
 	add_child(c2)
-	var md := "practica" if Game.sel_mode == "entreno" else (Game.sel_mode if Game.sel_mode in ["oleadas", "jefes"] else "duelo")
+	var md := "practica" if Game.sel_mode == "entreno" else "duelo"
 	var mi_el: String = Game.sel_el
 	if duel_spect and duel_load_a.size() > 0:
 		mi_el = str(duel_load_a[0][0])
@@ -2709,6 +2706,15 @@ func _c2_start(riv: String) -> void:
 	wave_state = "c2"
 	if not Game.autotest:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+## Oleadas y jefes: tu luchador del combate nuevo con los enemigos de siempre
+func _c2_puente() -> void:
+	var difs := ["facil", "normal", "dificil"]
+	c2 = Combate2.new()
+	add_child(c2)
+	var mi_el: String = Game.sel_el if Game.sel_el in Combate2.ELEMS else "aire"
+	c2.start(self, mi_el, "fuego", "puente", difs[clampi(int(Game.cfg.get("dif", 1)), 0, 2)])
 
 
 func _c2_stop() -> void:
@@ -2740,9 +2746,11 @@ func _tick_play(dt: float) -> void:
 	if joust:
 		joust.tick(dt)
 		return
-	if c2:
+	if c2 and c2.ext == null:
 		c2.tick(dt)
 		return
+	if c2 and c2.ext != null:
+		c2.ext.paso(dt)
 	if coop_on:
 		coop_tick(dt)
 	if siege:
@@ -2935,6 +2943,8 @@ func _tick_play(dt: float) -> void:
 				if is_instance_valid(e) and e.alive:
 					ne += 1
 			hud.set_wave("OLEADA %d" % maxi(1, wave), "%d ENEMIGOS" % (ne + spawn_q.size()))
+	if c2 and c2.ext != null:
+		c2.ext.tras()
 	if player.dead and coop_on:
 		dead_t += dt
 	elif player.dead:

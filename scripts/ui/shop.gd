@@ -138,7 +138,7 @@ func _offers() -> void:
 	var used := {}
 	var leg := 0.1 if game.wave >= 6 else 0.0
 	var rar := 0.3 if game.wave >= 3 else 0.0
-	for i in (0 if game.get("c2") != null else 2):
+	for i in 2:
 		var x0 := randf()
 		var r0 := 2 if x0 < leg else (1 if x0 < leg + rar else 0)
 		var o0 = null
@@ -220,10 +220,6 @@ func _buy(i: int) -> void:
 			m[key] = float(m[key]) + float(o["m"][key])
 	if o.has("hp"):
 		var add: float = round(Fighter.DUEL_HP * float(o["hp"]))
-		if game.get("c2") != null:
-			add = round(Combate2.VIDA * float(o["hp"]))
-			game.c2.P.hp_max += add
-			game.c2.P.hp = minf(game.c2.P.hp_max, game.c2.P.hp + add)
 		game.player.max_hp += add
 		game.player.hp = minf(game.player.max_hp, game.player.hp + add)
 	if o.has("rev"):
@@ -238,15 +234,6 @@ func _buy(i: int) -> void:
 
 func _buy_potion() -> void:
 	var c := int(round(5 * k()))
-	if game.get("c2") != null:
-		var F = game.c2.P
-		if orbs < c or F.hp >= F.hp_max:
-			return
-		orbs -= c
-		F.hp = minf(F.hp_max, F.hp + F.hp_max * 0.25)
-		Sfx.play("chime")
-		_render()
-		return
 	var p: Player = game.player
 	if orbs < c or p.hp >= p.max_hp:
 		return

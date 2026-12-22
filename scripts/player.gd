@@ -958,6 +958,10 @@ func hurt(amount: float, from: Vector3, src = null, o := {}) -> void:
 		if not dead and game and game.coop_on and not game.coop_guest and not (src is Player):
 			game.net.ev({"k": "hit", "to": remote_pid, "d": int(round(amount)), "x": snappedf(from.x, 0.01), "z": snappedf(from.z, 0.01), "h": 1 if o.get("heavy", false) else 0})
 		return
+	if remote_pid == "" and game and game.get("c2") != null and is_instance_valid(game.c2) and game.c2.ext != null and game.c2.ext.activo():
+		hurt_n += 1
+		game.c2.ext.recibir(amount, from, src, o)
+		return
 	if dead or inv > 0.0:
 		return
 	hurt_n += 1
