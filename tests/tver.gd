@@ -13,7 +13,7 @@ func _ready():
 	for modo: String in a[3].split(","):
 		for i in 4:
 			if modo.begins_with("g_"):
-				var mv: Vector3 = {"g_atras": Vector3(0, 0, -2), "g_izq": Vector3(2, 0, 0), "g_der": Vector3(-2, 0, 0)}[modo]
+				var mv: Vector3 = {"g_quieto": Vector3.ZERO, "g_atras": Vector3(0, 0, -2), "g_izq": Vector3(2, 0, 0), "g_der": Vector3(-2, 0, 0)}[modo]
 				for k in 12 + i * 6:
 					m.guard_pose(null, -10.0, mv, 3.0); await get_tree().process_frame
 			else:

@@ -858,8 +858,8 @@ func guard_pose(att, hit_t: float, mv: Vector3, walk_ref := 2.6) -> void:
 		leg = "walk"
 	_fh_t = 0.0
 	play(leg, 0.15, clampf(sp / walk_ref, 0.6, 1.4))
-	# Pose de guardia del torso sacada del clip en ese instante
-	var a: Animation = player.get_animation(clip)
+	# Pose de guardia del torso sacada del clip en ese instante (la misma guardia propia que quieto)
+	var a: Animation = player.get_animation("blq/block" if clip == "block" and _blq else clip)
 	var rots := {}
 	for ti in a.get_track_count():
 		if a.track_get_type(ti) != Animation.TYPE_ROTATION_3D:
