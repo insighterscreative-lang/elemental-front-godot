@@ -34,7 +34,8 @@ func _process(dt):
 	if not m.has_anim(cl):
 		ci += 1; return
 	var L: float = m.player.get_animation(cl).length
-	m._lz_w = 1.0
+	if cl in CharacterModel.DOS_MANOS: m._lz_w = 1.0
+	if cl in CharacterModel.LANZA_GIRO: m._lg_w = 1.0
 	m.drive(cl, L * fi / 4.0)
 	await RenderingServer.frame_post_draw
 	var cam := get_viewport().get_camera_3d()

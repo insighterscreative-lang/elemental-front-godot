@@ -1618,6 +1618,7 @@ func _process(_dt: float) -> void:
 	if not _grip_izq.is_empty() and cur in DOS_MANOS:
 		for bi in _grip_izq:
 			skel.set_bone_pose_rotation(bi, skel.get_bone_rest(bi).basis.get_rotation_quaternion() * (_grip_izq[bi] as Quaternion))
+	_giro_lanza(_dt)
 	_mano_lanza(_dt)
 
 
@@ -1627,12 +1628,16 @@ var _lz_w := 0.0
 var _lz_b := []
 
 
-## En los ataques a dos manos con lanza la mano izquierda va al asta
-func _mano_lanza(dt: float) -> void:
-	var on: bool = _wkind.begins_with("lanza") and cur in DOS_MANOS and weapon_r != null and is_instance_valid(weapon_r)
-	_lz_w = move_toward(_lz_w, 1.0 if on else 0.0, dt * 8.0)
-	if _lz_w <= 0.0 or weapon_r == null or not is_instance_valid(weapon_r) or not weapon_r.is_inside_tree():
-		return
+const LANZA_GIRO := ["mx_spStab", "mx_mStab"]
+var _lg_w := 0.0
+var _lz_rel := Transform3D.IDENTITY   # hueso mano -> arma, este cuadro
+var _lz_base := Transform3D.IDENTITY  # transform local original del arma
+
+
+## prepara huesos y el eje de la lanza (una vez por arma)
+func _lz_prep() -> bool:
+	if weapon_r == null or not is_instance_valid(weapon_r) or not weapon_r.is_inside_tree():
+		return false
 	if _lz_b.is_empty():
 		_lz_b = [_bone("RightHand"), _bone("LeftArm"), _bone("LeftForeArm"), _bone("LeftHand")]
 		_lz_dedos = []
@@ -1645,33 +1650,94 @@ func _mano_lanza(dt: float) -> void:
 				_lz_dedos.append(bi)
 				pila.append_array(Array(skel.get_bone_children(bi)))
 	if -1 in _lz_b:
+		return false
+	if not _lz_ax.is_empty():
+		return true
+	var ba: Node3D = weapon_r
+	while ba != null and not (ba is BoneAttachment3D):
+		ba = ba.get_parent() as Node3D
+	if ba == null:
+		return false
+	var inv := weapon_r.global_transform.affine_inverse()
+	var mis: Array = weapon_r.find_children("*", "MeshInstance3D", true, false)
+	if weapon_r is MeshInstance3D:
+		mis.append(weapon_r)
+	var pts := PackedVector3Array()
+	for mi in mis:
+		var mm: Mesh = (mi as MeshInstance3D).mesh
+		if mm == null:
+			continue
+		var xf: Transform3D = inv * (mi as MeshInstance3D).global_transform
+		for si in mm.get_surface_count():
+			var vs: PackedVector3Array = mm.surface_get_arrays(si)[Mesh.ARRAY_VERTEX]
+			var step := maxi(1, vs.size() / 3000)
+			for k in range(0, vs.size(), step):
+				pts.append(xf * vs[k])
+	if pts.size() < 4:
+		return false
+	var bb := AABB(pts[0], Vector3.ZERO)
+	for q in pts:
+		bb = bb.expand(q)
+	var ia := bb.size.max_axis_index()
+	var c := bb.get_center()
+	var ax := Vector3.ZERO
+	ax[ia] = bb.size[ia] * 0.5
+	var a := c - ax
+	var b := c + ax
+	# la punta es el extremo con mas volumen (hoja, penacho); el otro es el regaton
+	var ra := 0.0
+	var rb := 0.0
+	var L := bb.size[ia]
+	for q in pts:
+		var sq := q[ia] - a[ia]
+		var rq := Vector2(q[(ia + 1) % 3] - c[(ia + 1) % 3], q[(ia + 2) % 3] - c[(ia + 2) % 3]).length()
+		if sq < L * 0.3:
+			ra = maxf(ra, rq)
+		elif sq > L * 0.7:
+			rb = maxf(rb, rq)
+	var punta := b if rb >= ra else a
+	var cola := a if rb >= ra else b
+	_lz_base = weapon_r.transform
+	var hb := ba.global_transform.affine_inverse() * weapon_r.global_transform
+	_lz_ax = [hb, cola, punta, ba.global_transform.affine_inverse() * weapon_r.get_parent().global_transform]
+	return true
+
+
+## En las estocadas la lanza gira en la mano para que la punta mire al frente
+func _giro_lanza(dt: float) -> void:
+	var on: bool = _wkind.begins_with("lanza") and cur in LANZA_GIRO
+	_lg_w = move_toward(_lg_w, 1.0 if on else 0.0, dt * 6.0)
+	if not _lz_prep():
 		return
-	if _lz_ax.is_empty():
-		var ba: Node3D = weapon_r
-		while ba != null and not (ba is BoneAttachment3D):
-			ba = ba.get_parent() as Node3D
-		if ba == null:
-			return
-		var inv := weapon_r.global_transform.affine_inverse()
-		var bb := AABB()
-		var first := true
-		var mis: Array = weapon_r.find_children("*", "MeshInstance3D", true, false)
-		if weapon_r is MeshInstance3D:
-			mis.append(weapon_r)
-		for mi in mis:
-			var b: AABB = (inv * (mi as MeshInstance3D).global_transform) * (mi as MeshInstance3D).get_aabb()
-			bb = b if first else bb.merge(b)
-			first = false
-		if first:
-			return
-		var ax := Vector3.ZERO
-		var sz := bb.size
-		ax[sz.max_axis_index()] = sz[sz.max_axis_index()] * 0.5
-		var c := bb.get_center()
-		var hb := ba.global_transform.affine_inverse() * weapon_r.global_transform
-		_lz_ax = [hb, c - ax, c + ax]
+	var rel0: Transform3D = _lz_ax[0]
+	_lz_rel = rel0
+	if _lg_w <= 0.0:
+		if weapon_r.transform != _lz_base:
+			weapon_r.transform = _lz_base
+		return
 	var hx := skel.global_transform * skel.get_bone_global_pose(_lz_b[0])
-	var wx: Transform3D = hx * (_lz_ax[0] as Transform3D)
+	var wx: Transform3D = hx * rel0
+	var cola: Vector3 = wx * (_lz_ax[1] as Vector3)
+	var punta: Vector3 = wx * (_lz_ax[2] as Vector3)
+	var u := (punta - cola).normalized()
+	var p := cola + u * (hx.origin - cola).dot(u)
+	var fw := global_transform.basis.z.normalized()
+	var want := (fw - Vector3.UP * 0.12).normalized()
+	var q := Quaternion(u, want)
+	q = Quaternion.IDENTITY.slerp(q, _lg_w)
+	var R := Transform3D(Basis(q), p - Basis(q) * p)
+	_lz_rel = hx.affine_inverse() * R * wx
+	weapon_r.transform = (_lz_ax[3] as Transform3D).affine_inverse() * _lz_rel
+
+
+## En los ataques a dos manos con lanza la mano izquierda va al asta
+func _mano_lanza(dt: float) -> void:
+	var on: bool = _wkind.begins_with("lanza") and cur in DOS_MANOS and weapon_r != null and is_instance_valid(weapon_r)
+	_lz_w = move_toward(_lz_w, 1.0 if on else 0.0, dt * 8.0)
+	if _lz_w <= 0.0 or not _lz_prep():
+		return
+	var hx := skel.global_transform * skel.get_bone_global_pose(_lz_b[0])
+	var wx: Transform3D = hx * _lz_rel
 	var a: Vector3 = wx * (_lz_ax[1] as Vector3)
 	var b: Vector3 = wx * (_lz_ax[2] as Vector3)
 	var rh := hx.origin
