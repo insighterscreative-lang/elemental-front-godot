@@ -358,10 +358,29 @@ var _loco_dos := false
 var una_mano: bool:
 	get: return LOCO_RAZA.has(kind)
 const LOCO_MOV := ["idle", "walk", "walkB", "run", "runB", "strL", "strR"]
+## razas con el caminar atras y de lado generico roto (se hacian bola): esos pasos salen del pack de hacha, solo cadera y piernas
+const LOCO_LADOS := ["race_orco_guerrero", "race_orco_domador", "race_orco_lancero", "race_orco_arquero", "race_chaman_horda", "race_ogro_lanzador", "race_duende_infanteria", "race_duende_hostigador", "race_duende_lancero", "race_duende_arquero"]
+## del pack de hacha solo se toman cadera y piernas (su torso iba muy agachado y girado)
+const LOCO_TORSO := ["race_orco_hachero", "race_orco_pesado"]
 
 
 func _loco_clips(lib: AnimationLibrary, sp: String) -> void:
 	var g: String = LOCO_RAZA.get(kind, "")
+	if g == "" and kind in LOCO_LADOS:
+		var pa := "res://assets/models/mx_loco_axe.glb"
+		if not ResourceLoader.exists(pa):
+			return
+		for nm in ["walkB", "runB", "strL", "strR"]:
+			var a3 := AnimRetarget.retarget(pa, LOCO_CLIP["axe"][nm], skel, sp, true, false, true)
+			if a3 == null:
+				continue
+			_loco_limpiar(a3)
+			_sin_giro(a3)
+			_brazos_de_siempre(a3, nm, sp, true)
+			if lib.has_animation(nm):
+				lib.remove_animation(nm)
+			lib.add_animation(nm, a3)
+		return
 	if g == "":
 		return
 	var path := "res://assets/models/mx_loco_%s.glb" % g
@@ -387,7 +406,8 @@ func _loco_clips(lib: AnimationLibrary, sp: String) -> void:
 		if a == null:
 			continue
 		_loco_limpiar(a)
-		_brazos_de_siempre(a, nm, sp)
+		_sin_giro(a)
+		_brazos_de_siempre(a, nm, sp, kind in LOCO_TORSO)
 		if lib.has_animation(nm):
 			lib.remove_animation(nm)
 		lib.add_animation(nm, a)
@@ -396,8 +416,10 @@ func _loco_clips(lib: AnimationLibrary, sp: String) -> void:
 const _BRAZO := ["Shoulder", "Arm", "Hand"]
 
 
-func _es_brazo(tp: String) -> bool:
+func _es_brazo(tp: String, torso := false) -> bool:
 	var bn := AnimRetarget.norm(tp.get_slice(":", 1))
+	if torso and (bn.begins_with("Spine") or bn == "Neck" or bn == "Head"):
+		return true
 	for k in _BRAZO:
 		if k in bn:
 			return true
@@ -405,8 +427,10 @@ func _es_brazo(tp: String) -> bool:
 
 
 ## Los brazos (y el arma) se quedan como antes: solo cuerpo y piernas toman el movimiento nuevo
-func _brazos_de_siempre(a: Animation, nm: String, sp: String) -> void:
+func _brazos_de_siempre(a: Animation, nm: String, sp: String, torso := false) -> void:
 	var base: String = {"walkB": "walk", "runB": "run"}.get(nm, nm)
+	if torso and nm in ["strL", "strR"]:
+		base = "walk"
 	var g: Animation = null
 	for c in CLIPS:
 		if c[2] == base:
@@ -423,17 +447,50 @@ func _brazos_de_siempre(a: Animation, nm: String, sp: String) -> void:
 			pre = tp.get_slice(":", 0)
 			break
 	for t in range(a.get_track_count() - 1, -1, -1):
-		if _es_brazo(str(a.track_get_path(t))):
+		if _es_brazo(str(a.track_get_path(t)), torso):
 			a.remove_track(t)
 	var k: float = a.length / maxf(0.001, g.length)
 	for t in g.get_track_count():
 		var tp := str(g.track_get_path(t))
-		if not _es_brazo(tp):
+		if not _es_brazo(tp, torso):
 			continue
 		var ni := a.add_track(g.track_get_type(t))
 		a.track_set_path(ni, NodePath((pre if pre != "" else tp.get_slice(":", 0)) + ":" + tp.get_slice(":", 1)))
 		for q in g.track_get_key_count(t):
 			a.track_insert_key(ni, g.track_get_key_time(t, q) * k, g.track_get_key_value(t, q))
+
+
+## Los packs de hacha y espadon vienen en postura de combate girada de lado (40 a 85 grados):
+## se endereza la cadera para que el cuerpo mire al frente como el resto de animaciones
+func _sin_giro(a: Animation) -> void:
+	var hb := _bone("Hips")
+	if hb < 0:
+		return
+	var rinv := skel.get_bone_rest(hb).basis.inverse()
+	var hn := skel.get_bone_name(hb)
+	for t in a.get_track_count():
+		if a.track_get_type(t) != Animation.TYPE_ROTATION_3D or str(a.track_get_path(t)).get_slice(":", 1) != hn:
+			continue
+		var n := a.track_get_key_count(t)
+		if n == 0:
+			return
+		var sx := 0.0
+		var sz := 0.0
+		for k in n:
+			var f: Vector3 = Basis(a.track_get_key_value(t, k) as Quaternion) * (rinv * Vector3(0, 0, 1))
+			var ya := atan2(f.x, f.z)
+			sx += sin(ya)
+			sz += cos(ya)
+		var fix := Quaternion(Vector3.UP, -atan2(sx, sz))
+		for k in n:
+			a.track_set_key_value(t, k, (fix * (a.track_get_key_value(t, k) as Quaternion)).normalized())
+		for t2 in a.get_track_count():
+			if a.track_get_type(t2) == Animation.TYPE_POSITION_3D and str(a.track_get_path(t2)).get_slice(":", 1) == hn:
+				var p0: Vector3 = a.track_get_key_value(t2, 0)
+				for k in a.track_get_key_count(t2):
+					var v: Vector3 = a.track_get_key_value(t2, k)
+					a.track_set_key_value(t2, k, p0 + fix * (v - p0))
+		return
 
 
 func _loco_limpiar(a: Animation) -> void:
