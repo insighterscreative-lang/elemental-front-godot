@@ -62,7 +62,7 @@ static func source(path: String) -> Dictionary:
 
 ## Devuelve una Animation lista para el esqueleto destino.
 ## dst_path: ruta del Skeleton3D relativa al root_node del AnimationPlayer destino.
-static func retarget(src_path: String, clip: String, dst: Skeleton3D, dst_path: String, loop := true, keep_hips := false) -> Animation:
+static func retarget(src_path: String, clip: String, dst: Skeleton3D, dst_path: String, loop := true, keep_hips := false, mano_medio := false) -> Animation:
 	var S := source(src_path)
 	if S.is_empty():
 		return null
@@ -151,6 +151,11 @@ static func retarget(src_path: String, clip: String, dst: Skeleton3D, dst_path: 
 		if kids.is_empty():
 			continue
 		var tc: int = kids[0]
+		if mano_medio and norm(dst.get_bone_name(i)).ends_with("Hand"):
+			# la mano se orienta con el dedo medio, no con el pulgar
+			for kc in kids:
+				if "Middle1" in dst.get_bone_name(kc):
+					tc = kc
 		var sc: int = tmap[tc]
 		if sc < 0 or ssk.get_bone_parent(sc) != si:
 			continue

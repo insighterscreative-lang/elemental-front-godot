@@ -366,7 +366,7 @@ func _loco_clips(lib: AnimationLibrary, sp: String) -> void:
 		return
 	var mp: Dictionary = LOCO_CLIP[g]
 	for nm in mp:
-		var a := AnimRetarget.retarget(path, mp[nm], skel, sp, true)
+		var a := AnimRetarget.retarget(path, mp[nm], skel, sp, true, false, true)
 		if a == null:
 			continue
 		# sin pistas de dedos: el agarre de Blender cierra la mano sobre el arma
