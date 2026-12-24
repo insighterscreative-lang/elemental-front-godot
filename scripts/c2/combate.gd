@@ -479,6 +479,13 @@ func _tick_fx(dt: float) -> void:
 
 # ---------------- acciones ----------------
 func poner_guardia(f: C2Luchador, on: bool) -> void:
+	# bloquear corta el ataque propio en cualquier momento (no hay que esperar a que termine)
+	if on and f.atk != null and not ocupado(f) and f.dash == null and not habs.sx_on(f, "noBlk"):
+		f.atk = null
+		f.lunge = null
+		if turno == f:
+			turno = null
+		f.play("Aire_M_Guardia", 0.06)
 	if on and (f.atk != null or ocupado(f) or f.dash != null or habs.sx_on(f, "noBlk")):
 		return
 	if on and not f.guard:
@@ -1380,7 +1387,7 @@ func control_jugador(dt: float) -> void:
 		elif P.atk == null and not ocupado(P):
 			if red_act("atq", [false]):
 				lmb_q = 0.0
-	if rmb and not P.guard and P.atk == null and not ocupado(P) and P.dash == null:
+	if rmb and not P.guard and not ocupado(P) and P.dash == null:
 		red_act("g", [true])
 	if P.shift_t > 0.0 and P.dash == null and P.manten == null and t_now - P.shift_t > 0.18 and _k(KEY_SHIFT):
 		P.shift_t = 0.0

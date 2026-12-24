@@ -119,9 +119,10 @@ func _barra(e) -> void:
 		var h := _box(g, Vector2(-55, -22), Vector2(110, 8), Color("4aa8ff") if e.eq == 0 else Color("e0423a"))
 		_box(g, Vector2(-44, -10), Vector2(88, 5), Color(0, 0, 0, 0.6))
 		var p := _box(g, Vector2(0, -10), Vector2(0, 5), Color("ffd24a"))
-		var w := _box(g, Vector2(-12, -64), Vector2(24, 24), Color("f2453a"))
-		w.rotation = PI / 4.0
-		w.pivot_offset = Vector2(12, 12)
+		var w := Polygon2D.new()
+		w.polygon = PackedVector2Array([Vector2(-16, -60), Vector2(16, -60), Vector2(0, -36)])
+		w.color = Color("ffb020")
+		g.add_child(w)
 		var s := _lab(g, "ATURDIDO", 15, Color("ffd24a"))
 		s.position = Vector2(-50, -52)
 		_bars[e] = {"g": g, "h": h, "p": p, "w": w, "s": s}
@@ -212,6 +213,7 @@ func tick(dt: float) -> void:
 		if not is_instance_valid(e) or not (e in C.EN or e in C.AL):
 			(_bars[e]["g"] as Control).queue_free()
 			_bars.erase(e)
+	_flechas_borde(cam)
 	for e in _bars:
 		var B: Dictionary = _bars[e]
 		var g: Control = B["g"]
@@ -224,7 +226,67 @@ func tick(dt: float) -> void:
 		var pw: float = 44.0 * e.post / 100.0
 		(B["p"] as ColorRect).position.x = -pw
 		(B["p"] as ColorRect).size.x = pw * 2.0
-		var aviso: bool = e.warn != null or (e.atk != null and e.atk["red"] and not (e.atk["hits"] as Array).is_empty() and e.atk["t"] < e.atk["hits"][0])
-		(B["w"] as ColorRect).visible = aviso
-		(B["w"] as ColorRect).position.y = -64 + sin(C.t_now * 8.0) * 4.0
+		var av := _aviso(e)
+		var wn: Polygon2D = B["w"]
+		wn.visible = av != 0
+		wn.color = Color("f2453a") if av == 2 else Color("ffb020")
+		wn.position.y = sin(C.t_now * 10.0) * 4.0
 		(B["s"] as Label).visible = e.st == "stun"
+
+
+## 0 sin aviso, 1 va a atacarte, 2 golpe que no se puede bloquear
+func _aviso(e) -> int:
+	if e.dead or e.eq == C.P.eq:
+		return 0
+	if e.warn != null:
+		return 2 if e.warn.get("red", false) else 1
+	if e.atk == null:
+		return 0
+	var hs: Array = e.atk.get("hits", [])
+	if hs.is_empty() or float(e.atk["t"]) >= float(hs[0]):
+		return 0
+	var tg = e.atk.get("tgt", null)
+	if tg != null and tg != C.P:
+		return 0
+	if tg == null and C.hd(e.position, C.P.position) > 6.0:
+		return 0
+	return 2 if e.atk.get("red", false) else 1
+
+
+var _borde := []
+
+
+func _flechas_borde(cam: Camera3D) -> void:
+	var vs := _root.get_viewport_rect().size
+	var i := 0
+	for e in C.EN:
+		var av := _aviso(e)
+		if av == 0:
+			continue
+		var p3: Vector3 = e.position + Vector3(0, 1.2, 0)
+		var sp := cam.unproject_position(p3)
+		var detras := cam.is_position_behind(p3)
+		if not detras and sp.x > 30 and sp.x < vs.x - 30 and sp.y > 30 and sp.y < vs.y - 30:
+			continue
+		if i >= _borde.size():
+			var f := Polygon2D.new()
+			f.polygon = PackedVector2Array([Vector2(22, 0), Vector2(-12, -14), Vector2(-12, 14)])
+			_root.add_child(f)
+			_borde.append(f)
+		var fl: Polygon2D = _borde[i]
+		i += 1
+		var c := vs * 0.5
+		var d := sp - c
+		if detras:
+			d = -d
+		if d.length() < 1.0:
+			d = Vector2(0, 1)
+		d = d.normalized()
+		var k := minf((vs.x * 0.5 - 50.0) / maxf(absf(d.x), 0.001), (vs.y * 0.5 - 50.0) / maxf(absf(d.y), 0.001))
+		fl.position = c + d * k
+		fl.rotation = d.angle()
+		fl.color = Color("f2453a") if av == 2 else Color("ffb020")
+		fl.scale = Vector2.ONE * (1.0 + 0.15 * sin(C.t_now * 10.0))
+		fl.visible = true
+	for j in range(i, _borde.size()):
+		(_borde[j] as Polygon2D).visible = false
