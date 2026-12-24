@@ -339,11 +339,55 @@ func _build_anims() -> void:
 		if own and kind == "aireg":
 			_aire_clips(lib, own)
 		_mx_clips(lib)
+		_loco_clips(lib, sp)
 		if kind.begins_with("race_") or kind == "general":
 			_limitar(lib)
 		_anim_cache[kind] = lib
 	player.add_animation_library("", lib)
 	play("idle")
+
+
+## Movimiento con arma de los paquetes de Mixamo (hacha y Great Sword) para las razas de hacha y martillo
+const LOCO_RAZA := {"race_orco_hachero": "axe", "race_orco_pesado": "axe", "race_ogro_guerrero": "gs", "race_ogro_rompescudos": "gs", "race_orco_caudillo": "gs", "race_orco_rompe": "gs"}
+const LOCO_CLIP := {
+	"axe": {"idle": "lIdle", "walk": "lWalk", "walkB": "lWalkB", "run": "lRun", "runB": "lRunB", "strL": "lWalkL", "strR": "lWalkR"},
+	"gs": {"idle": "gIdle", "walk": "gWalk1", "walkB": "gWalk2", "run": "gRun2", "runB": "gRun1", "strL": "gStr1", "strR": "gStr2"},
+}
+var _loco_dos := false
+
+
+func _loco_clips(lib: AnimationLibrary, sp: String) -> void:
+	var g: String = LOCO_RAZA.get(kind, "")
+	if g == "":
+		return
+	var path := "res://assets/models/mx_loco_%s.glb" % g
+	if not ResourceLoader.exists(path):
+		return
+	var mp: Dictionary = LOCO_CLIP[g]
+	for nm in mp:
+		var a := AnimRetarget.retarget(path, mp[nm], skel, sp, true)
+		if a == null:
+			continue
+		# en el sitio: se quita el avance de la cadera (el juego mueve al personaje)
+		for t in a.get_track_count():
+			if a.track_get_type(t) != Animation.TYPE_POSITION_3D:
+				continue
+			var n := a.track_get_key_count(t)
+			if n < 2:
+				continue
+			var p0: Vector3 = a.track_get_key_value(t, 0)
+			var p1: Vector3 = a.track_get_key_value(t, n - 1)
+			var t1: float = maxf(0.001, a.track_get_key_time(t, n - 1))
+			for k in n:
+				var u: float = a.track_get_key_time(t, k) / t1
+				var v: Vector3 = a.track_get_key_value(t, k)
+				v.x -= (p1.x - p0.x) * u
+				v.z -= (p1.z - p0.z) * u
+				a.track_set_key_value(t, k, v)
+		if lib.has_animation(nm):
+			lib.remove_animation(nm)
+		lib.add_animation(nm, a)
+	_loco_dos = g == "gs"
 
 
 ## Ataques propios del caballero de aire (vienen dentro de aire_rig.glb)
@@ -1615,7 +1659,7 @@ func _process(_dt: float) -> void:
 		return
 	for bi in _grip_bones:
 		skel.set_bone_pose_rotation(bi, skel.get_bone_rest(bi).basis.get_rotation_quaternion() * (_grip_bones[bi] as Quaternion))
-	if not _grip_izq.is_empty() and cur in DOS_MANOS:
+	if not _grip_izq.is_empty() and (cur in DOS_MANOS or (_loco_dos and cur in ["idle", "walk", "walkB", "run", "runB", "strL", "strR"])):
 		for bi in _grip_izq:
 			skel.set_bone_pose_rotation(bi, skel.get_bone_rest(bi).basis.get_rotation_quaternion() * (_grip_izq[bi] as Quaternion))
 	_giro_lanza(_dt)
