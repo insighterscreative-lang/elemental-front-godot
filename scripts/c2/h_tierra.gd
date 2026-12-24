@@ -136,6 +136,9 @@ func _tierra_g_1_1(f):
 	raiz(x, 2.2)
 	herir(f, x, 24.0)
 	hundir(x, 2.2)
+	for o in alrededor(f, x, p, 2.4):
+		raiz(o, 1.2)
+		herir(f, o, 14.0)
 	C.tag(x, "HUNDIDO", TIE_C)
 	later(1.8, func():
 		if C.alive(x):

@@ -11,6 +11,11 @@ func _ready():
 	m.bloqueo_propio("hacha")
 	var c := Camera3D.new(); add_child(c); c.current = true
 	c.fov = 35.0; c.position = Vector3(2.4, 1.5, 2.4); c.look_at(m.global_position + Vector3(0, 1.0, 0))
+	if OS.get_environment("CAM") != "":
+		var v := OS.get_environment("CAM").split(",")
+		c.fov = float(v[3]); c.position = Vector3(float(v[0]), float(v[1]), float(v[2])); c.look_at(m.global_position + Vector3(0, float(v[4]), 0))
+	if OS.get_cmdline_user_args().size() > 2:
+		clips = Array(OS.get_cmdline_user_args()[2].split(","))
 	print("CLIPS ", Array(m.player.get_animation_list()).filter(func(n): return str(n).begins_with("mx_")))
 var ci := 0
 var fi := 0
@@ -23,6 +28,7 @@ func _process(dt):
 	if not m.has_anim(cl):
 		ci += 1; return
 	var L: float = m.player.get_animation(cl).length
+	m._lz_w = 1.0
 	m.drive(cl, L * fi / 4.0)
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("/tmp/rig/at_%s_%d.png" % [cl, fi])

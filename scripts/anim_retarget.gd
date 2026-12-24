@@ -320,3 +320,79 @@ static func _all_nodes(n: Node) -> Array:
 	for c in n.get_children():
 		out.append_array(_all_nodes(c))
 	return out
+
+
+## Copia en vivo la pose actual de un esqueleto a otro (misma idea que retarget,
+## pero cuadro a cuadro). `cache` guarda el mapa de huesos entre llamadas.
+static func copiar_pose(ssk: Skeleton3D, dst: Skeleton3D, cache: Dictionary) -> void:
+	if cache.get("src") != ssk:
+		cache.clear()
+		cache["src"] = ssk
+		var smap := {}
+		for i in ssk.get_bone_count():
+			smap[norm(ssk.get_bone_name(i))] = i
+		var tmap := []
+		var tgr := []
+		for i in dst.get_bone_count():
+			tmap.append(smap.get(norm(dst.get_bone_name(i)), -1))
+			tgr.append(dst.get_bone_global_rest(i).basis.get_rotation_quaternion())
+		var sgr := []
+		for i in ssk.get_bone_count():
+			sgr.append(ssk.get_bone_global_rest(i).basis.get_rotation_quaternion())
+		var tch := {}
+		var sch := {}
+		var th := -1
+		for i in dst.get_bone_count():
+			if norm(dst.get_bone_name(i)) == "Hips":
+				th = i
+			var si: int = tmap[i]
+			var kids := dst.get_bone_children(i)
+			if si < 0 or kids.is_empty() or norm(dst.get_bone_name(i)) == "Hips":
+				continue
+			var sc: int = tmap[kids[0]]
+			if sc < 0 or ssk.get_bone_parent(sc) != si:
+				continue
+			var a := dst.get_bone_rest(kids[0]).origin
+			var b := ssk.get_bone_rest(sc).origin
+			if a.length() > 1e-5 and b.length() > 1e-5:
+				tch[i] = a
+				sch[i] = b
+		var sh: int = smap.get("Hips", -1)
+		var hk := 1.0
+		if sh >= 0 and th >= 0 and absf(ssk.get_bone_rest(sh).origin.y) > 1e-4:
+			hk = dst.get_bone_rest(th).origin.y / ssk.get_bone_rest(sh).origin.y
+		cache.merge({"tmap": tmap, "tgr": tgr, "sgr": sgr, "tch": tch, "sch": sch, "th": th, "sh": sh, "hk": hk})
+	var tmap: Array = cache["tmap"]
+	var tgr: Array = cache["tgr"]
+	var sgr: Array = cache["sgr"]
+	var tch: Dictionary = cache["tch"]
+	var sch: Dictionary = cache["sch"]
+	var sg := []
+	sg.resize(ssk.get_bone_count())
+	for i in ssk.get_bone_count():
+		var p := ssk.get_bone_parent(i)
+		var lq := ssk.get_bone_pose_rotation(i)
+		sg[i] = (sg[p] * lq) if p >= 0 else lq
+	var tg := []
+	tg.resize(dst.get_bone_count())
+	for i in dst.get_bone_count():
+		var p := dst.get_bone_parent(i)
+		var pg: Quaternion = tg[p] if p >= 0 else Quaternion.IDENTITY
+		var si: int = tmap[i]
+		var want: Quaternion
+		if si >= 0:
+			want = (sg[si] as Quaternion) * (sgr[si] as Quaternion).inverse() * (tgr[i] as Quaternion)
+			if tch.has(i):
+				var kd: Vector3 = (want * (tch[i] as Vector3)).normalized()
+				var xd: Vector3 = ((sg[si] as Quaternion) * (sch[i] as Vector3)).normalized()
+				if kd.dot(xd) < 0.9999:
+					want = Quaternion(kd, xd) * want
+		else:
+			want = pg * dst.get_bone_rest(i).basis.get_rotation_quaternion()
+		want = want.normalized()
+		tg[i] = want
+		dst.set_bone_pose_rotation(i, (pg.inverse() * want).normalized())
+	var th: int = cache["th"]
+	var sh: int = cache["sh"]
+	if th >= 0 and sh >= 0:
+		dst.set_bone_pose_position(th, ssk.get_bone_pose_position(sh) * float(cache["hk"]))

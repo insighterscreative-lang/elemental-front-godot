@@ -186,7 +186,9 @@ func _luz_g_1_3(f):
 			var foc = st["foc"]
 			if foc != null and C.alive(foc):
 				herir(f, foc, 7.0, {"dot": true})
-				quemar(foc, 1.0, 3.0),
+				quemar(foc, 1.0, 3.0)
+				for o in alrededor(f, foc, foc.position, 1.4):
+					herir(f, o, 5.0, {"dot": true}),
 		"end": func(): quitar(cn)})
 
 

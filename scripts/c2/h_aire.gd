@@ -200,6 +200,8 @@ func _aire_g_1_3(f):
 	face(f, x.position)
 	var q: Vector3 = sety(x.position, 0)
 	herir(f, x, 18.0, {"lift": 10.5})
+	for o in alrededor(f, x, q, 2.2):
+		herir(f, o, 12.0, {"lift": 8.0})
 	sx_set(x, "noBlk", 2.4)
 	C.tag(x, "EN EL AIRE", _ga())
 	remolinoHebras(sety(q, 0.2), 0.9, {"n": 22, "y0": 0, "alto": 0.6, "sube": 3.2, "arc": 6, "T": 0.55, "op": 0.6})

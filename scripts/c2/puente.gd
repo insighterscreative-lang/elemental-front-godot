@@ -42,6 +42,8 @@ func soltar() -> void:
 	for f in gem.keys():
 		if is_instance_valid(f) and f.get("model") != null and is_instance_valid(f.model):
 			f.model.visible = true
+			if f.model.has_method("set_espejo"):
+				f.model.set_espejo(null)
 	if G.get("cam") != null:
 		G.cam.active = true
 
@@ -190,10 +192,21 @@ func _tras_tick() -> void:
 		if not is_instance_valid(x) or not is_instance_valid(f):
 			continue
 		var u := _en_ult(x)
-		# durante tu ulti se ve el cuerpo del gemelo en lugar del enemigo
-		x.m.visible = u
-		if f.get("model") != null and is_instance_valid(f.model):
-			f.model.visible = not u
+		# durante tu ulti el enemigo (su raza) copia los movimientos del gemelo, que queda invisible
+		var tiene: bool = f.get("model") != null and is_instance_valid(f.model) and f.model.has_method("set_espejo")
+		if u != bool(x.get_meta("en_ult", false)):
+			x.set_meta("en_ult", u)
+			if x.m.model:
+				x.m.model.visible = not u or not tiene
+			x.m.visible = u
+			if tiene:
+				f.model.set_espejo(x.m if u else null)
+		if tiene:
+			f.model.visible = x.m.visible if u else true
+		else:
+			x.m.visible = u
+			if f.get("model") != null and is_instance_valid(f.model):
+				f.model.visible = not u
 		# dano al gemelo -> al enemigo de verdad
 		var h0: float = x.get_meta("hp0", x.hp)
 		var pend: float = x.get_meta("pend", 0.0)
@@ -216,6 +229,8 @@ func _tras_tick() -> void:
 			f.global_position = Vector3(x.position.x, maxf(0.0, x.position.y), x.position.z)
 			if x.st == "aire" or u:
 				f.stun = maxf(float(f.stun), 0.1)
+			if u:
+				f.yaw = float(x.yaw)
 
 
 # ------------------------------------------------------------------ tus golpes

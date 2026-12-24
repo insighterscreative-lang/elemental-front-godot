@@ -804,6 +804,8 @@ var sw_skin := "el"
 
 
 func set_weapon(kind: String, el: String, sw := "") -> void:
+	_wkind = kind
+	_lz_ax = []
 	if sw != "":
 		sw_skin = sw
 	for w in [weapon_r, weapon_l]:
@@ -1569,8 +1571,35 @@ func _climb_pose() -> void:
 	_limb_ik(_ikb["RightArm"], _ikb["RightForeArm"], _ikb["RightHand"], climb_ik["rh"])
 
 
+## Durante una ulti el cuerpo de esta raza imita al luchador del combate nuevo
+var espejo: Node3D = null
+var _esp_cache := {}
+var _esp_on := false
+
+
+func set_espejo(m: Node3D) -> void:
+	espejo = m
+	if player:
+		player.active = m == null
+	if m == null and _esp_on:
+		_esp_on = false
+		rotation.x = 0.0
+		rotation.z = 0.0
+		position = Vector3.ZERO
+
+
 func _process(_dt: float) -> void:
 	_shield_sync()
+	if espejo != null and is_instance_valid(espejo) and skel and espejo.get("skel") != null:
+		_esp_on = true
+		AnimRetarget.copiar_pose(espejo.skel, skel, _esp_cache)
+		rotation.x = espejo.rotation.x
+		rotation.z = espejo.rotation.z
+		position = espejo.position
+		if not _grip_bones.is_empty() and _grip_on:
+			for bi in _grip_bones:
+				skel.set_bone_pose_rotation(bi, skel.get_bone_rest(bi).basis.get_rotation_quaternion() * (_grip_bones[bi] as Quaternion))
+		return
 	if skel and _head_b == -2:
 		_head_b = _bone("Head")
 	if skel and _head_b >= 0:
@@ -1586,9 +1615,69 @@ func _process(_dt: float) -> void:
 		return
 	for bi in _grip_bones:
 		skel.set_bone_pose_rotation(bi, skel.get_bone_rest(bi).basis.get_rotation_quaternion() * (_grip_bones[bi] as Quaternion))
+	_mano_lanza(_dt)
 	if not _grip_izq.is_empty() and cur in DOS_MANOS:
 		for bi in _grip_izq:
 			skel.set_bone_pose_rotation(bi, skel.get_bone_rest(bi).basis.get_rotation_quaternion() * (_grip_izq[bi] as Quaternion))
+
+
+var _wkind := ""
+var _lz_ax := []      # [rel hueso mano -> arma, punta a, punta b (locales del arma)]
+var _lz_w := 0.0
+var _lz_b := []
+
+
+## En los ataques a dos manos con lanza la mano izquierda va al asta
+func _mano_lanza(dt: float) -> void:
+	var on: bool = _wkind.begins_with("lanza") and cur in DOS_MANOS and weapon_r != null and is_instance_valid(weapon_r)
+	_lz_w = move_toward(_lz_w, 1.0 if on else 0.0, dt * 8.0)
+	if _lz_w <= 0.0 or weapon_r == null or not is_instance_valid(weapon_r) or not weapon_r.is_inside_tree():
+		return
+	if _lz_b.is_empty():
+		_lz_b = [_bone("RightHand"), _bone("LeftArm"), _bone("LeftForeArm"), _bone("LeftHand")]
+	if -1 in _lz_b:
+		return
+	if _lz_ax.is_empty():
+		var ba: Node3D = weapon_r
+		while ba != null and not (ba is BoneAttachment3D):
+			ba = ba.get_parent() as Node3D
+		if ba == null:
+			return
+		var inv := weapon_r.global_transform.affine_inverse()
+		var bb := AABB()
+		var first := true
+		for mi in weapon_r.find_children("*", "MeshInstance3D", true, false):
+			var b: AABB = (inv * (mi as MeshInstance3D).global_transform) * (mi as MeshInstance3D).get_aabb()
+			bb = b if first else bb.merge(b)
+			first = false
+		if first:
+			return
+		var ax := Vector3.ZERO
+		var sz := bb.size
+		ax[sz.max_axis_index()] = sz[sz.max_axis_index()] * 0.5
+		var c := bb.get_center()
+		var hb := ba.global_transform.affine_inverse() * weapon_r.global_transform
+		_lz_ax = [hb, c - ax, c + ax]
+	var hx := skel.global_transform * skel.get_bone_global_pose(_lz_b[0])
+	var wx: Transform3D = hx * (_lz_ax[0] as Transform3D)
+	var a: Vector3 = wx * (_lz_ax[1] as Vector3)
+	var b: Vector3 = wx * (_lz_ax[2] as Vector3)
+	var rh := hx.origin
+	var lh := _bw(_lz_b[3])
+	var ab := b - a
+	var L := ab.length()
+	if L < 0.3:
+		return
+	var u := ab / L
+	var sr := (rh - a).dot(u)
+	var sl := (lh - a).dot(u)
+	# punto del asta mas cerca de la mano izquierda, separado de la derecha entre 25 y 60 cm
+	var dd := sl - sr
+	var sg := signf(dd) if absf(dd) > 0.01 else (1.0 if sr < L * 0.5 else -1.0)
+	var off := clampf(absf(dd), 0.25, 0.6) * sg
+	var st := clampf(sr + off, 0.05, L - 0.05)
+	var T := a + u * st
+	_limb_ik(_lz_b[1], _lz_b[2], _lz_b[3], lh.lerp(T, _lz_w))
 
 
 ## Los clips de ataque no traen cadera (igual que en la web, donde la cadera

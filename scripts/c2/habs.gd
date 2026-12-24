@@ -444,6 +444,26 @@ func foes(f) -> Array:
 	return C.rivales(f)
 
 
+## los que estan alrededor de un golpe a uno solo (menos ese uno)
+func alrededor(f, x, p: Vector3, r: float) -> Array:
+	var L := []
+	for o in foes(f):
+		if o != x and C.alive(o) and o.inv <= 0.0 and C.hd(o.position, p) < r and absf(o.position.y - p.y) < 2.5:
+			L.append(o)
+	return L
+
+
+## daño de ulti a los de alrededor del objetivo
+func ult_area(c, x, dd: float) -> void:
+	if c == null or x == null:
+		return
+	for o in alrededor(c, x, x.position, 4.0):
+		o.hp -= dd * 0.6 * o.k_def
+		o.t_combate = C.t_now
+		C.chispa(o.position + Vector3(0, 1.25, 0), C2Modelo.COL[c.el], 0.9)
+		C.revisar_muerte(o)
+
+
 func objetivo(f, r: float, cono := 0.2):
 	var fw: Vector3 = f.fwd()
 	var best = null

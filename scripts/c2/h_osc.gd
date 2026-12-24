@@ -19,6 +19,9 @@ func _oscuridad_g_0_0(f):
 		func(y):
 			herir(f, y, 44.0)
 			envenenar(y, 3.0)
+			for o in alrededor(f, y, y.position, 2.6):
+				herir(f, o, 26.0)
+				envenenar(o, 2.0)
 			f.hp = minf(f.hp_max, f.hp + 22 * KG * 1.6))
 
 
