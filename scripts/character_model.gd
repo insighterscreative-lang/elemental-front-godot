@@ -354,6 +354,9 @@ const LOCO_CLIP := {
 	"gs": {"idle": "gIdle", "walk": "gWalk1", "walkB": "gWalk2", "run": "gRun2", "runB": "gRun1", "strL": "gStr1", "strR": "gStr2"},
 }
 var _loco_dos := false
+## orcos y ogros de hacha o martillo: arma a una mano, ataques a una mano
+var una_mano: bool:
+	get: return LOCO_RAZA.has(kind)
 const LOCO_MOV := ["idle", "walk", "walkB", "run", "runB", "strL", "strR"]
 
 
@@ -374,6 +377,7 @@ func _loco_clips(lib: AnimationLibrary, sp: String) -> void:
 			var a2: Animation = lib.get_animation(src).duplicate(true)
 			a2.loop_mode = Animation.LOOP_LINEAR
 			_loco_limpiar(a2)
+			_brazos_de_siempre(a2, nm, sp)
 			if lib.has_animation(nm):
 				lib.remove_animation(nm)
 			lib.add_animation(nm, a2)
@@ -383,9 +387,53 @@ func _loco_clips(lib: AnimationLibrary, sp: String) -> void:
 		if a == null:
 			continue
 		_loco_limpiar(a)
+		_brazos_de_siempre(a, nm, sp)
 		if lib.has_animation(nm):
 			lib.remove_animation(nm)
 		lib.add_animation(nm, a)
+
+
+const _BRAZO := ["Shoulder", "Arm", "Hand"]
+
+
+func _es_brazo(tp: String) -> bool:
+	var bn := AnimRetarget.norm(tp.get_slice(":", 1))
+	for k in _BRAZO:
+		if k in bn:
+			return true
+	return false
+
+
+## Los brazos (y el arma) se quedan como antes: solo cuerpo y piernas toman el movimiento nuevo
+func _brazos_de_siempre(a: Animation, nm: String, sp: String) -> void:
+	var base: String = {"walkB": "walk", "runB": "run"}.get(nm, nm)
+	var g: Animation = null
+	for c in CLIPS:
+		if c[2] == base:
+			if c[0] == SRC_FH:
+				g = AnimRetarget.retarget_local(c[0], c[1], skel, sp, SRC_BASE, c[3], true)
+			else:
+				g = AnimRetarget.retarget(c[0], c[1], skel, sp, c[3], false)
+	if g == null:
+		return
+	var pre := ""
+	for t in a.get_track_count():
+		var tp := str(a.track_get_path(t))
+		if ":" in tp:
+			pre = tp.get_slice(":", 0)
+			break
+	for t in range(a.get_track_count() - 1, -1, -1):
+		if _es_brazo(str(a.track_get_path(t))):
+			a.remove_track(t)
+	var k: float = a.length / maxf(0.001, g.length)
+	for t in g.get_track_count():
+		var tp := str(g.track_get_path(t))
+		if not _es_brazo(tp):
+			continue
+		var ni := a.add_track(g.track_get_type(t))
+		a.track_set_path(ni, NodePath((pre if pre != "" else tp.get_slice(":", 0)) + ":" + tp.get_slice(":", 1)))
+		for q in g.track_get_key_count(t):
+			a.track_insert_key(ni, g.track_get_key_time(t, q) * k, g.track_get_key_value(t, q))
 
 
 func _loco_limpiar(a: Animation) -> void:
@@ -1681,7 +1729,7 @@ func _process(_dt: float) -> void:
 		return
 	for bi in _grip_bones:
 		skel.set_bone_pose_rotation(bi, skel.get_bone_rest(bi).basis.get_rotation_quaternion() * (_grip_bones[bi] as Quaternion))
-	_loco_dos = LOCO_RAZA.get(kind, "") == "gs"
+	_loco_dos = false
 	if not _grip_izq.is_empty() and (cur in DOS_MANOS or (_loco_dos and cur in LOCO_MOV)):
 		for bi in _grip_izq:
 			skel.set_bone_pose_rotation(bi, skel.get_bone_rest(bi).basis.get_rotation_quaternion() * (_grip_izq[bi] as Quaternion))

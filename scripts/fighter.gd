@@ -2430,6 +2430,10 @@ func _drive() -> void:
 		cand.append(RMX[pk])
 		for a in RMX_ALT.get(pk, []):
 			cand.append(a)
+		if model.una_mano:
+			# a una mano: fuera los golpes a dos manos, y si no queda ninguno, los de hacha a una mano
+			cand = cand.filter(func(r): return not (("mx_" + str(r[0])) in CharacterModel.DOS_MANOS))
+			cand.append_array([["mHoriz", 0.6, 1.5], ["m360", 0.7, 1.4], ["mDown", 0.83, 1.4], ["mBack", 1.03, 1.6]])
 		for r in cand:
 			if model.has_anim("mx_" + str(r[0])):
 				var tm := maxf(0.0, float(r[1]) - float(st["hit"]) * float(r[2])) + float(atk["t"]) * float(r[2])
