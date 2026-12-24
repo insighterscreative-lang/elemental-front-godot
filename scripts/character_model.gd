@@ -1837,7 +1837,24 @@ func _mano_blender() -> bool:
 	var hk := skel.get_bone_global_pose(_lz_b[0])
 	var tk := hk * rel
 	var lh := _bw(_lz_b[3])
-	_limb_ik(_lz_b[1], _lz_b[2], _lz_b[3], lh.lerp(skel.global_transform * tk.origin, _lz_w))
+	var T := skel.global_transform * tk.origin
+	# si el brazo no llega, la mano se desliza por el mango hasta donde alcanza
+	var hom := _bw(_lz_b[1])
+	var reach := hom.distance_to(_bw(_lz_b[2])) + _bw(_lz_b[2]).distance_to(lh) - 0.01
+	if OS.get_environment("DBG") != "": print("REACH ", hom.distance_to(T), " ", reach)
+	if hom.distance_to(T) > reach and not _lz_ax.is_empty():
+		var wx: Transform3D = skel.global_transform * hk * _lz_rel
+		var u: Vector3 = (wx * (_lz_ax[2] as Vector3) - wx * (_lz_ax[1] as Vector3)).normalized()
+		var best := T
+		var bd := INF
+		for i in range(-30, 31):
+			var c := T + u * (i * 0.02)
+			var dd := absf(hom.distance_to(c) - reach * 0.97)
+			if hom.distance_to(c) <= reach and absf(i) < bd:
+				bd = absf(i)
+				best = c
+		T = best
+	_limb_ik(_lz_b[1], _lz_b[2], _lz_b[3], lh.lerp(T, _lz_w))
 	var par := skel.get_bone_parent(_lz_b[3])
 	var pb := skel.get_bone_global_pose(par).basis.orthonormalized() if par >= 0 else Basis()
 	var want := (pb.inverse() * tk.basis.orthonormalized()).get_rotation_quaternion()
