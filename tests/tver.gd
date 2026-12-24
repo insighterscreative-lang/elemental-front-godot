@@ -7,7 +7,8 @@ func _ready():
 	if a[2] != "": m.bloqueo_propio(a[2])
 	var h := clampf(m.height, 1.0, 3.5)
 	var c := Camera3D.new(); add_child(c); c.current = true; c.fov = 35.0
-	c.position = Vector3(3.4, 1.1, 2.2) * h; c.look_at(Vector3(0, h * 0.5, 0))
+	var zf := float(OS.get_environment("ZF")) if OS.get_environment("ZF") != "" else 1.0
+	c.position = Vector3(3.4, 1.1, 2.2) * h * zf; c.look_at(Vector3(0, h * 0.55, 0))
 	await get_tree().process_frame
 	for modo: String in a[3].split(","):
 		for i in 4:

@@ -62,6 +62,15 @@ static func source(path: String) -> Dictionary:
 
 ## Devuelve una Animation lista para el esqueleto destino.
 ## dst_path: ruta del Skeleton3D relativa al root_node del AnimationPlayer destino.
+## En las razas el torso, cuello y cabeza no se calibran por direccion del hueso hijo:
+## cada modelo tiene sus huesos del torso puestos distinto y la calibracion los agachaba
+static var sin_cal_torso := false
+
+
+static func _es_torso(n: String) -> bool:
+	return n.begins_with("Spine") or n == "Neck" or n == "Head"
+
+
 static func retarget(src_path: String, clip: String, dst: Skeleton3D, dst_path: String, loop := true, keep_hips := false, mano_medio := false) -> Animation:
 	var S := source(src_path)
 	if S.is_empty():
@@ -193,7 +202,7 @@ static func retarget(src_path: String, clip: String, dst: Skeleton3D, dst_path: 
 			elif si >= 0:
 				var d: Quaternion = sg[si] * (sgr[si] as Quaternion).inverse()
 				want = d * tgr[i]
-				if tchild.has(i):
+				if tchild.has(i) and not (sin_cal_torso and _es_torso(norm(dst.get_bone_name(i)))):
 					var kd: Vector3 = (want * (tchild[i] as Vector3)).normalized()
 					var xd: Vector3 = ((sg[si] as Quaternion) * (schild[i] as Vector3)).normalized()
 					if kd.dot(xd) < 0.9999:
@@ -307,7 +316,7 @@ static func _rest_info(sk: Skeleton3D, bind := false) -> Dictionary:
 
 
 static func _cal(X: Dictionary, K: Dictionary, n: String) -> Quaternion:
-	if n == "" or n == "Hips" or not X.has(n) or not K.has(n):
+	if n == "" or n == "Hips" or not X.has(n) or not K.has(n) or (sin_cal_torso and _es_torso(n)):
 		return Quaternion.IDENTITY
 	var x: Dictionary = X[n]
 	var k: Dictionary = K[n]

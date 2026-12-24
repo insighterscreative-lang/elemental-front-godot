@@ -299,6 +299,7 @@ func _build_anims() -> void:
 		lib = AnimationLibrary.new()
 		var sp := str(model.get_path_to(skel))
 		var own := AnimRetarget.find_player(model)
+		AnimRetarget.sin_cal_torso = kind.begins_with("race_")
 		for c in CLIPS:
 			var nm: String = c[2]
 			# Aire: por ahora solo toma el movimiento generico; reposo y ataques son suyos
@@ -342,6 +343,7 @@ func _build_anims() -> void:
 		_loco_clips(lib, sp)
 		if kind.begins_with("race_") or kind == "general":
 			_limitar(lib)
+		AnimRetarget.sin_cal_torso = false
 		_anim_cache[kind] = lib
 	player.add_animation_library("", lib)
 	play("idle")
