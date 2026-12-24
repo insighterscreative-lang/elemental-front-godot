@@ -341,6 +341,10 @@ func _build_anims() -> void:
 			_aire_clips(lib, own)
 		_mx_clips(lib)
 		_loco_clips(lib, sp)
+		# Salto de las razas: el salto generico lleva los brazos atras (hecho para un torso agachado);
+		# los brazos y el arma se quedan adelante como en reposo
+		if kind.begins_with("race_") and lib.has_animation("jump"):
+			_brazos_de_siempre(lib.get_animation("jump"), "idle", sp)
 		if kind.begins_with("race_") or kind == "general":
 			_limitar(lib)
 		AnimRetarget.sin_cal_torso = false
