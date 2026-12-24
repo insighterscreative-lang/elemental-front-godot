@@ -1782,9 +1782,11 @@ func _giro_lanza(dt: float) -> void:
 
 ## En los ataques a dos manos con lanza la mano izquierda va al asta
 func _mano_lanza(dt: float) -> void:
-	var on: bool = ((_wkind.begins_with("lanza") and cur in DOS_MANOS) or (_loco_dos and cur in LOCO_MOV)) and weapon_r != null and is_instance_valid(weapon_r)
+	var on: bool = ((_wkind.begins_with("lanza") and cur in DOS_MANOS) or (_loco_dos and (cur in LOCO_MOV or cur in DOS_MANOS))) and weapon_r != null and is_instance_valid(weapon_r)
 	_lz_w = move_toward(_lz_w, 1.0 if on else 0.0, dt * 8.0)
 	if _lz_w <= 0.0 or not _lz_prep():
+		return
+	if not _wkind.begins_with("lanza") and _mano_blender():
 		return
 	var hx := skel.global_transform * skel.get_bone_global_pose(_lz_b[0])
 	var wx: Transform3D = hx * _lz_rel
@@ -1816,6 +1818,32 @@ func _mano_lanza(dt: float) -> void:
 
 
 var _lz_dedos := []
+static var _mizq = null
+
+
+## Mano izquierda donde estaba en Blender respecto a la derecha (el agarre que hicimos), con su giro
+func _mano_blender() -> bool:
+	if _mizq == null:
+		_mizq = {}
+		if FileAccess.file_exists("res://assets/models/mano_izq.json"):
+			var j = JSON.parse_string(FileAccess.get_file_as_string("res://assets/models/mano_izq.json"))
+			if j is Dictionary:
+				for k in j:
+					var a: Array = j[k]["rl"]
+					_mizq["race_" + str(k)] = Transform3D(Basis(Vector3(a[0][0], a[1][0], a[2][0]), Vector3(a[0][1], a[1][1], a[2][1]), Vector3(a[0][2], a[1][2], a[2][2])), Vector3(a[0][3], a[1][3], a[2][3]))
+	if not _mizq.has(kind):
+		return false
+	var rel: Transform3D = _mizq[kind]
+	var hk := skel.get_bone_global_pose(_lz_b[0])
+	var tk := hk * rel
+	var lh := _bw(_lz_b[3])
+	_limb_ik(_lz_b[1], _lz_b[2], _lz_b[3], lh.lerp(skel.global_transform * tk.origin, _lz_w))
+	var par := skel.get_bone_parent(_lz_b[3])
+	var pb := skel.get_bone_global_pose(par).basis.orthonormalized() if par >= 0 else Basis()
+	var want := (pb.inverse() * tk.basis.orthonormalized()).get_rotation_quaternion()
+	var curq := skel.get_bone_pose_rotation(_lz_b[3])
+	skel.set_bone_pose_rotation(_lz_b[3], curq.slerp(want, _lz_w))
+	return true
 
 
 ## centro del puno cerrado (donde va el asta)
