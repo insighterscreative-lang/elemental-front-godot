@@ -365,10 +365,30 @@ func _loco_clips(lib: AnimationLibrary, sp: String) -> void:
 	if not ResourceLoader.exists(path):
 		return
 	var mp: Dictionary = LOCO_CLIP[g]
+	# animaciones hechas en Unreal y pasadas por Blender (p_idle, p_walk, p_run, b_walkB...): se usan esas
+	if lib.has_animation("mx_walkB") and lib.has_animation("idle"):
+		for nm in mp:
+			var src: String = ("mx_" + nm) if nm in ["walkB", "runB", "strL", "strR"] else nm
+			if not lib.has_animation(src):
+				continue
+			var a2: Animation = lib.get_animation(src).duplicate(true)
+			a2.loop_mode = Animation.LOOP_LINEAR
+			_loco_limpiar(a2)
+			if lib.has_animation(nm):
+				lib.remove_animation(nm)
+			lib.add_animation(nm, a2)
+		return
 	for nm in mp:
 		var a := AnimRetarget.retarget(path, mp[nm], skel, sp, true, false, true)
 		if a == null:
 			continue
+		_loco_limpiar(a)
+		if lib.has_animation(nm):
+			lib.remove_animation(nm)
+		lib.add_animation(nm, a)
+
+
+func _loco_limpiar(a: Animation) -> void:
 		# sin pistas de dedos: el agarre de Blender cierra la mano sobre el arma
 		for t in range(a.get_track_count() - 1, -1, -1):
 			var bn := AnimRetarget.norm(str(a.track_get_path(t)).get_slice(":", 1))
@@ -390,9 +410,6 @@ func _loco_clips(lib: AnimationLibrary, sp: String) -> void:
 				v.x -= (p1.x - p0.x) * u
 				v.z -= (p1.z - p0.z) * u
 				a.track_set_key_value(t, k, v)
-		if lib.has_animation(nm):
-			lib.remove_animation(nm)
-		lib.add_animation(nm, a)
 
 
 ## Ataques propios del caballero de aire (vienen dentro de aire_rig.glb)
