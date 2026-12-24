@@ -330,4 +330,8 @@ func _publish() -> void:
 			o["sc"] = game.score
 		if coop and game.has_method("coop_extra"):
 			game.coop_extra(o)
+		# combate nuevo: estado de tu luchador
+		var c2 = game.get("c2")
+		if c2 != null and is_instance_valid(c2) and c2.red != null:
+			o["c2"] = c2.red.estado()
 	ws.send_text(JSON.stringify({"p": o}))

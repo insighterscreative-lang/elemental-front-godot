@@ -6,7 +6,7 @@ extends Node3D
 const EDEF := {
 	"grunt": {"hp": 70.0, "speed": 3.9, "dmg": 10.0, "range": 1.9, "windup": 0.45, "cd": 1.2, "radius": 0.55, "height": 1.8, "score": 10, "kind": "melee", "glow": Color8(0xff, 0x34, 0x55), "model": "race_orco_guerrero", "scale": 1.0, "wp": "hacha"},
 	"caster": {"hp": 50.0, "speed": 3.2, "dmg": 12.0, "range": 15.0, "windup": 0.7, "cd": 2.4, "radius": 0.5, "height": 1.95, "score": 15, "kind": "ranged", "glow": Color8(0xb0, 0x4e, 0xff), "model": "race_chaman", "scale": 1.0, "wp": ""},
-	"brute": {"hp": 240.0, "speed": 2.7, "dmg": 24.0, "range": 2.9, "windup": 0.85, "cd": 2.2, "radius": 1.0, "height": 2.6, "score": 35, "kind": "brute", "glow": Color8(0xff, 0x7a, 0x2a), "model": "race_ogro", "scale": 1.0, "wp": "martillo_ena"},
+	"brute": {"hp": 240.0, "speed": 2.7, "dmg": 24.0, "range": 2.9, "windup": 0.85, "cd": 2.2, "radius": 1.0, "height": 2.6, "score": 35, "kind": "brute", "glow": Color8(0xff, 0x7a, 0x2a), "model": "race_ogro_rompescudos", "scale": 1.0, "wp": "martillo_ena"},
 	"boss": {"hp": 1300.0, "speed": 3.2, "dmg": 30.0, "range": 4.0, "windup": 1.1, "cd": 1.4, "radius": 1.8, "height": 4.6, "score": 300, "kind": "boss", "glow": Color8(0xff, 0x24, 0x44), "model": "race_orco_caudillo", "scale": 2.4, "wp": "hacha_ena"},
 }
 const WAVE_HPK := {"grunt": 3.0, "caster": 3.0, "brute": 3.0, "boss": 1.6}

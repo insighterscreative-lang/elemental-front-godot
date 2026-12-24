@@ -439,6 +439,9 @@ func start_game() -> void:
 	if Game.sel_mode in ["duelo", "entreno"] and not net.in_game:
 		_c2_start(duel_load_b[0][0] if duel_load_b.size() > 0 else _rand_loadout()[0])
 		return
+	if Game.sel_mode == "duelo" and net.in_game:
+		_c2_red_duelo()
+		return
 	if Game.sel_mode in ["duelo", "entreno"]:
 		_next_duel()
 	elif guest_now:
@@ -461,10 +464,12 @@ func start_game() -> void:
 	cam.active = true
 	player.input_enabled = true
 	hud.set_player(player)
-	if Game.sel_mode in ["oleadas", "jefes"] and not net_go:
+	if Game.sel_mode in ["oleadas", "jefes"]:
 		_c2_puente()
 	if net_go and Game.sel_mode != "duelo":
 		coop_start()
+		if c2 != null:
+			c2.red = C2Red.new(c2, net)
 	if duel_spect and Game.sel_mode == "duelo":
 		player.input_enabled = false
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -1107,6 +1112,8 @@ func _shots(dt: float) -> void:
 			elif _test_t > 40.0:
 				print("COOPTEST sin conexion ", net.state, " ", net.err, " otros=", net.others.size())
 				get_tree().quit()
+		elif _test_step == 121 and c2 != null and c2.red != null:
+			_c2_red_prueba(dt)
 		elif _test_step == 121:
 			# Pelea sola: mira al enemigo mas cercano y ataca
 			var tg = _near_enemy(player.global_position)
@@ -1280,6 +1287,8 @@ func _shots(dt: float) -> void:
 				Game.sel_mode = mode
 				Game.sel_fac = A[i + 4] if A.size() > i + 4 else "camelot"
 				Game.cfg["nick"] = "HOST" if role == "host" else "INVITADO"
+				if OS.get_environment("EL_" + role) != "":
+					Game.sel_el = OS.get_environment("EL_" + role)
 				net.join(A[i + 2], role == "host")
 				_atk_el = role
 				_test_t = 0.0
@@ -2463,6 +2472,10 @@ func net_nav(nv: String) -> void:
 
 ## Eventos del rival (netApply de la web).
 func net_event(e: Dictionary) -> void:
+	if e.has("c2"):
+		if c2 != null and c2.red != null:
+			c2.red.ev(net.opp_id, e)
+		return
 	var g = _ghost()
 	var k := str(e.get("k", ""))
 	if k == "d":
@@ -2731,6 +2744,125 @@ func _c2_puente() -> void:
 	c2.start(self, mi_el, "fuego", "puente", difs[clampi(int(Game.cfg.get("dif", 1)), 0, 2)])
 
 
+## Prueba en linea del combate nuevo: cada uno pelea solo y se anota lo que ve del otro
+func _c2_red_prueba(dt: float) -> void:
+	var C = c2
+	var P = C.P
+	var otro = null
+	for pid in C.red.mun:
+		otro = C.red.de(pid)
+	var obj = otro
+	if C.ext != null:
+		obj = null
+		var bd := 1e9
+		for e in C.EN:
+			if not e.dead and e.position.distance_to(P.position) < bd:
+				bd = e.position.distance_to(P.position)
+				obj = e
+	if obj != null and not P.dead:
+		var d: Vector3 = obj.position - P.position
+		d.y = 0
+		if _test_t < 6.0 and d.length() > 2.0:
+			P.position += d.normalized() * minf(d.length() - 1.8, dt * 6.0)
+		P.yaw = atan2(d.x, d.z)
+		C.cam_yaw = P.yaw
+		var paso := int(_test_t * 3.0) != int((_test_t - dt) * 3.0)
+		if paso and _test_t > 4.0:
+			var r := randf()
+			if r < 0.55:
+				C.lmb_q = 0.3
+			elif r < 0.7:
+				C.red_act("hab", [["Q", "E", "F"][randi() % 3]])
+			elif r < 0.8:
+				C.red_act("dash", [-d.normalized().x, -d.normalized().z, false])
+			elif r < 0.86:
+				C.red_act("g", [true])
+			elif r < 0.92:
+				C.red_act("g", [false])
+			elif r < 0.96:
+				P.cds["R"] = 0.0
+				if C.red_act("ult"):
+					print("C2NETULT ", _atk_el, " lanzo ulti t=", int(_test_t))
+			else:
+				P.cds["C"] = 0.0
+				C.red_act("c")
+	for k in [12.0, 18.0, 24.0]:
+		if _test_t >= k and _test_t - dt < k:
+			_shot("c2net_%s_%d" % [_atk_el, int(k)])
+	if int(_test_t * 4.0) != int((_test_t - dt) * 4.0):
+		var S: Dictionary = {}
+		for pid in net.others:
+			var q = (net.others[pid] as Dictionary).get("c2")
+			if q is Dictionary:
+				S = q
+		var ps := "-"
+		if not S.is_empty():
+			ps = "%s hp=%d anim=%s" % [str(S.get("p")), int(float(S.get("hp", 0))), str((S.get("an", [""]) as Array)[0])]
+		var os := "-"
+		if otro != null:
+			os = "(%.2f,%.2f,%.2f) hp=%d anim=%s dead=%s" % [otro.position.x, otro.position.y, otro.position.z, int(otro.hp), otro.m.cur, otro.dead]
+		var vida_en := 0
+		var n_en := 0
+		for e in enemies:
+			if is_instance_valid(e) and e.alive:
+				vida_en += int(e.hp)
+				n_en += 1
+		print("C2NETEN ", _atk_el, " t=", int(_test_t), " enemigos=", n_en, " vida total=", vida_en, " oleada=", wave)
+		print("C2NET ", _atk_el, " ms=", Time.get_ticks_msec() + int(Time.get_unix_time_from_system() * 1000.0) % 100000000 - Time.get_ticks_msec(), " t=", int(_test_t), " yo=(%.2f,%.2f) hp=%d anim=%s | otro aqui=%s | otro dice=%s | fin=%s" % [P.position.x, P.position.z, int(P.hp), P.m.cur, os, ps, C.fin])
+	if _test_t > float(OS.get_environment("C2T")) if OS.get_environment("C2T") != "" else 30.0:
+		get_tree().quit()
+
+
+## Duelo en linea con el combate nuevo: tu rival es el luchador del otro jugador
+func _c2_red_duelo() -> void:
+	var P := net.opp()
+	var riv := str(P.get("el", "fuego"))
+	_c2_start(riv if riv in Combate2.ELEMS else "fuego")
+	var e = c2.EN[0]
+	c2.red = C2Red.new(c2, net)
+	c2.red.registrar(net.opp_id, e)
+	# el anfitrion empieza de un lado y el invitado del otro
+	if not net.host:
+		var pa: Vector3 = c2.P.position
+		c2.P.position = e.position
+		e.position = pa
+		c2.P.yaw = 0.0
+		e.yaw = PI
+		c2.cam_yaw = 0.0
+
+
+## Companeros del cooperativo con el combate nuevo: su luchador se ve en lugar del de siempre
+func _c2_companeros() -> void:
+	if c2 == null or c2.red == null:
+		return
+	for pid in net.peers():
+		var P: Dictionary = net.others[pid]
+		if int(P.get("g", 0)) != 1:
+			continue
+		var S = P.get("c2")
+		if c2.red.de(pid) == null and S is Dictionary and S.has("el"):
+			var el := str(S["el"])
+			var f = c2._nuevo(el if el in Combate2.ELEMS else "fuego", false, false)
+			f.eq = 0
+			f.hp_max = float(S.get("hm", f.hp_max))
+			f.hp = float(S.get("hp", f.hp))
+			var pp = S.get("p")
+			if pp is Array and pp.size() == 3:
+				f.position = Vector3(float(pp[0]), float(pp[1]), float(pp[2]))
+			c2.AL.append(f)
+			c2.red.registrar(pid, f)
+		var m = mates.get(pid)
+		if m != null and is_instance_valid(m) and m.get("model") != null and is_instance_valid(m.model) and c2.red.de(pid) != null:
+			m.model.visible = false
+	for pid in c2.red.mun.keys():
+		if not net.others.has(pid):
+			var f = c2.red.de(pid)
+			if f != null:
+				c2.AL.erase(f)
+				f.queue_free()
+			c2.red.mun.erase(pid)
+
+
 func _c2_stop() -> void:
 	if hud and hud.c2f != null:
 		hud.set_c2(null, null)
@@ -2750,7 +2882,10 @@ func c2_fin(win: bool) -> void:
 	if Game.sel_mode == "duelo" and duel_a < _wins_needed() and duel_b < _wins_needed():
 		var riv: String = c2.EN[0].el if c2 and not c2.EN.is_empty() else ""
 		_c2_stop()
-		_c2_start(riv)
+		if net.in_game:
+			_c2_red_duelo()
+		else:
+			_c2_start(riv)
 		var wn := _wins_needed()
 		var fin_r: bool = wn < (1 << 29) and duel_a == wn - 1 and duel_b == wn - 1
 		if hud:
@@ -2779,6 +2914,7 @@ func _tick_play(dt: float) -> void:
 		c2.ext.paso(dt)
 	if coop_on:
 		coop_tick(dt)
+		_c2_companeros()
 	if siege:
 		siege.tick(dt)
 	if Game.sel_mode in ["oleadas", "jefes"]:
@@ -3151,7 +3287,7 @@ func coop_snap() -> Array:
 			var pose := ""
 			if not e.atk.is_empty():
 				pose = str((e.atk["step"] as Dictionary).get("pose", ""))
-			tx = [pose, 1 if e.guard_t > 0.0 else 0, 0 if e.visible else 1, 1 if e.is_boss else 0, 0]
+			tx = [pose, 1 if e.guard_t > 0.0 else 0, 0 if e.visible else 1, 1 if e.is_boss else 0, 0, e.net_hits, snappedf(e.net_hd, 0.1), e.net_hc.to_html(false), e.net_gr]
 		else:
 			t = e.type
 			st = maxi(0, EST.find(e.state))
@@ -3233,6 +3369,10 @@ func coop_extra(o: Dictionary) -> void:
 
 ## Eventos del cooperativo (coopHandle y netApply de la web)
 func coop_event(pid: String, from_host: bool, e: Dictionary) -> void:
+	if e.has("c2"):
+		if c2 != null and c2.red != null:
+			c2.red.ev(pid, e)
+		return
 	var k := str(e.get("k", ""))
 	if k in ["ed", "es", "sdone"] and not net.host:
 		return

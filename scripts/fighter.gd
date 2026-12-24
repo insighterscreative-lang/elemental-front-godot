@@ -42,6 +42,13 @@ var think := 0.0
 var strafe := 1.0
 var fac := ""
 var voz := ""  # "orco" o "duende": gruñidos al atacar y al morir
+## Cooperativo: golpes y gritos que el anfitrion cuenta para que el invitado los vea y oiga
+var net_hits := 0
+var net_hd := 0.0
+var net_hc := Color.WHITE
+var net_gr := 0
+var _nh_vis := -1
+var _ng_vis := -1
 var no_el := false  # enanos, bandidos y orcos no usan elementos
 var _troop_r := ""
 var react_s := 0.3  # tiempo de reaccion (style.react de la web)
@@ -173,9 +180,14 @@ func setup_troop(g, key: String, wave: int, at: Vector3, force := {}) -> void:
 			model.set_weapon("dagas_luc" if luc else "dagas", el)
 		"baculo":
 			model.set_weapon("baculo", el)
+		"punos":
+			model.set_weapon("punos", el)
 		"arco":
 			var race := "elfo" if ("elf" in fk or "elf" in mk) else ("horda" if luc else "humano")
 			model.set_bow(race, not (mk in ["orco_arquero", "duende_arquero"]))
+	# orcos, duendes y ogros: bloqueo hecho a la medida de su cuerpo y su arma
+	if voz != "" or "chaman" in mk:
+		model.bloqueo_propio({"lanza": "lanza", "arco": "arco"}.get(w, "hacha"))
 	_finish_setup()
 
 
@@ -256,6 +268,7 @@ func setup_general(g, at: Vector3) -> void:
 	add_child(model)
 	model.setup("general")
 	model.set_weapon("espada", "rayo")
+	model.bloqueo_propio("diagonal")
 	_finish_setup()
 	abil_cd = 3.0
 	_phase_check()
@@ -420,6 +433,9 @@ func _hit(amount: float, o: Dictionary) -> float:
 		game.player.heal(d * float(o["drain"]))
 	flash = 0.15
 	Fx.number(game, global_position + Vector3(0, 2.4, 0), str(int(round(d))), col)
+	net_hits += 1
+	net_hd = d
+	net_hc = col
 	var hsrc = o.get("src_node", null)
 	if not o.get("dot", false) and game and game.player and (hsrc == null or hsrc == game.player):
 		game.player.ult = minf(100.0, game.player.ult + d * 0.05 * (1.0 + 0.06 * Game.card_lv(game.player, "vol")) * (1.0 + float(game.shop.m["ult"])))
@@ -684,6 +700,17 @@ func net_apply(tx) -> void:
 	net_pose = pose
 	guard_t = 0.15 if int(tx[1]) == 1 else 0.0
 	visible = int(tx[2]) == 0
+	# golpes que le dio el anfitrion (los tuyos ya los ves) y sus gritos
+	if tx.size() >= 9:
+		var nh := int(tx[5])
+		if _nh_vis >= 0 and nh > _nh_vis:
+			flash = 0.15
+			Fx.number(game, global_position + Vector3(0, 2.4, 0), str(int(round(float(tx[6])))), Color(str(tx[7])))
+		_nh_vis = nh
+		var ng := int(tx[8])
+		if _ng_vis >= 0 and ng > _ng_vis and voz != "":
+			Sfx.play(voz + "_grito", -5.0)
+		_ng_vis = ng
 
 
 ## Golpe al rival en linea: el dano lo aplica el otro jugador.
@@ -703,6 +730,13 @@ func _ghost_hit(amount: float, o: Dictionary) -> float:
 	if not o.get("dot", false):
 		game.player.ult = minf(100.0, game.player.ult + d * 0.05 * (1.0 + 0.06 * Game.card_lv(game.player, "vol")))
 	return d
+
+
+## Grunido al atacar (orcos y duendes)
+func _gritar() -> void:
+	if voz != "" and randf() < 0.35:
+		Sfx.play(voz + "_grito", -5.0)
+		net_gr += 1
 
 
 func ghost_attack(s) -> void:
@@ -1528,6 +1562,7 @@ func _ai(dt: float, target, d: float, dir: Vector3, tp: Vector3) -> void:
 		_drive()
 		if float(atk["w"]) <= 0.0:
 			Sfx.swing(atk["step"].get("heavy", false), weapon)
+			_gritar()
 		_keep_in_arena()
 		_sync(dt)
 		return
@@ -2285,6 +2320,7 @@ const PAT := {
 	"martillo": [["H"], ["L", "H"]],
 	"lanza": [["L", "L"], ["L", "H"], ["L", "L", "L"]],
 	"dagas": [["L", "L", "L", "L"], ["L", "L", "H"], ["L", "L"]],
+	"punos": [["L", "L", "H"], ["L", "H"], ["H"]],
 }
 
 
@@ -2363,6 +2399,7 @@ const RMX := {
 	"t1": ["spStab", 0.9, 1.6], "t2": ["mStab", 0.47, 1.7], "t3": ["spStab", 0.9, 1.4],
 	"mA": ["gsSlash", 0.7, 1.5], "mB": ["gsSpin", 0.6, 1.4], "m3": ["mDown", 0.83, 1.4],
 	"d1": ["mStab", 0.47, 2.0], "d2": ["swIn", 1.3, 2.0], "d3": ["swOut", 0.93, 2.0], "d4": ["mBack", 1.03, 1.8],
+	"pu1": ["pJab", 0.43, 1.0], "pu2": ["pCross", 0.43, 1.0], "pu3": ["pSlam", 0.6, 1.0],
 }
 
 
@@ -2372,7 +2409,7 @@ func _drive() -> void:
 	var st: Dictionary = atk["step"]
 	var pk: String = st.get("pose", "fhA")
 	# Horda con clips Mixamo propios (RMX de la web)
-	if model.has_anim("mx_mHoriz") and RMX.has(pk):
+	if RMX.has(pk) and model.has_anim("mx_" + str(RMX[pk][0])):
 		var one: bool = wp_model in ["martillo", "hacha"]
 		var r: Array = RMX[pk + "1"] if one and RMX.has(pk + "1") else RMX[pk]
 		if model.has_anim("mx_" + str(r[0])):
@@ -2397,6 +2434,7 @@ func _tick_attack(dt: float, target) -> void:
 		vel = vel.lerp(Vector3.ZERO, minf(1.0, dt * 8.0))
 		if float(atk["w"]) <= 0.0:
 			Sfx.swing(st.get("heavy", false), weapon)
+			_gritar()
 		return
 	atk["t"] = float(atk["t"]) + dt
 	_drive()
@@ -2474,7 +2512,38 @@ func _tick_attack(dt: float, target) -> void:
 func _shoot(target) -> void:
 	var W: Dictionary = Player.WP["arco"]
 	combo_t = float(W["cd"]) * randf_range(1.0, 1.6)
-	var from := global_position + Vector3(0, 1.45, 0) + fwd() * 0.6
+	# chaman: la magia sale de la punta del baculo cuando lo apunta
+	if model and model.has_anim("mx_cast") and model.weapon_r and is_instance_valid(model.weapon_r):
+		model.play("mx_cast", 0.06, 1.5)
+		var me := self
+		get_tree().create_timer(0.36).timeout.connect(func():
+			if is_instance_valid(me) and me.alive and is_instance_valid(target):
+				me._disparo(target, me._punta_baculo(target.global_position)))
+		return
+	_disparo(target, global_position + Vector3(0, 1.45, 0) + fwd() * 0.6)
+	if model:
+		model.play("slash", 0.06, 2.0)
+
+
+func _punta_baculo(hacia: Vector3) -> Vector3:
+	var best := global_position + Vector3(0, 1.45, 0) + fwd() * 0.6
+	for mi in model.weapon_r.find_children("*", "MeshInstance3D", true, false):
+		var ab: AABB = (mi as MeshInstance3D).get_aabb()
+		var ax := ab.get_longest_axis_index()
+		var c := ab.get_center()
+		var a := c
+		var b := c
+		a[ax] = ab.position[ax]
+		b[ax] = ab.end[ax]
+		var ga: Vector3 = (mi as Node3D).global_transform * a
+		var gb: Vector3 = (mi as Node3D).global_transform * b
+		best = ga if ga.distance_to(hacia) < gb.distance_to(hacia) else gb
+		break
+	return best
+
+
+func _disparo(target, from: Vector3) -> void:
+	var W: Dictionary = Player.WP["arco"]
 	var tg: Vector3 = target.global_position + Vector3(0, 1.1, 0) + target.velocity * 0.2
 	game.enemy_shoot(from, tg - from, float(W["speed"]), float(W["dmg"]) * dmg_k, _col(), 0.22)
 	var pr = game.projs[game.projs.size() - 1] if not game.projs.is_empty() else null
@@ -2487,8 +2556,6 @@ func _shoot(target) -> void:
 		pr.on_hit = func(t, dmg_done: float):
 			if is_instance_valid(me):
 				me.pl_status(t, dmg_done, "ranged")
-	if model:
-		model.play("slash", 0.06, 2.0)
 
 
 ## Habilidad simple de cada elemento contra el jugador.

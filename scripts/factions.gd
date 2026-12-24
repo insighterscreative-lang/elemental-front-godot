@@ -78,7 +78,7 @@ const LEG := {
 	},
 	"l_ogr": {
 		"guerrero": {"mk": "ogro_guerrero", "el": "tierra", "els": [], "wp": ["martillo"], "hp": 1300.0, "r": "elite", "sc": 1.6, "n": ""},
-		"lanzador": {"mk": "ogro_lanzador", "el": "tierra", "els": [], "wp": ["martillo"], "hp": 1200.0, "r": "elite", "sc": 1.6, "n": ""},
+		"lanzador": {"mk": "ogro_lanzador", "el": "tierra", "els": [], "wp": ["punos"], "hp": 1200.0, "r": "elite", "sc": 1.6, "n": ""},
 		"rompescudos": {"mk": "ogro_rompescudos", "el": "tierra", "els": [], "wp": ["martillo"], "hp": 1400.0, "r": "elite", "sc": 1.65, "n": ""},
 	},
 }

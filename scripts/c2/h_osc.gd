@@ -219,7 +219,7 @@ func tick_sx(x, dt: float) -> void:
 	var p: Vector3 = x.position
 	var rnd := func(a := 0.4, y0 := 0.3, y1 := 1.8) -> Vector3:
 		return p + Vector3((randf() - 0.5) * 2 * a, y0 + randf() * (y1 - y0), (randf() - 0.5) * 2 * a)
-	if x.dot != null and x.dot["hasta"] > C.t_now:
+	if x.dot != null and x.dot["hasta"] > C.t_now and not C.ajeno(x):
 		x.hp -= x.dot["dps"] * dt
 		if randf() < dt * 8:
 			nube(sety(x.position, 1), x.dot.get("c", 0xff7a1a), 1, {"r": 0.4, "sp": 0.5, "up": 2, "T": 0.5, "s": 0.2})

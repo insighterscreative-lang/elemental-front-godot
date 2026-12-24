@@ -38,6 +38,10 @@ const WP := {
 		{"t": 0.16, "hit": 0.06, "dmg": 9.0, "range": 1.85, "arc": 1.2, "pose": "d3"},
 		{"t": 0.28, "hit": 0.12, "dmg": 18.0, "range": 1.95, "arc": 1.4, "pose": "d4", "heavy": true}]},
 	"arco": {"mode": "ranged", "cd": 0.9, "dmg": 24.7, "speed": 55.0},
+	"punos": {"mode": "single", "combo": [
+		{"t": 0.8, "hit": 0.43, "dmg": 30.0, "range": 2.9, "arc": 1.3, "pose": "pu1"},
+		{"t": 0.8, "hit": 0.43, "dmg": 30.0, "range": 2.9, "arc": 1.3, "pose": "pu2"},
+		{"t": 1.2, "hit": 0.6, "dmg": 48.0, "range": 3.0, "arc": 1.8, "pose": "pu3", "heavy": true}]},
 }
 ## Pose -> [clip, escala de tiempo] (XB_FH.map de la web)
 const POSE := {

@@ -19,6 +19,12 @@ var cur := ""
 var cur_speed := 1.0
 var up_name := ""
 static var _guardia := {}
+## En linea: el luchador de otro jugador solo hace lo que llega por la red (red_bloq);
+## el tuyo avisa cada animacion nueva (red_cb)
+var red_bloq := false
+var red_forz := false
+var red_cb := Callable()
+var pm_ult := []
 
 static func _meta() -> void:
 	if not _grip.is_empty():
@@ -120,6 +126,8 @@ func has(n: String) -> bool:
 	return ap.has_animation(n)
 
 func play(n: String, fade := 0.12, speed := 1.0, reset := false) -> void:
+	if red_bloq and not red_forz:
+		return
 	if not ap.has_animation(n):
 		return
 	if posando:
@@ -133,13 +141,19 @@ func play(n: String, fade := 0.12, speed := 1.0, reset := false) -> void:
 		ap.seek(0.0, true)
 	cur = n
 	cur_speed = speed
+	if red_cb.is_valid():
+		red_cb.call(n, fade, speed, reset)
 
 
 func set_ts(v: float) -> void:
+	if red_bloq and not red_forz:
+		return
 	ap.speed_scale = v / maxf(0.001, cur_speed)
 
 
 func play_at(n: String, tt: float, fade := 0.12) -> void:
+	if red_bloq and not red_forz:
+		return
 	if cur != n:
 		play(n, fade, 1.0, true)
 	ap.speed_scale = 0.0
@@ -173,6 +187,9 @@ func _pose(n: String) -> Dictionary:
 
 ## mezcla poses fijas (TR_) por peso, encima de lo que haya
 func pose_mix(nombres: Array, pesos: Array) -> void:
+	if red_bloq and not red_forz:
+		return
+	pm_ult = [nombres, pesos]
 	if not posando:
 		posando = true
 		ap.active = false
@@ -208,6 +225,8 @@ func pose_mix(nombres: Array, pesos: Array) -> void:
 			skel.set_bone_pose_position(bi, pz)
 
 func play_up(n: String) -> void:
+	if red_bloq and not red_forz:
+		return
 	if n == up_name:
 		return
 	up_name = n

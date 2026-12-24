@@ -148,6 +148,8 @@ func sx_set(x, k: String, t: float) -> void:
 
 
 func lento(x, t: float, k: float) -> void:
+	if C.ajeno(x) or (C.red_ext != null and x != C.P):
+		return
 	if sx_on(x, "ctierra"):
 		return
 	sx_set(x, "slow", t)
@@ -155,26 +157,36 @@ func lento(x, t: float, k: float) -> void:
 
 
 func quemar(x, t: float, dps: float) -> void:
+	if C.ajeno(x) or (C.red_ext != null and x != C.P):
+		return
 	if C.alive(x):
 		x.dot = {"dps": dps * KG * 1.6, "hasta": C.t_now + t, "c": FUEGO_C}
 		v_burn(x, t)
 
 
 func envenenar(x, t: float) -> void:
+	if C.ajeno(x) or (C.red_ext != null and x != C.P):
+		return
 	if C.alive(x):
 		x.dot = {"dps": 10.0 * KG * 1.6, "hasta": C.t_now + t, "c": OSC_C}
 
 
 func cegar(x, t: float) -> void:
+	if C.ajeno(x) or (C.red_ext != null and x != C.P):
+		return
 	sx_set(x, "blind", t)
 
 
 func raiz(x, t: float) -> void:
+	if C.ajeno(x) or (C.red_ext != null and x != C.P):
+		return
 	if not sx_on(x, "ctierra"):
 		sx_set(x, "root", t)
 
 
 func aturdir(x, t: float) -> void:
+	if C.ajeno(x) or (C.red_ext != null and x != C.P):
+		return
 	if not C.alive(x):
 		return
 	if sx_on(x, "ctierra"):
@@ -334,6 +346,14 @@ func herir(f, x, d: float, o := {}) -> void:
 		C.tag(x, "FALLO", Color("dddddd"))
 		return
 	d *= KG * 1.6 * k_in(x, f) * (bal_hab(f) if f != null else 1.0)
+	if C.ajeno_par(f, x):
+		# en otro juego: se ve, pero lo decide el dueno del luchador
+		if not dot and f != null:
+			if not C.ajeno(f) and C.t_now - f.c_hit_t > 0.3:
+				f.c_hit_t = C.t_now
+				C.sumar_c(f)
+			C.chispa(x.position + Vector3(0, 1.25, 0), C2Modelo.COL[f.el], 0.9)
+		return
 	if f != null and f != x and not dot:
 		d *= tactica(f, x)
 		if C.t_now - f.c_hit_t > 0.3:
@@ -377,6 +397,10 @@ func herir(f, x, d: float, o := {}) -> void:
 ## golpe de habilidad del video (con guardia: la gasta)
 func danio(f, o, dmg: float, x := {}) -> void:
 	if o == null or o.dead or o.inv > 0.0:
+		return
+	if C.ajeno_par(f, o):
+		if f != null:
+			C.chispa(o.position + Vector3(0, 1.25, 0), C2Modelo.COL[f.el], 1.2 if o.guard else 0.9)
 		return
 	if f != null:
 		var M = bloquea_muro(f.position, o.position)
@@ -925,7 +949,7 @@ func lanzar(f, id: String):
 func tick_sx(x, dt: float) -> void:
 	if x.dead:
 		return
-	if x.dot != null and x.dot["hasta"] > C.t_now:
+	if x.dot != null and x.dot["hasta"] > C.t_now and not C.ajeno(x):
 		x.hp -= x.dot["dps"] * dt
 		C.revisar_muerte(x)
 	if x.paral > C.t_now and x.st != "stun":

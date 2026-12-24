@@ -74,6 +74,9 @@ var tags: Array = []
 var _fx: Array = []
 var ext: C2Puente
 var AL: Array = []
+## En linea (red.gd): red_ext es el luchador de otro jugador cuya accion se esta repitiendo
+var red: C2Red = null
+var red_ext = null
 
 
 func start(g, el: String, riv: String, md := "duelo", dificultad := "normal", rivs: Array = [], alis: Array = []) -> void:
@@ -177,6 +180,76 @@ func cleanup() -> void:
 		ext.soltar()
 	cleanup_tap()
 	queue_free()
+
+
+# ---------------- en linea ----------------
+## Luchador de otro jugador: aqui no se le cambia nada de juego (lo decide su dueno)
+func ajeno(x) -> bool:
+	return red != null and x != null and is_instance_valid(x) and x.red != ""
+
+
+## Golpe que aqui no cuenta: al luchador de otro, o de otro jugador a un enemigo
+## (ese golpe ya lo conto el que lo dio)
+func ajeno_par(f, x) -> bool:
+	if ajeno(x):
+		return true
+	return red != null and f != null and is_instance_valid(f) and f.red != "" and x != P
+
+
+## Tu accion: se hace aqui y se manda igual (con la misma semilla de azar) a los demas
+func red_act(n: String, a := []) -> bool:
+	var s := randi()
+	seed(s)
+	var ok := _hacer(P, n, a)
+	randomize()
+	if ok and red != null:
+		red.accion(P, n, a, s)
+	return ok
+
+
+func _hacer(f, n: String, a: Array) -> bool:
+	match n:
+		"atq":
+			return atacar(f, bool(a[0]) if a.size() > 0 else false)
+		"pat":
+			return patada(f)
+		"sal":
+			saltar(f)
+		"dash":
+			dashear(f, Vector3(float(a[0]), 0, float(a[1])), bool(a[2]))
+		"g":
+			poner_guardia(f, bool(a[0]))
+		"rc":
+			return romper_combo(f)
+		"hab":
+			return habs.habilidad(f, str(a[0]))
+		"c":
+			return habs.activar_c(f)
+		"ult":
+			return ultis.ulti(f)
+		"man":
+			habs.iniciar_manten(f)
+		"sman":
+			habs.soltar_manten(f, true)
+		"datk":
+			if f.dash == null:
+				return false
+			f.dash["atk"] = true
+		"forc":
+			if forc == null or not f in forc["p"]:
+				return false
+			forc["n"][forc["p"].find(f)] += 1
+		_:
+			return false
+	return true
+
+
+## Murio en su juego: aqui se ve morir
+func red_muerte(o) -> void:
+	o.inmortal = false
+	o.set_meta("red_muere", true)
+	revisar_muerte(o)
+	o.remove_meta("red_muere")
 
 
 # ---------------- utilidades ----------------
@@ -338,6 +411,8 @@ func carga_impacto(C: C2Luchador, x: C2Luchador, d: float) -> void:
 
 
 func empujar(x: C2Luchador, v: Vector3, up := 0.0) -> void:
+	if ajeno(x) or (red_ext != null and x != P):
+		return
 	x.vel += flat(v)
 	if up > 0.0:
 		x.vy = maxf(x.vy, up)
@@ -686,27 +761,49 @@ func choque(f: C2Luchador, o: C2Luchador) -> void:
 		evento("¡FORCEJEO! · PULSA ATAQUE", Color.WHITE, 1.0)
 
 
+## A quien ataca el jugador: el que tiene en la mira. Se queda con el mismo
+## rival mientras sigue peleando con el, y solo cambia si apunta claramente a otro.
+var obj_jug = null
+var obj_jug_t := -9.0
+
+
 func objetivo_atq(f: C2Luchador):
 	var vivos := EN.filter(func(e): return not e.dead and e.position.distance_to(f.position) < 7.0)
-	if vivos.size() < 2:
-		return cercano_r(f, 6.0)
-	var w := -cam.global_transform.basis.z
-	w.y = 0
-	w = w.normalized()
-	var iv := dir_input()
+	if vivos.is_empty():
+		obj_jug = null
+		return null
+	var w: Vector3
 	if _mueve_teclas():
-		var r := Vector3(-w.z, 0, w.x)
-		w = (w * iv.z + r * iv.x).normalized()
+		w = dir_input()
+	else:
+		w = -cam.global_transform.basis.z
+		w.y = 0
+		w = w.normalized()
+	var alin := func(e) -> float:
+		var d := flat(e.position - f.position)
+		return d.normalized().dot(w) if d.length() > 0.01 else 1.0
+	# el mejor apuntado: dentro del cono de la mira, el mas alineado (y luego el mas cerca)
 	var b = null
 	var bs := 1e9
 	for e in vivos:
-		var d := flat(e.position - f.position)
-		var L := d.length()
-		var sc := L - 4.0 * (d.normalized().dot(w) if L > 0.01 else 0.0)
+		var al: float = alin.call(e)
+		if al < 0.5:
+			continue
+		var sc: float = (1.0 - al) * 6.0 + flat(e.position - f.position).length() * 0.25
 		if sc < bs:
 			bs = sc
 			b = e
-	return b
+	var act = obj_jug
+	var sigue: bool = alive(act) and act in vivos and t_now - obj_jug_t < 3.0
+	if sigue:
+		# solo cambia si apunta claramente a otro y ya no al actual
+		if b != null and b != act and alin.call(act) < 0.35 and alin.call(b) > 0.8:
+			act = b
+	else:
+		act = b if b != null else (vivos[0] if vivos.size() == 1 else cercano_r(f, 6.0))
+	obj_jug = act
+	obj_jug_t = t_now
+	return act
 
 
 func saltar(f: C2Luchador) -> void:
@@ -795,6 +892,8 @@ func dashear(f: C2Luchador, dir: Vector3, agacha := false) -> void:
 
 
 func romper_si_hace(o: C2Luchador) -> void:
+	if ajeno(o):
+		return
 	if o.g_hp <= 0.0:
 		o.g_hp = 0.0
 		o.guard = false
@@ -807,6 +906,8 @@ func romper_si_hace(o: C2Luchador) -> void:
 
 
 func revisar_postura(o: C2Luchador) -> void:
+	if ajeno(o):
+		return
 	if o.post >= 100.0 and o.st != "stun" and not o.dead:
 		o.post = 100.0
 		o.st = "stun"
@@ -818,6 +919,8 @@ func revisar_postura(o: C2Luchador) -> void:
 
 
 func revisar_muerte(o: C2Luchador) -> void:
+	if ajeno(o) and not o.has_meta("red_muere"):
+		return
 	if o.inmortal and o.hp <= 0.0:
 		o.hp = o.hp_max
 		return
@@ -876,6 +979,13 @@ func envainar(f) -> void:
 
 func golpeado(o: C2Luchador, de: C2Luchador, fuerte: bool, a: Dictionary) -> void:
 	if o.dead:
+		return
+	if ajeno_par(de, o):
+		# el golpe se siente aqui (pausa y temblor) pero lo que le pasa lo decide su dueno
+		if o.jug or de.jug:
+			cam_punch = minf(cam_punch, -4.0)
+		parar(0.11 if fuerte else 0.05)
+		shake(0.45 if fuerte else 0.12)
 		return
 	if o.armadura > t_now:
 		o.hit_fl = 0.12
@@ -948,6 +1058,14 @@ func golpeado(o: C2Luchador, de: C2Luchador, fuerte: bool, a: Dictionary) -> voi
 
 
 func resolver_golpe(f: C2Luchador) -> void:
+	var prev = red_ext
+	if red != null and f.red != "":
+		red_ext = f
+	_resolver_golpe(f)
+	red_ext = prev
+
+
+func _resolver_golpe(f: C2Luchador) -> void:
 	var a: Dictionary = f.atk
 	if ext != null and f.jug:
 		ext.golpe_jug(f, a)
@@ -965,8 +1083,12 @@ func resolver_golpe(f: C2Luchador) -> void:
 			continue
 		objetivos.append(o)
 	if not a["area"] and objetivos.size() > 1:
-		objetivos.sort_custom(func(x, y): return x.position.distance_to(f.position) < y.position.distance_to(f.position))
-		objetivos = [objetivos[0]]
+		# golpe a uno solo: el que se esta atacando, no el que quede mas cerca
+		if a.get("tgt") != null and a["tgt"] in objetivos:
+			objetivos = [a["tgt"]]
+		else:
+			objetivos.sort_custom(func(x, y): return x.position.distance_to(f.position) < y.position.distance_to(f.position))
+			objetivos = [objetivos[0]]
 	for o in objetivos:
 		if o.inv > 0.0:
 			if o.dash != null and t_now - o.ult_esq < 0.25 and not a.get("esqP", false):
@@ -1033,6 +1155,14 @@ func resolver_golpe(f: C2Luchador) -> void:
 				evento("BLOQUEADO", Color.WHITE, 0.4)
 			romper_si_hace(o)
 			revisar_postura(o)
+		elif ajeno_par(f, o):
+			# se ve y se oye el golpe; la vida y lo que le pasa los decide su dueno
+			Sfx.hit(a["crit"] or a["cont"], "espada")
+			chispa(pc, C2Modelo.COL[f.el] if f.charge > 0.0 else Color("ffd9a0"), 2.0 if a["crit"] else 1.2)
+			golpeado(o, f, f.charge > 0.0 or a["dashAtk"] or a["crit"] or a["cont"] or a["fin"], a)
+			if not ajeno(f):
+				ganar_en(f, 4)
+				sumar_c(f)
 		else:
 			var dmg := 8.0 * (1.4 if f.charge > 0.0 else 1.0)
 			var ps := 18.0 + (14.0 if f.charge > 0.0 else 0.0) + (30.0 if a["dashAtk"] else 0.0)
@@ -1129,16 +1259,17 @@ func input(e: InputEvent) -> void:
 				sprint = true
 			last_w = t_now
 		elif k == KEY_SPACE:
-			saltar(P)
+			red_act("sal")
 		elif k == KEY_SHIFT:
 			P.shift_t = t_now
-			dashear(P, dir_input(), not _mueve_teclas())
+			var dd := dir_input()
+			red_act("dash", [snappedf(dd.x, 0.0001), snappedf(dd.z, 0.0001), not _mueve_teclas()])
 		elif k == KEY_R:
-			ultis.ulti(P)
+			red_act("ult")
 		elif k == KEY_C:
-			habs.activar_c(P)
+			red_act("c")
 		elif k in [KEY_Q, KEY_E, KEY_F]:
-			habs.habilidad(P, OS.get_keycode_string(k))
+			red_act("hab", [OS.get_keycode_string(k)])
 		elif k == KEY_TAB:
 			fijar()
 			fijo = lock != null
@@ -1153,27 +1284,27 @@ func input(e: InputEvent) -> void:
 		if e.physical_keycode == KEY_SHIFT:
 			P.shift_t = 0.0
 			if P.manten != null:
-				habs.soltar_manten(P, true)
+				red_act("sman")
 	elif e is InputEventMouseButton:
 		if e.pressed:
 			if e.button_index == MOUSE_BUTTON_LEFT:
 				if forc != null and P in forc["p"]:
-					forc["n"][forc["p"].find(P)] += 1
+					red_act("forc")
 				elif rmb:
 					rg_q = 0.3
 				else:
 					lmb_q = 0.3
 			elif e.button_index == MOUSE_BUTTON_RIGHT:
-				if romper_combo(P):
+				if red_act("rc"):
 					rmb = true
 					return
 				rmb = true
-				poner_guardia(P, true)
+				red_act("g", [true])
 			elif e.button_index == MOUSE_BUTTON_MIDDLE:
 				fijar()
 		elif e.button_index == MOUSE_BUTTON_RIGHT:
 			rmb = false
-			poner_guardia(P, false)
+			red_act("g", [false])
 	elif e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var sens: float = float(Game.get("sens")) if Game.get("sens") != null else 1.0
 		cam_yaw -= e.relative.x * 0.0028 * sens
@@ -1233,26 +1364,27 @@ func control_jugador(dt: float) -> void:
 	else:
 		P.mov = null
 		P.huye = false
-	var cara = foco if foco != null else (cercano_r(P, 12.0) if (not P.moving or P.guard) else null)
+	var reciente = obj_jug if (alive(obj_jug) and t_now - obj_jug_t < 3.0 and obj_jug.position.distance_to(P.position) < 12.0) else null
+	var cara = foco if foco != null else ((reciente if reciente != null else cercano_r(P, 12.0)) if (not P.moving or P.guard) else null)
 	if cara != null and P.atk == null and P.dash == null:
 		P.yaw = lerp_ang(P.yaw, yaw_a(P, cara.position), minf(1.0, dt * (12.0 if P.moving else 7.0)))
 	if rg_q > 0.0:
 		rg_q -= dt
-		if patada(P):
+		if red_act("pat"):
 			rg_q = 0.0
 	if lmb_q > 0.0:
 		lmb_q -= dt
 		if P.dash != null:
-			P.dash["atk"] = true
+			red_act("datk")
 			lmb_q = 0.0
 		elif P.atk == null and not ocupado(P):
-			if atacar(P, false):
+			if red_act("atq", [false]):
 				lmb_q = 0.0
 	if rmb and not P.guard and P.atk == null and not ocupado(P) and P.dash == null:
-		poner_guardia(P, true)
+		red_act("g", [true])
 	if P.shift_t > 0.0 and P.dash == null and P.manten == null and t_now - P.shift_t > 0.18 and _k(KEY_SHIFT):
 		P.shift_t = 0.0
-		habs.iniciar_manten(P)
+		red_act("man")
 	if P.manten != null:
 		P.guard = false
 		if P.el == "luz":
@@ -2019,6 +2151,8 @@ func tick(dt0: float) -> void:
 		_tick_fx(dt)
 		hud.tick(dt)
 		return
+	if red != null:
+		red.tick(dt)
 	tick_forc(dt)
 	tick_cuenta(dt)
 	if cuenta > 0.0:
@@ -2031,6 +2165,8 @@ func tick(dt0: float) -> void:
 	else:
 		control_jugador(dt)
 	for a in AL:
+		if a.red != "":
+			continue
 		a.mov = null
 		if cuenta > 0.0 or a.dead:
 			continue
@@ -2038,6 +2174,8 @@ func tick(dt0: float) -> void:
 		if ta != null:
 			ia(a, dt, ta)
 	for e in EN:
+		if e.red != "":
+			continue
 		e.mov = null
 		if cuenta > 0.0:
 			continue

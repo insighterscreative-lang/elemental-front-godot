@@ -52,6 +52,13 @@ const CLIPS := [
 ]
 
 static var _anim_cache := {}
+## Agarre hecho en Blender (clip b_agarre): rotacion de cada falange por lado, por tipo de modelo
+static var _blg := {}
+## Clips de ataque a dos manos: solo en estos la mano izquierda tambien agarra
+const DOS_MANOS := ["mx_gsSlash", "mx_gsSlash1", "mx_gsSlash2", "mx_gsSlash3", "mx_gsSpin", "mx_spStab", "mx_pSlam"]
+var _grip_izq := {}
+var _bl_arma := false
+var _own_block := false
 
 ## Curvatura de dedos para agarrar el arma (GRIP_D de la web, x,y,z,w).
 const GRIP := {
@@ -123,6 +130,7 @@ var use_rg := false
 
 func setup(model_name: String) -> void:
 	kind = model_name
+	_marco_cache.clear()
 	process_priority = 10
 	var mf := model_name
 	if mf.ends_with("g") and mf.trim_suffix("g") in RG_ELS:
@@ -322,6 +330,7 @@ func _build_anims() -> void:
 					if lib.has_animation(nm):
 						lib.remove_animation(nm)
 					lib.add_animation(nm, a)
+			_leer_blender(own, lib, sp)
 			own.stop()
 		if kind == "rayog":
 			_rg_clips(lib)
@@ -804,6 +813,20 @@ func set_weapon(kind: String, el: String, sw := "") -> void:
 	weapon_l = null
 	if skel == null or kind == "arco":
 		return
+	if kind == "punos":
+		_setup_grip()
+		return
+	var mb := _marca() if self.kind.begins_with("race_") else {}
+	if not mb.is_empty():
+		var arma: String = mb["arma"]
+		var fb := "armas2" if arma == "baculo_runas" else "armas"
+		weapon_r = _attach(fb, arma, str(mb["lado"]))
+		if weapon_r:
+			var holder := weapon_r.get_parent() as Node3D
+			holder.transform = (mb["xf"] as Transform3D) * weapon_r.transform.affine_inverse()
+			_bl_arma = true
+		_setup_grip()
+		return
 	var file := "sw_" + el
 	if self.kind == "rayog":
 		file = "sw_rayog"
@@ -1145,6 +1168,22 @@ func _find_named(n: Node, key: String) -> Node3D:
 
 func _setup_grip() -> void:
 	_grip_bones.clear()
+	_grip_izq.clear()
+	if _blg.has(kind):
+		var d: Dictionary = _blg[kind]
+		var sin_arma := weapon_r == null and weapon_l == null
+		var lado_arma := "Right"
+		var mb := _marca()
+		if not mb.is_empty():
+			lado_arma = str(mb["lado"])
+		for sd in ["Right", "Left"]:
+			var dd: Dictionary = d.get(sd, {})
+			for bi in dd:
+				if sin_arma or sd == lado_arma or (sd == "Left" and weapon_l != null):
+					_grip_bones[bi] = dd[bi]
+				else:
+					_grip_izq[bi] = dd[bi]
+		return
 	for side in ["Right", "Left"]:
 		if side == "Left" and weapon_l == null:
 			continue
@@ -1547,6 +1586,9 @@ func _process(_dt: float) -> void:
 		return
 	for bi in _grip_bones:
 		skel.set_bone_pose_rotation(bi, skel.get_bone_rest(bi).basis.get_rotation_quaternion() * (_grip_bones[bi] as Quaternion))
+	if not _grip_izq.is_empty() and cur in DOS_MANOS:
+		for bi in _grip_izq:
+			skel.set_bone_pose_rotation(bi, skel.get_bone_rest(bi).basis.get_rotation_quaternion() * (_grip_izq[bi] as Quaternion))
 
 
 ## Los clips de ataque no traen cadera (igual que en la web, donde la cadera
@@ -1602,6 +1644,8 @@ func hit_time(clip: String) -> float:
 
 ## Lleva un clip de ataque a un momento exacto (como fhDrive en la web).
 func drive(n: String, t: float) -> void:
+	if n == "block" and _blq:
+		n = "blq/block"
 	if player == null or not player.has_animation(n):
 		return
 	_fh_t = 0.15
@@ -1619,6 +1663,8 @@ func has_anim(n: String) -> bool:
 
 
 func play(n: String, blend := 0.2, speed := 1.0) -> void:
+	if n == "block" and _blq:
+		n = "blq/block"
 	if player == null or not player.has_animation(n):
 		return
 	if cur == n:
@@ -1641,3 +1687,868 @@ func _fallback() -> void:
 	mi.position.y = 0.9
 	add_child(mi)
 	model = mi
+
+
+# ---------------- bloqueo propio de orcos, duendes, ogros y jefes ----------------
+# El bloqueo comun viene de un humano y en estos cuerpos cruza los brazos frente a la cara.
+# Aqui se calcula uno a la medida de cada cuerpo: el arma se pone de frente para parar
+# el golpe (hacha y espada en horizontal, lanza en diagonal, arco vertical delante),
+# los codos abajo y afuera, y la cabeza mirando al frente como en reposo.
+var _blq := false
+static var _blq_cache := {}
+var _blq_mano_izq := {}
+
+
+func bloqueo_propio(tipo: String) -> void:
+	if skel == null or player == null or not player.has_animation("idle"):
+		return
+	if _own_block:
+		return
+	var key := kind + "|" + tipo
+	if not _blq_cache.has(key):
+		_blq_cache[key] = _hacer_bloqueo(tipo)
+	var a: Animation = _blq_cache[key]
+	if a == null:
+		return
+	if player.has_animation_library("blq"):
+		player.remove_animation_library("blq")
+	var lib := AnimationLibrary.new()
+	lib.add_animation("block", a)
+	player.add_animation_library("blq", lib)
+	_blq = true
+	if _bl_arma or _blg.has(kind):
+		return
+	if tipo != "arco" and not _marco_mano("Right").is_empty() and not _ref_agarre().is_empty():
+		_arma_como_humano()
+		var dh := _dedos_humanos("Right")
+		for bi in dh:
+			_grip_bones[bi] = dh[bi]
+		return
+	# manos donde la tabla de agarre humana no calza (dedos abiertos en garra): se cierran sobre el mango
+	for sd in ["Right", "Left"]:
+		var hb := _bone(sd + "Hand")
+		if hb < 0 or not _grip_solve(sd).is_empty():
+			continue
+		var w: Node3D = weapon_r if sd == "Right" else weapon_l
+		if w == null or not is_instance_valid(w):
+			continue
+		var dd := _cerrar_dedos(sd, hb, _grip_xf(hb, sd).origin)
+		for bi in dd:
+			_grip_bones[bi] = dd[bi]
+
+
+## Agarre de una mano (el mismo que usa el juego para sostener armas, sacado de la mano humana):
+## punto de agarre, eje del mango y orientacion en el espacio de la mano, y cierre de dedos.
+func _agarre(sd: String) -> Dictionary:
+	var hb := _bone(sd + "Hand")
+	if hb < 0:
+		return {}
+	var xf := _grip_xf(hb, sd)
+	var d := {}
+	var gs := _grip_solve(sd)
+	if not gs.is_empty():
+		d = (gs["d"] as Dictionary).duplicate()
+	else:
+		d = _cerrar_dedos(sd, hb, xf.origin)
+	return {"gp": xf.origin, "tl": xf.basis.z.normalized(), "yl": xf.basis.y.normalized(), "d": d}
+
+
+## Dedos cerrados alrededor del mango para manos donde no sirve el calculo fino:
+## cada falange gira hacia la palma (hacia el punto de agarre) segun su propio eje.
+func _cerrar_dedos(sd: String, hb: int, gp: Vector3, palma_mundo := Vector3.ZERO) -> Dictionary:
+	var d := {}
+	var gH := skel.get_bone_global_rest(hb)
+	var palma := (gH.basis * gp).normalized() if palma_mundo == Vector3.ZERO else palma_mundo.normalized()
+	var ang := {1: 0.95, 2: 1.15, 3: 0.85}
+	for f in ["Index", "Middle", "Ring", "Pinky", "Thumb"]:
+		for i in [1, 2, 3]:
+			var b := _bone(sd + "Hand" + f + str(i))
+			if b < 0:
+				continue
+			var g := skel.get_bone_global_rest(b)
+			var hijo := _bone(sd + "Hand" + f + str(i + 1))
+			var t: Vector3
+			if hijo >= 0:
+				t = skel.get_bone_global_rest(hijo).origin - g.origin
+			else:
+				# sin hueso siguiente: el dedo sigue la direccion que trae desde su padre
+				t = g.origin - skel.get_bone_global_rest(skel.get_bone_parent(b)).origin
+			if t.length() < 1e-6:
+				continue
+			var k := t.normalized().cross(palma)
+			if k.length() < 1e-4:
+				continue
+			var kl := (g.basis.orthonormalized().inverse() * k.normalized()).normalized()
+			var a: float = ang[i] * (0.6 if f == "Thumb" else 1.0)
+			# dedo de un solo hueso (toda la mano en uno): se dobla lo que doblarian sus tres falanges
+			if i == 1 and hijo < 0:
+				a = 2.2
+			d[b] = Quaternion(kl, a)
+	return d
+
+
+func _pose_idle() -> Dictionary:
+	# poses locales del primer cuadro de idle (o reposo si el hueso no esta animado)
+	var idle := player.get_animation("idle")
+	var sp := str(player.get_node(player.root_node).get_path_to(skel))
+	var L := {}
+	for i in skel.get_bone_count():
+		var r := skel.get_bone_rest(i)
+		var q := r.basis.get_rotation_quaternion()
+		var o := r.origin
+		var path := NodePath(sp + ":" + skel.get_bone_name(i))
+		var tr := idle.find_track(path, Animation.TYPE_ROTATION_3D)
+		if tr >= 0 and idle.track_get_key_count(tr) > 0:
+			q = idle.track_get_key_value(tr, 0)
+		var tp := idle.find_track(path, Animation.TYPE_POSITION_3D)
+		if tp >= 0 and idle.track_get_key_count(tp) > 0:
+			o = idle.track_get_key_value(tp, 0)
+		L[i] = {"q": q, "o": o, "s": r.basis.get_scale()}
+	return {"L": L, "sp": sp}
+
+
+func _glob(L: Dictionary, i: int, memo: Dictionary) -> Transform3D:
+	if memo.has(i):
+		return memo[i]
+	var l: Dictionary = L[i]
+	var t := Transform3D(Basis(l["q"]).scaled(l["s"]), l["o"])
+	var p := skel.get_bone_parent(i)
+	if p >= 0:
+		t = _glob(L, p, memo) * t
+	memo[i] = t
+	return t
+
+
+## eje largo del arma en el espacio de la mano (de la empuñadura a la punta)
+var _mango_pt := Vector3.ZERO
+
+
+func _eje_arma(w: Node3D, hand_i: int) -> Vector3:
+	if w == null or not is_instance_valid(w):
+		return Vector3.ZERO
+	var ba := w
+	while ba and not (ba is BoneAttachment3D):
+		ba = ba.get_parent() as Node3D
+	if ba == null:
+		return Vector3.ZERO
+	var pts := []
+	var mallas: Array = w.find_children("*", "MeshInstance3D", true, false)
+	if w is MeshInstance3D:
+		mallas.append(w)
+	for mi in mallas:
+		var m := mi as MeshInstance3D
+		if m.mesh == null:
+			continue
+		var t := SiegeCrowd._rel(m, ba)
+		for si in m.mesh.get_surface_count():
+			var vs: PackedVector3Array = m.mesh.surface_get_arrays(si)[Mesh.ARRAY_VERTEX]
+			var paso := maxi(1, vs.size() / 400)
+			for vi in range(0, vs.size(), paso):
+				pts.append(t * vs[vi])
+	if pts.size() < 2:
+		return Vector3.ZERO
+	# eje principal de la nube de puntos (el largo del mango); apunta al extremo mas lejano de la mano
+	var c := Vector3.ZERO
+	for p in pts:
+		c += p
+	c /= pts.size()
+	var xx := 0.0; var yy := 0.0; var zz := 0.0; var xy := 0.0; var xz := 0.0; var yz := 0.0
+	for p in pts:
+		var q: Vector3 = p - c
+		xx += q.x * q.x; yy += q.y * q.y; zz += q.z * q.z; xy += q.x * q.y; xz += q.x * q.z; yz += q.y * q.z
+	var d := Vector3(1, 1, 1).normalized()
+	for it in 40:
+		d = Vector3(xx * d.x + xy * d.y + xz * d.z, xy * d.x + yy * d.y + yz * d.z, xz * d.x + yz * d.y + zz * d.z).normalized()
+	var lo := 0.0
+	var hi := 0.0
+	for p in pts:
+		var s2: float = (p as Vector3).dot(d)
+		lo = minf(lo, s2)
+		hi = maxf(hi, s2)
+	if -lo > hi:
+		d = -d
+	# punto del mango: centro de la parte del arma mas cercana a la mano (sin la cabeza del arma)
+	var mn := INF
+	var mx := -INF
+	for p in pts:
+		mn = minf(mn, (p as Vector3).dot(d))
+		mx = maxf(mx, (p as Vector3).dot(d))
+	var acc := Vector3.ZERO
+	var nn := 0
+	for p in pts:
+		var s3: float = (p as Vector3).dot(d)
+		if s3 >= mn + (mx - mn) * 0.05 and s3 <= mn + (mx - mn) * 0.35:
+			acc += p
+			nn += 1
+	_mango_pt = acc / nn if nn > 0 else c
+	# en el espacio local de la mano; se pasa a la base del hueso sin escala
+	return d
+
+
+func _hacer_bloqueo(tipo: String) -> Animation:
+	var PI_ := _pose_idle()
+	var L: Dictionary = PI_["L"]
+	var sp: String = PI_["sp"]
+	var memo := {}
+	var B := {}
+	for k in ["Hips", "Spine2", "Neck", "Head", "LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand", "RightShoulder", "RightArm", "RightForeArm", "RightHand"]:
+		B[k] = _bone(k)
+		if int(B[k]) < 0:
+			return null
+	var G := func(i): return _glob(L, i, memo)
+	# ejes del modelo en el espacio del esqueleto
+	var rel: Transform3D = SiegeCrowd._rel(skel, self).affine_inverse()
+	var F := (rel.basis * Vector3(0, 0, 1)).normalized()
+	var U := (rel.basis * Vector3(0, 1, 0)).normalized()
+	var R := (rel.basis * Vector3(-1, 0, 0)).normalized()
+	var gC: Transform3D = G.call(B["Spine2"])
+	var C := gC.origin
+	var sR: Vector3 = (G.call(B["RightArm"]) as Transform3D).origin
+	var sL: Vector3 = (G.call(B["LeftArm"]) as Transform3D).origin
+	var sw := sR.distance_to(sL)
+	var la := sR.distance_to((G.call(B["RightForeArm"]) as Transform3D).origin) + (G.call(B["RightForeArm"]) as Transform3D).origin.distance_to((G.call(B["RightHand"]) as Transform3D).origin)
+	var alto := (G.call(B["Head"]) as Transform3D).origin.distance_to(C)
+	# objetivos de las manos y direccion del arma
+	var TR: Vector3
+	var TL: Vector3
+	var D: Vector3
+	var mano_arma := "Right"
+	if tipo == "lanza":
+		D = (-R * 0.75 + U * 0.66).normalized()
+		TR = C + F * la * 0.75 + R * sw * 0.3 - U * alto * 0.1
+		TL = TR + D * sw * 0.95
+	elif tipo == "arco":
+		mano_arma = "Left"
+		D = U
+		TL = C + F * la * 0.78 + U * alto * 0.35 - R * sw * 0.12
+		TR = TL + R * sw * 0.35 - F * la * 0.18 - U * alto * 0.2
+	else:
+		D = (-R + U * 0.12).normalized()
+		TR = C + F * la * 0.85 + U * alto * 0.5 + R * sw * 0.42
+		TL = TR - R * sw * 0.85
+	if tipo != "arco":
+		var nuevo := _bloqueo_humano(tipo, C, F, U, R, sw, la, alto, L, sp)
+		if nuevo != null:
+			return nuevo
+	var w: Node3D = weapon_r if mano_arma == "Right" else weapon_l
+	if tipo == "arco" and not _grip_solve("Left").is_empty():
+		pass
+	var eje := _eje_arma(w, B[mano_arma + "Hand"])
+	var out := {}
+	var gsR := _agarre("Right")
+	var gsL := _agarre("Left")
+	var LB := Basis()
+	var usarLB := false
+	var dedos := {}
+	for lado in ["Right", "Left"]:
+		var T: Vector3 = TR if lado == "Right" else TL
+		if lado == "Left" and usarLB:
+			# la muñeca va donde la palma izquierda quede sobre el mango
+			T = _blq_mano_izq["T"]
+			LB = _blq_mano_izq["B"]
+		var iA: int = B[lado + "Arm"]
+		var iF: int = B[lado + "ForeArm"]
+		var iH: int = B[lado + "Hand"]
+		var gA: Transform3D = G.call(iA)
+		var gF: Transform3D = G.call(iF)
+		var gH: Transform3D = G.call(iH)
+		var gP: Transform3D = G.call(skel.get_bone_parent(iA))
+		var S := gA.origin
+		var a := S.distance_to(gF.origin)
+		var b := gF.origin.distance_to(gH.origin)
+		var d := S.distance_to(T)
+		if d > (a + b) * 0.97:
+			T = S + (T - S).normalized() * (a + b) * 0.97
+			d = (a + b) * 0.97
+		var fuera := R if lado == "Right" else -R
+		var polo := (-U * 0.8 + fuera * 0.7 - F * 0.2).normalized()
+		var dd := (T - S) / d
+		var n := (polo - dd * polo.dot(dd)).normalized()
+		var ca := clampf((a * a + d * d - b * b) / (2.0 * a * d), -1.0, 1.0)
+		var E := S + dd * a * ca + n * a * sqrt(1.0 - ca * ca)
+		# brazo
+		var rA := Quaternion((gF.origin - S).normalized(), (E - S).normalized())
+		var bA := Basis(rA) * gA.basis.orthonormalized()
+		var gA2 := Transform3D(bA.scaled(gA.basis.get_scale()), S)
+		# antebrazo
+		var lF: Dictionary = L[iF]
+		var gF1 := gA2 * Transform3D(Basis(lF["q"]).scaled(lF["s"]), lF["o"])
+		var lH: Dictionary = L[iH]
+		var hand_from: Vector3 = (gF1 * (lH["o"] as Vector3)) - gF1.origin
+		var rF := Quaternion(hand_from.normalized(), (T - gF1.origin).normalized())
+		var bF := Basis(rF) * gF1.basis.orthonormalized()
+		var gF2 := Transform3D(bF.scaled(gF1.basis.get_scale()), gF1.origin)
+		# mano: el arma apunta hacia D
+		var gH1 := gF2 * Transform3D(Basis(lH["q"]).scaled(lH["s"]), lH["o"])
+		var bH := gH1.basis.orthonormalized()
+		if lado == mano_arma and eje.length() > 0.1:
+			var actual := (bH * eje).normalized()
+			if actual.dot(D) < -0.8:
+				# casi opuesto: primero media vuelta para que el giro no quede indefinido
+				bH = Basis(F, PI) * bH
+				actual = (bH * eje).normalized()
+			bH = Basis(Quaternion(actual, D)) * bH
+			# mano izquierda: mismo agarre que la derecha (referencia del humano), mas adelante en el mango
+			if lado == "Right" and tipo != "arco" and not gsR.is_empty() and not gsL.is_empty():
+				var hs := gH1.basis.get_scale()
+				var gR := Transform3D(bH.scaled(hs), gH1.origin)
+				var pR: Vector3 = gR * (gsR["gp"] as Vector3)
+				var Sx: Vector3 = (bH * (gsR["tl"] as Vector3)).normalized()
+				var Yt: Vector3 = bH * (gsR["yl"] as Vector3)
+				var dist := sw * 0.85
+				if tipo == "lanza":
+					# la mano de atras va mas abajo en el asta
+					dist = -sw * 0.9
+				elif tipo == "espada":
+					dist = -alto * 0.07
+				var tl: Vector3 = (gsL["tl"] as Vector3).normalized()
+				var yl: Vector3 = gsL["yl"]
+				yl = (yl - tl * yl.dot(tl)).normalized()
+				Yt = (Yt - Sx * Yt.dot(Sx)).normalized()
+				var src := Basis(tl, yl, tl.cross(yl))
+				var dst := Basis(Sx, Yt, Sx.cross(Yt))
+				var lb := dst * src.inverse()
+				var iHL: int = B["LeftHand"]
+				var hsL := (G.call(iHL) as Transform3D).basis.get_scale()
+				# la mano izquierda se acerca por el mango hasta donde el brazo alcanza
+				var hombro: Vector3 = (G.call(B["LeftArm"]) as Transform3D).origin
+				var alcance: float = hombro.distance_to((G.call(B["LeftForeArm"]) as Transform3D).origin) + (G.call(B["LeftForeArm"]) as Transform3D).origin.distance_to((G.call(iHL) as Transform3D).origin)
+				var origen := Vector3.ZERO
+				for paso in 12:
+					var pL: Vector3 = pR + D * dist * (1.0 - paso / 14.0)
+					origen = pL - lb.scaled(hsL) * (gsL["gp"] as Vector3)
+					if origen.distance_to(hombro) < alcance * 0.93:
+						break
+				_blq_mano_izq = {"T": origen, "B": lb}
+				usarLB = true
+			if lado == "Right" and not gsR.is_empty():
+				dedos.merge(gsR["d"])
+		elif lado == "Left" and usarLB:
+			bH = LB
+			dedos.merge(gsL["d"])
+		elif lado != mano_arma:
+			# la otra mano mira hacia el arma
+			var dedo := (bH * Vector3(0, 1, 0)).normalized()
+			bH = Basis(Quaternion(dedo, (dedo + F * 0.6).normalized())) * bH
+		out[iA] = (gP.basis.orthonormalized().inverse() * bA).get_rotation_quaternion()
+		out[iF] = (bA.inverse() * bF).get_rotation_quaternion()
+		out[iH] = (bF.inverse() * bH).get_rotation_quaternion()
+	# animacion: pose de bloqueo sostenida, con un pequeño empuje al recibir el golpe (0.3 a 0.48)
+	var an := Animation.new()
+	an.length = 0.6
+	for i in skel.get_bone_count():
+		var path := NodePath(sp + ":" + skel.get_bone_name(i))
+		var t := an.add_track(Animation.TYPE_ROTATION_3D)
+		an.track_set_path(t, path)
+		var q: Quaternion = out.get(i, L[i]["q"])
+		if dedos.has(i) and not out.has(i):
+			q = skel.get_bone_rest(i).basis.get_rotation_quaternion() * (dedos[i] as Quaternion)
+		var qe := q
+		if out.has(i) and (i == B["RightArm"] or i == B["LeftArm"]):
+			# al recibir el golpe los brazos ceden un poco hacia el cuerpo
+			qe = q.slerp(L[i]["q"], 0.12)
+		an.rotation_track_insert_key(t, 0.0, q)
+		an.rotation_track_insert_key(t, 0.3, q)
+		an.rotation_track_insert_key(t, 0.4, qe)
+		an.rotation_track_insert_key(t, 0.6, q)
+		if i == B["Hips"]:
+			var tp := an.add_track(Animation.TYPE_POSITION_3D)
+			an.track_set_path(tp, path)
+			an.position_track_insert_key(tp, 0.0, L[i]["o"])
+	return an
+
+
+
+# ---------------- agarre a dos manos copiado del humano ----------------
+static var _ref_ag := {}
+
+
+static func _ref_agarre() -> Dictionary:
+	if _ref_ag.is_empty() and FileAccess.file_exists("res://assets/models/c2/agarre_humano.json"):
+		_ref_ag = JSON.parse_string(FileAccess.get_file_as_string("res://assets/models/c2/agarre_humano.json"))
+	return _ref_ag
+
+
+static func _tf(a: Array, s: float) -> Transform3D:
+	return Transform3D(Basis(Vector3(a[0], a[1], a[2]), Vector3(a[3], a[4], a[5]), Vector3(a[6], a[7], a[8])), Vector3(a[9], a[10], a[11]) * s)
+
+
+## Marco anatomico de la mano (dedos, costado del indice al meñique, palma) en reposo
+var _marco_cache := {}
+
+
+func _marco_mano(sd: String) -> Dictionary:
+	if _marco_cache.has(sd):
+		return _marco_cache[sd]
+	var r := _marco_mano_calc(sd)
+	_marco_cache[sd] = r
+	return r
+
+
+## vertices de la malla que mueve sobre todo este hueso (en reposo, espacio del esqueleto)
+func _verts_hueso(hb: int) -> Array:
+	var pts := []
+	for mi in find_children("*", "MeshInstance3D", true, false):
+		var mm := mi as MeshInstance3D
+		if mm.skin == null or mm.mesh == null:
+			continue
+		var t: Transform3D = SiegeCrowd._rel(mm, skel)
+		var mapa := {}
+		for bi in mm.skin.get_bind_count():
+			var bn := mm.skin.get_bind_name(bi)
+			mapa[bi] = skel.find_bone(bn) if bn != "" else mm.skin.get_bind_bone(bi)
+		for si in mm.mesh.get_surface_count():
+			var a := mm.mesh.surface_get_arrays(si)
+			var vs: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			if a[Mesh.ARRAY_BONES] == null or vs.size() == 0:
+				continue
+			var bs: PackedInt32Array = a[Mesh.ARRAY_BONES]
+			var ws: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+			var nb: int = bs.size() / vs.size()
+			for vi in vs.size():
+				var best := -1
+				var bw := 0.0
+				for j in nb:
+					if ws[vi * nb + j] > bw:
+						bw = ws[vi * nb + j]
+						best = bs[vi * nb + j]
+				if int(mapa.get(best, -1)) == hb:
+					pts.append(t * vs[vi])
+	return pts
+
+
+## manos sin huesos de dedos: el marco sale de la forma de la malla de la mano
+func _marco_malla(sd: String, h: int) -> Dictionary:
+	var pts := _verts_hueso(h)
+	var dedos := []
+	for i in [1, 2, 3]:
+		var bm := _bone(sd + "HandMiddle" + str(i))
+		if bm >= 0:
+			dedos.append_array(_verts_hueso(bm))
+	pts.append_array(dedos)
+	if pts.size() < 10:
+		return {}
+	var gh := skel.get_bone_global_rest(h)
+	var o := gh.origin
+	var c := Vector3.ZERO
+	for p in pts:
+		c += p
+	c /= pts.size()
+	# dedos: la parte de la malla mas alejada de la muñeca, siguiendo el antebrazo
+	var ax := (o - skel.get_bone_global_rest(skel.get_bone_parent(h)).origin).normalized()
+	var mxp := 0.0
+	for p in pts:
+		mxp = maxf(mxp, ((p as Vector3) - o).dot(ax))
+	var cd := Vector3.ZERO
+	var nd := 0
+	for p in pts:
+		if ((p as Vector3) - o).dot(ax) > mxp * 0.45:
+			cd += p
+			nd += 1
+	if nd > 0:
+		c = cd / nd
+	var f := (c - o).normalized()
+	var largo := maxf(mxp, 0.02)
+	# ancho de la mano: donde estan los nudillos, los cuatro dedos uno al lado del otro
+	var lat := Vector3(0, 0, 1)
+	lat = (lat - f * lat.dot(f)).normalized()
+	var pmx := 0.0
+	for p in pts:
+		pmx = maxf(pmx, ((p as Vector3) - o).dot(f))
+	var nud := []
+	for p in pts:
+		var q0: float = ((p as Vector3) - o).dot(f) / maxf(pmx, 1e-5)
+		if q0 > 0.5 and q0 < 0.75:
+			nud.append(p)
+	if nud.size() > 10:
+		var cn := Vector3.ZERO
+		for p in nud:
+			cn += p
+		cn /= nud.size()
+		var v := lat
+		for it in 40:
+			var acc := Vector3.ZERO
+			for p in nud:
+				var q: Vector3 = (p as Vector3) - cn
+				q -= f * q.dot(f)
+				acc += q * q.dot(v)
+			v = (acc - f * acc.dot(f)).normalized()
+		lat = v
+	# en reposo la palma mira hacia abajo (brazos en T) o hacia el cuerpo (brazos caidos)
+	var n := f.cross(lat).normalized()
+	var adentro := Vector3(-signf(o.x), 0, 0)
+	var lado := (Vector3.DOWN + adentro).dot(n)
+	# mejor aun: los dedos en reposo ya se curvan un poco hacia la palma
+	var pf := []
+	for p in pts:
+		pf.append(((p as Vector3) - o).dot(f))
+	var cmx: float = pf.max()
+	var ck := Vector3.ZERO
+	var ct := Vector3.ZERO
+	var nk := 0
+	var nt := 0
+	for i in pts.size():
+		var q: float = pf[i] / maxf(cmx, 1e-5)
+		if q > 0.45 and q < 0.65:
+			ck += pts[i]
+			nk += 1
+		elif q > 0.85:
+			ct += pts[i]
+			nt += 1
+	if nk > 3 and nt > 3:
+		var dd: Vector3 = ct / nt - ck / nk
+		dd -= f * dd.dot(f)
+		if absf(dd.dot(n)) > 0.004:
+			lado = dd.dot(n)
+	if lado < 0.0:
+		n = -n
+	lat = n.cross(f).normalized() if sd == "Right" else f.cross(n).normalized()
+	var B := Basis(f, lat, n)
+	var grosor := 0.0
+	for p in pts:
+		grosor = maxf(grosor, absf(((p as Vector3) - c).dot(n)))
+	var hl := largo * 0.45
+	# el mango pasa por la palma, a la altura de la base de los dedos
+	var puno := Vector3(largo * 0.5, 0.0, grosor * 0.9)
+	return {"K": B.inverse() * gh.basis.orthonormalized(), "B": B, "o": o, "hl": hl, "g": gh, "puno": puno}
+
+
+func _marco_mano_calc(sd: String) -> Dictionary:
+	# las razas tienen 3, 4 o 5 dedos: se usa el primero y el ultimo que existan
+	var h := _bone(sd + "Hand")
+	var m := _bone(sd + "HandMiddle1")
+	if h < 0:
+		return {}
+	var cadenas := 0
+	for f9 in ["Index", "Middle", "Ring", "Pinky"]:
+		if _bone(sd + "Hand" + f9 + "2") >= 0:
+			cadenas += 1
+	if m < 0 or (cadenas < 2 and _bone(sd + "HandThumb2") < 0):
+		return _marco_malla(sd, h)
+	var i := -1
+	for f0 in ["Index", "Middle"]:
+		i = _bone(sd + "Hand" + f0 + "1")
+		if i >= 0:
+			break
+	var p := -1
+	for f1 in ["Pinky", "Ring"]:
+		p = _bone(sd + "Hand" + f1 + "1")
+		if p >= 0:
+			break
+	var gh := skel.get_bone_global_rest(h)
+	var f := (skel.get_bone_global_rest(m).origin - gh.origin)
+	var hl := f.length()
+	f = f.normalized()
+	var lat: Vector3
+	if i >= 0 and p >= 0 and i != p:
+		lat = skel.get_bone_global_rest(i).origin - skel.get_bone_global_rest(p).origin
+	else:
+		# sin dedos de los costados: el pulgar marca el lado del indice
+		var t := _bone(sd + "HandThumb1")
+		lat = (skel.get_bone_global_rest(t).origin - gh.origin) if t >= 0 else gh.basis.x
+	lat = (lat - f * lat.dot(f)).normalized()
+	var n := f.cross(lat) if sd == "Right" else lat.cross(f)
+	var B := Basis(f, lat, n)
+	# relacion fija entre el marco anatomico y la base del hueso
+	return {"K": B.inverse() * gh.basis.orthonormalized(), "B": B, "o": gh.origin, "hl": hl, "g": gh}
+
+
+## dedos cerrados sobre el mango: cada falange gira hacia la palma segun el eje de su propio hueso
+## (la tabla del humano no sirve tal cual en manos con otros ejes, como la del ogro)
+func _dedos_humanos(sd: String) -> Dictionary:
+	var mk := _marco_mano(sd)
+	if mk.is_empty():
+		return {}
+	# lado de la palma: hacia donde ya se curvan los dedos en reposo y donde esta el pulgar
+	var n: Vector3 = (mk["B"] as Basis).z
+	var o: Vector3 = mk["o"]
+	var vot := 0.0
+	for f in ["Index", "Middle", "Ring", "Pinky"]:
+		var b1 := _bone(sd + "Hand" + f + "1")
+		var b3 := _bone(sd + "Hand" + f + "3")
+		if b1 >= 0 and b3 >= 0:
+			var fl: Vector3 = (mk["B"] as Basis).x
+			var c := skel.get_bone_global_rest(b3).origin - skel.get_bone_global_rest(b1).origin
+			vot += (c - fl * c.dot(fl)).dot(n) / maxf(c.length(), 1e-4)
+	var t1 := _bone(sd + "HandThumb2")
+	if t1 >= 0:
+		var tv := skel.get_bone_global_rest(t1).origin - o
+		vot += tv.dot(n) / maxf(tv.length(), 1e-4)
+	if vot < 0.0:
+		n = -n
+	return _cerrar_dedos(sd, _bone(sd + "Hand"), Vector3.ZERO, n)
+
+
+## centro del puño cerrado (donde pasa el mango), en el marco anatomico de la mano
+func _puno(sd: String) -> Vector3:
+	var mk := _marco_mano(sd)
+	if mk.has("puno") and _bone(sd + "HandMiddle2") < 0:
+		return mk["puno"]
+	var d := _dedos_humanos(sd)
+	var hb := _bone(sd + "Hand")
+	var G := {hb: skel.get_bone_global_rest(hb)}
+	var pts: Array[Vector3] = []
+	for f in ["Index", "Middle", "Ring", "Pinky"]:
+		for i in [1, 2, 3, 4]:
+			var b := _bone(sd + "Hand" + f + str(i))
+			if b < 0:
+				break
+			var par := skel.get_bone_parent(b)
+			if not G.has(par):
+				break
+			var r := skel.get_bone_rest(b)
+			if d.has(b):
+				r.basis = r.basis * Basis(d[b] as Quaternion)
+			G[b] = (G[par] as Transform3D) * r
+			pts.append((G[b] as Transform3D).origin)
+	if pts.is_empty():
+		return Vector3.ZERO
+	var c := Vector3.ZERO
+	for q in pts:
+		c += q
+	c /= pts.size()
+	return (mk["B"] as Basis).inverse() * (c - (mk["o"] as Vector3))
+
+
+func _dedos_tabla_humana(sd: String) -> Dictionary:
+	var ref := _ref_agarre()
+	var d := {}
+	if ref.is_empty():
+		return d
+	for k in ref["dedos"]:
+		if not str(k).begins_with(sd):
+			continue
+		var b := _bone(str(k))
+		if b >= 0:
+			var q: Array = ref["dedos"][k]
+			d[b] = Quaternion(q[0], q[1], q[2], q[3]).normalized()
+	return d
+
+
+## Coloca el arma en la palma derecha como la espada en la mano del humano
+func _arma_como_humano() -> void:
+	var ref := _ref_agarre()
+	var mk := _marco_mano("Right")
+	if ref.is_empty() or mk.is_empty() or weapon_r == null or not is_instance_valid(weapon_r):
+		return
+	var holder := weapon_r.get_parent() as Node3D
+	if holder == null:
+		return
+	var hb := _bone("RightHand")
+	var eje := _eje_arma(weapon_r, hb)
+	if eje.length() < 0.1:
+		return
+	var mR := _tf(ref["mR"], mk["hl"])
+	mR.origin = _puno("Right")
+	var B: Basis = mk["B"]
+	var gh: Transform3D = mk["g"]
+	# eje y punto de agarre en el espacio del hueso de la mano
+	var eje_obj := (gh.basis.inverse() * (B * mR.basis.x)).normalized()
+	var punto := gh.affine_inverse() * ((mk["o"] as Vector3) + B * mR.origin)
+	# el eje medido es del arma ya colocada: se gira el soporte para alinearlo
+	var rot := Basis(Quaternion(eje, eje_obj))
+	var gp_actual := holder.transform.origin
+	holder.transform = Transform3D(rot * holder.transform.basis, punto + rot * (holder.transform.origin - gp_actual))
+	# el eje del mango tiene que pasar por el centro del puño (no la cabeza del arma ni el origen del modelo)
+	var pm := punto + rot * (_mango_pt - gp_actual)
+	var e := pm - punto
+	e -= eje_obj * e.dot(eje_obj)
+	holder.transform.origin -= e
+
+
+## brazo de dos huesos hasta T con el codo hacia "polo"; la mano termina con la base bH (mundo del esqueleto)
+func _ik_brazo(L: Dictionary, memo: Dictionary, lado: String, T: Vector3, polo: Vector3, bH: Basis) -> Dictionary:
+	var iA := _bone(lado + "Arm")
+	var iF := _bone(lado + "ForeArm")
+	var iH := _bone(lado + "Hand")
+	var gA := _glob(L, iA, memo)
+	var gF := _glob(L, iF, memo)
+	var gH := _glob(L, iH, memo)
+	var gP := _glob(L, skel.get_bone_parent(iA), memo)
+	var S := gA.origin
+	var a := S.distance_to(gF.origin)
+	var b := gF.origin.distance_to(gH.origin)
+	var d := S.distance_to(T)
+	if d > (a + b) * 0.985:
+		T = S + (T - S).normalized() * (a + b) * 0.985
+		d = (a + b) * 0.985
+	var dd := (T - S) / d
+	var n := (polo - dd * polo.dot(dd)).normalized()
+	var ca := clampf((a * a + d * d - b * b) / (2.0 * a * d), -1.0, 1.0)
+	var E := S + dd * a * ca + n * a * sqrt(1.0 - ca * ca)
+	var rA := Quaternion((gF.origin - S).normalized(), (E - S).normalized())
+	var bA := Basis(rA) * gA.basis.orthonormalized()
+	var gA2 := Transform3D(bA.scaled(gA.basis.get_scale()), S)
+	var lF: Dictionary = L[iF]
+	var gF1 := gA2 * Transform3D(Basis(lF["q"]).scaled(lF["s"]), lF["o"])
+	var lH: Dictionary = L[iH]
+	var hf: Vector3 = (gF1 * (lH["o"] as Vector3)) - gF1.origin
+	var rF := Quaternion(hf.normalized(), (T - gF1.origin).normalized())
+	var bF := Basis(rF) * gF1.basis.orthonormalized()
+	return {iA: (gP.basis.orthonormalized().inverse() * bA).get_rotation_quaternion(), iF: (bA.inverse() * bF).get_rotation_quaternion(), iH: (bF.inverse() * bH.orthonormalized()).get_rotation_quaternion(), "alcanza": d < (a + b) * 0.98, "T": T}
+
+
+## bloqueo con el agarre del humano: el arma queda en la palma derecha como la espada del humano
+## y la mano izquierda toma el mango en la misma relacion que en tu guardia a dos manos
+func _bloqueo_humano(tipo: String, C: Vector3, F: Vector3, U: Vector3, R: Vector3, sw: float, la: float, alto: float, L: Dictionary, sp: String, kc := 1.0) -> Animation:
+	var ref := _ref_agarre()
+	var kR := _marco_mano("Right")
+	var kL := _marco_mano("Left")
+	if ref.is_empty() or kR.is_empty() or kL.is_empty():
+		return null
+	var D: Vector3
+	var g: Vector3
+	var extra := 0.0
+	if tipo == "lanza":
+		D = (-R * 0.75 + U * 0.66).normalized()
+		g = C + F * la * 0.75 + R * sw * 0.3 - U * alto * 0.1
+		extra = -sw * 0.7
+	elif tipo == "espada":
+		D = (-R + U * 0.12).normalized()
+		g = C + F * la * 0.85 + U * alto * 0.5 + R * sw * 0.15
+	elif tipo == "diagonal":
+		D = (-R * 0.72 + U * 0.69).normalized()
+		g = C + F * la * 0.78 + R * sw * 0.26 - U * alto * 0.04
+		extra = sw * 0.6
+	else:
+		D = (-R + U * 0.12).normalized()
+		g = C + F * la * 0.85 + U * alto * 0.5 + R * sw * 0.42
+		extra = sw * 0.55
+	# brazos cortos: el arma se acerca al pecho hasta que las dos manos llegan al mango
+	g = C + (g - C) * kc
+	var u := F - D * F.dot(D)
+	u = u.normalized()
+	var W := Transform3D(Basis(D, u, D.cross(u)), g)
+	var mR := _tf(ref["mR"], kR["hl"])
+	mR.origin = _puno("Right")
+	var mL := _tf(ref["mL"], kR["hl"])
+	# la mano izquierda se corre para que su puño quede sobre el eje del mango
+	var cL := mL.basis * _puno("Left")
+	mL.origin = Vector3(mL.origin.x, -cL.y, -cL.z)
+	var HR: Transform3D = W * mR.affine_inverse()
+	var HL: Transform3D = W * mL
+	var memo := {}
+	var out := {}
+	var rR := _ik_brazo(L, memo, "Right", HR.origin, (-U * 0.8 + R * 0.7 - F * 0.2).normalized(), HR.basis * (kR["K"] as Basis))
+	for k in rR:
+		if k is int:
+			out[k] = rR[k]
+	# mano izquierda: sobre el mango tal como quedo en la mano derecha (no donde se planeo)
+	var L2 := {}
+	for k in L:
+		L2[k] = L[k]
+	for k in rR:
+		if k is int:
+			var e: Dictionary = (L[k] as Dictionary).duplicate()
+			e["q"] = rR[k]
+			L2[k] = e
+	var G := _glob(L2, _bone("RightHand"), {})
+	var gh: Transform3D = kR["g"]
+	var pR := gh.affine_inverse() * ((kR["o"] as Vector3) + (kR["B"] as Basis) * mR.origin)
+	var dR := (gh.basis.inverse() * ((kR["B"] as Basis) * mR.basis.x)).normalized()
+	var g2 := G * pR
+	var D2 := (G.basis * dR).normalized()
+	var u2 := (F - D2 * F.dot(D2)).normalized()
+	HL = Transform3D(Basis(D2, u2, D2.cross(u2)), g2) * mL
+	D = D2
+	var rL := {}
+	# se prueba primero con el corrimiento de su tipo y luego cada vez mas cerca del hombro,
+	# siempre sobre el mango, hasta que el brazo alcanza
+	var cands := [extra]
+	for j in range(1, 120):
+		cands.append(extra + j * 0.025)
+		cands.append(extra - j * 0.025)
+	for t in cands:
+		var T: Vector3 = HL.origin + D * float(t)
+		rL = _ik_brazo(L, memo, "Left", T, (-U * 0.8 - R * 0.7 - F * 0.2).normalized(), HL.basis * (kL["K"] as Basis))
+		if rL["alcanza"]:
+			break
+	if not rL["alcanza"] and kc > 0.45:
+		return _bloqueo_humano(tipo, C, F, U, R, sw, la, alto, L, sp, kc - 0.1)
+	for k in rL:
+		if k is int:
+			out[k] = rL[k]
+	var dedos := _dedos_humanos("Right")
+	dedos.merge(_dedos_humanos("Left"))
+	var an := Animation.new()
+	an.length = 0.6
+	var brazos := [_bone("RightArm"), _bone("LeftArm")]
+	for i in skel.get_bone_count():
+		var path := NodePath(sp + ":" + skel.get_bone_name(i))
+		var t := an.add_track(Animation.TYPE_ROTATION_3D)
+		an.track_set_path(t, path)
+		var q: Quaternion = out.get(i, L[i]["q"])
+		if dedos.has(i):
+			q = skel.get_bone_rest(i).basis.get_rotation_quaternion() * (dedos[i] as Quaternion)
+		var qe := q.slerp(L[i]["q"], 0.12) if i in brazos else q
+		an.rotation_track_insert_key(t, 0.0, q)
+		an.rotation_track_insert_key(t, 0.3, q)
+		an.rotation_track_insert_key(t, 0.4, qe)
+		an.rotation_track_insert_key(t, 0.6, q)
+		if i == _bone("Hips"):
+			var tp := an.add_track(Animation.TYPE_POSITION_3D)
+			an.track_set_path(tp, path)
+			an.position_track_insert_key(tp, 0.0, L[i]["o"])
+	return an
+
+
+## Datos hechos en Blender para este modelo: agarre de los dedos y clips propios (b_*)
+func _leer_blender(own: AnimationPlayer, lib: AnimationLibrary, sp: String) -> void:
+	var base := str(model.get_path_to(own.get_node(own.root_node)))
+	var dedo := func(bn: String) -> bool:
+		var n := AnimRetarget.norm(bn)
+		return n.contains("HandIndex") or n.contains("HandMiddle") or n.contains("HandRing") or n.contains("HandPinky") or n.contains("HandThumb")
+	if own.has_animation("b_agarre") and not _blg.has(kind):
+		var a: Animation = own.get_animation("b_agarre")
+		var d := {"Right": {}, "Left": {}}
+		for t in a.get_track_count():
+			if a.track_get_type(t) != Animation.TYPE_ROTATION_3D:
+				continue
+			var bn := str(a.track_get_path(t)).get_slice(":", 1)
+			if bn == "" or not dedo.call(bn):
+				continue
+			var bi := skel.find_bone(bn)
+			if bi < 0:
+				continue
+			var q: Quaternion = a.rotation_track_interpolate(t, 0.0)
+			var rq := skel.get_bone_rest(bi).basis.get_rotation_quaternion()
+			var sd := "Left" if AnimRetarget.norm(bn).begins_with("Left") else "Right"
+			d[sd][bi] = (rq.inverse() * q).normalized()
+		_blg[kind] = d
+	for nm in own.get_animation_list():
+		if not str(nm).begins_with("b_") or nm == "b_agarre":
+			continue
+		var src: Animation = own.get_animation(nm).duplicate()
+		for t in src.get_track_count():
+			var tp := str(src.track_get_path(t))
+			if base != "." and base != "":
+				src.track_set_path(t, NodePath(base + "/" + tp))
+		src.loop_mode = Animation.LOOP_NONE
+		var key := "mx_" + str(nm).substr(2)
+		if lib.has_animation(key):
+			lib.remove_animation(key)
+		lib.add_animation(key, src)
+	if own.has_animation("p_block"):
+		_own_block = true
+
+
+## Marca de Blender donde va el arma: nodo agarre_<lado>__<arma> colgado del hueso de la mano
+func _marca() -> Dictionary:
+	var f := _buscar_marca(model)
+	if f == null:
+		return {}
+	var nm := str(f.name)
+	var partes := nm.trim_prefix("agarre_").split("__")
+	if partes.size() < 2:
+		return {}
+	return {"lado": partes[0], "arma": partes[1], "xf": f.transform}
+
+
+func _buscar_marca(n: Node) -> Node3D:
+	if n is Node3D and str(n.name).begins_with("agarre_"):
+		return n
+	for c in n.get_children():
+		var r := _buscar_marca(c)
+		if r:
+			return r
+	return null

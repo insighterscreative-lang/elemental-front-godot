@@ -93,6 +93,10 @@ var k_ult := 1.0
 var unidad := {}
 var eq := 0
 var muerto_t := 0.0
+## En linea: id del jugador al que pertenece este luchador ("" si es tuyo o de la IA)
+var red := ""
+var red_s := {}
+var red_t := 0.0
 
 
 func setup(element: String, es_jug: bool, tinte: bool) -> void:
