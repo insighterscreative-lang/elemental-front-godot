@@ -354,6 +354,7 @@ const LOCO_CLIP := {
 	"gs": {"idle": "gIdle", "walk": "gWalk1", "walkB": "gWalk2", "run": "gRun2", "runB": "gRun1", "strL": "gStr1", "strR": "gStr2"},
 }
 var _loco_dos := false
+const LOCO_MOV := ["idle", "walk", "walkB", "run", "runB", "strL", "strR"]
 
 
 func _loco_clips(lib: AnimationLibrary, sp: String) -> void:
@@ -368,6 +369,11 @@ func _loco_clips(lib: AnimationLibrary, sp: String) -> void:
 		var a := AnimRetarget.retarget(path, mp[nm], skel, sp, true)
 		if a == null:
 			continue
+		# sin pistas de dedos: el agarre de Blender cierra la mano sobre el arma
+		for t in range(a.get_track_count() - 1, -1, -1):
+			var bn := AnimRetarget.norm(str(a.track_get_path(t)).get_slice(":", 1))
+			if bn.contains("HandIndex") or bn.contains("HandMiddle") or bn.contains("HandRing") or bn.contains("HandPinky") or bn.contains("HandThumb"):
+				a.remove_track(t)
 		# en el sitio: se quita el avance de la cadera (el juego mueve al personaje)
 		for t in a.get_track_count():
 			if a.track_get_type(t) != Animation.TYPE_POSITION_3D:
@@ -387,7 +393,6 @@ func _loco_clips(lib: AnimationLibrary, sp: String) -> void:
 		if lib.has_animation(nm):
 			lib.remove_animation(nm)
 		lib.add_animation(nm, a)
-	_loco_dos = g == "gs"
 
 
 ## Ataques propios del caballero de aire (vienen dentro de aire_rig.glb)
@@ -1659,7 +1664,8 @@ func _process(_dt: float) -> void:
 		return
 	for bi in _grip_bones:
 		skel.set_bone_pose_rotation(bi, skel.get_bone_rest(bi).basis.get_rotation_quaternion() * (_grip_bones[bi] as Quaternion))
-	if not _grip_izq.is_empty() and (cur in DOS_MANOS or (_loco_dos and cur in ["idle", "walk", "walkB", "run", "runB", "strL", "strR"])):
+	_loco_dos = LOCO_RAZA.get(kind, "") == "gs"
+	if not _grip_izq.is_empty() and (cur in DOS_MANOS or (_loco_dos and cur in LOCO_MOV)):
 		for bi in _grip_izq:
 			skel.set_bone_pose_rotation(bi, skel.get_bone_rest(bi).basis.get_rotation_quaternion() * (_grip_izq[bi] as Quaternion))
 	_giro_lanza(_dt)
@@ -1776,7 +1782,7 @@ func _giro_lanza(dt: float) -> void:
 
 ## En los ataques a dos manos con lanza la mano izquierda va al asta
 func _mano_lanza(dt: float) -> void:
-	var on: bool = _wkind.begins_with("lanza") and cur in DOS_MANOS and weapon_r != null and is_instance_valid(weapon_r)
+	var on: bool = ((_wkind.begins_with("lanza") and cur in DOS_MANOS) or (_loco_dos and cur in LOCO_MOV)) and weapon_r != null and is_instance_valid(weapon_r)
 	_lz_w = move_toward(_lz_w, 1.0 if on else 0.0, dt * 8.0)
 	if _lz_w <= 0.0 or not _lz_prep():
 		return
@@ -1796,6 +1802,9 @@ func _mano_lanza(dt: float) -> void:
 	# punto del asta mas cerca de la mano izquierda, separado de la derecha entre 25 y 60 cm
 	var dd := sl - sr
 	var sg := signf(dd) if absf(dd) > 0.01 else (1.0 if sr < L * 0.5 else -1.0)
+	# si de ese lado no queda mango, la mano va del otro lado
+	if (L - sr if sg > 0.0 else sr) < 0.22:
+		sg = -sg
 	var off := clampf(absf(dd), 0.25, 0.6) * sg
 	var st := clampf(sr + off, 0.05, L - 0.05)
 	var T := a + u * st
