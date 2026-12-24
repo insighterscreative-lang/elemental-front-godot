@@ -1615,10 +1615,10 @@ func _process(_dt: float) -> void:
 		return
 	for bi in _grip_bones:
 		skel.set_bone_pose_rotation(bi, skel.get_bone_rest(bi).basis.get_rotation_quaternion() * (_grip_bones[bi] as Quaternion))
-	_mano_lanza(_dt)
 	if not _grip_izq.is_empty() and cur in DOS_MANOS:
 		for bi in _grip_izq:
 			skel.set_bone_pose_rotation(bi, skel.get_bone_rest(bi).basis.get_rotation_quaternion() * (_grip_izq[bi] as Quaternion))
+	_mano_lanza(_dt)
 
 
 var _wkind := ""
@@ -1635,6 +1635,15 @@ func _mano_lanza(dt: float) -> void:
 		return
 	if _lz_b.is_empty():
 		_lz_b = [_bone("RightHand"), _bone("LeftArm"), _bone("LeftForeArm"), _bone("LeftHand")]
+		_lz_dedos = []
+		if _lz_b[3] >= 0:
+			var pila: Array = Array(skel.get_bone_children(_lz_b[3]))
+			while not pila.is_empty():
+				var bi: int = pila.pop_back()
+				if "Thumb" in skel.get_bone_name(bi):
+					continue
+				_lz_dedos.append(bi)
+				pila.append_array(Array(skel.get_bone_children(bi)))
 	if -1 in _lz_b:
 		return
 	if _lz_ax.is_empty():
@@ -1646,7 +1655,10 @@ func _mano_lanza(dt: float) -> void:
 		var inv := weapon_r.global_transform.affine_inverse()
 		var bb := AABB()
 		var first := true
-		for mi in weapon_r.find_children("*", "MeshInstance3D", true, false):
+		var mis: Array = weapon_r.find_children("*", "MeshInstance3D", true, false)
+		if weapon_r is MeshInstance3D:
+			mis.append(weapon_r)
+		for mi in mis:
 			var b: AABB = (inv * (mi as MeshInstance3D).global_transform) * (mi as MeshInstance3D).get_aabb()
 			bb = b if first else bb.merge(b)
 			first = false
@@ -1670,14 +1682,31 @@ func _mano_lanza(dt: float) -> void:
 		return
 	var u := ab / L
 	var sr := (rh - a).dot(u)
-	var sl := (lh - a).dot(u)
+	var sl := (_hueco(lh) - a).dot(u)
 	# punto del asta mas cerca de la mano izquierda, separado de la derecha entre 25 y 60 cm
 	var dd := sl - sr
 	var sg := signf(dd) if absf(dd) > 0.01 else (1.0 if sr < L * 0.5 else -1.0)
 	var off := clampf(absf(dd), 0.25, 0.6) * sg
 	var st := clampf(sr + off, 0.05, L - 0.05)
 	var T := a + u * st
-	_limb_ik(_lz_b[1], _lz_b[2], _lz_b[3], lh.lerp(T, _lz_w))
+	# sin girar la muneca: se mueve la mano para que el asta quede en el hueco de los dedos
+	for it in 2:
+		var w0 := _bw(_lz_b[3])
+		var hq := _hueco(w0) - w0
+		_limb_ik(_lz_b[1], _lz_b[2], _lz_b[3], lh.lerp(T - hq, _lz_w))
+
+
+var _lz_dedos := []
+
+
+## centro del puno cerrado (donde va el asta)
+func _hueco(muneca: Vector3) -> Vector3:
+	if _lz_dedos.is_empty():
+		return muneca
+	var c := Vector3.ZERO
+	for bi in _lz_dedos:
+		c += _bw(bi)
+	return c / float(_lz_dedos.size())
 
 
 ## Los clips de ataque no traen cadera (igual que en la web, donde la cadera
