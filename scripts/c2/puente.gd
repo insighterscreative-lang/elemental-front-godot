@@ -202,7 +202,16 @@ func _tras_tick() -> void:
 			if tiene:
 				f.model.set_espejo(x.m if u else null)
 		if tiene:
-			f.model.visible = x.m.visible if u else true
+			if u:
+				# en la ulti solo se ve la raza; el cuerpo del gemelo nunca
+				if x.m.model:
+					x.m.model.visible = false
+				f.model.visible = x.m.visible
+			else:
+				x.m.visible = false
+				if x.m.model:
+					x.m.model.visible = true
+				f.model.visible = true
 		else:
 			x.m.visible = u
 			if f.get("model") != null and is_instance_valid(f.model):
