@@ -2403,19 +2403,38 @@ const RMX := {
 }
 
 
+const RMX_ALT := {
+	"fhA": [["gsSlash", 0.7, 1.5], ["mHoriz", 0.6, 1.5]],
+	"fhB": [["mHoriz", 0.6, 1.5], ["gsSlash1", 1.0, 1.5], ["m360", 0.7, 1.4]],
+	"fhC": [["mDown", 0.83, 1.4], ["gsSlash2", 1.0, 1.5]],
+	"mA": [["gsSlash", 0.7, 1.5], ["mHoriz", 0.6, 1.5]],
+	"mB": [["gsSpin", 0.6, 1.4], ["m360", 0.7, 1.4], ["gsSlash1", 1.0, 1.5]],
+	"m3": [["mDown", 0.83, 1.4], ["gsSlash3", 0.7, 1.5]],
+	"t1": [["mStab", 0.47, 1.7]], "t2": [["spStab", 0.9, 1.6]], "t3": [["mStab", 0.47, 1.7]],
+	"d1": [["ssSlash", 0.5, 1.7]], "d2": [["swOut", 0.93, 2.0]], "d3": [["swIn", 1.3, 2.0]], "d4": [["mDown", 0.83, 1.6]],
+}
+
+
 func _drive() -> void:
 	if model == null or atk.is_empty():
 		return
 	var st: Dictionary = atk["step"]
 	var pk: String = st.get("pose", "fhA")
 	# Horda con clips Mixamo propios (RMX de la web)
-	if RMX.has(pk) and model.has_anim("mx_" + str(RMX[pk][0])):
+	if RMX.has(pk):
 		var one: bool = wp_model in ["martillo", "hacha"]
-		var r: Array = RMX[pk + "1"] if one and RMX.has(pk + "1") else RMX[pk]
-		if model.has_anim("mx_" + str(r[0])):
-			var tm := maxf(0.0, float(r[1]) - float(st["hit"]) * float(r[2])) + float(atk["t"]) * float(r[2])
-			model.drive("mx_" + str(r[0]), tm)
-			return
+		# cada raza usa sus propios clips de Mixamo: si no tiene el del golpe, el de su arma pesada que si tiene
+		var cand: Array = []
+		if one and RMX.has(pk + "1"):
+			cand.append(RMX[pk + "1"])
+		cand.append(RMX[pk])
+		for a in RMX_ALT.get(pk, []):
+			cand.append(a)
+		for r in cand:
+			if model.has_anim("mx_" + str(r[0])):
+				var tm := maxf(0.0, float(r[1]) - float(st["hit"]) * float(r[2])) + float(atk["t"]) * float(r[2])
+				model.drive("mx_" + str(r[0]), tm)
+				return
 	var pm: Dictionary = Player.POSE_RAYO if model.rayo_set() and Player.POSE_RAYO.has(pk) else Player.POSE
 	var e: Array = pm.get(pk, Player.POSE["fhA"])
 	var clip: String = e[0]
