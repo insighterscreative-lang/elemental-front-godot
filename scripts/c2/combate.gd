@@ -376,12 +376,20 @@ func parar(t: float) -> void:
 	hs = maxf(hs, t)
 
 
+## Los textos de evento y los carteles sobre los personajes ya no se muestran (pedido: nada de textos en pantalla)
+const TEXTOS := false
+
+
 func evento(txt: String, c: Color, dur := 0.9) -> void:
+	if not TEXTOS:
+		return
 	if hud:
 		hud.evento(txt, c, dur)
 
 
 func tag(x: C2Luchador, txt: String, c := Color.WHITE) -> void:
+	if not TEXTOS:
+		return
 	var l := Label3D.new()
 	l.text = txt
 	l.modulate = c
