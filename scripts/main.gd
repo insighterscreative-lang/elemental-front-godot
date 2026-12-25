@@ -580,14 +580,14 @@ func _adapta_demo(dt: float) -> void:
 				break
 			var k: String = spawn_q.pop_front()
 			var off := Vector3((i - 2.5) * 1.8, 0, 0)
-			spawn_enemy(k, player.global_position - fw * (9.0 + (i % 2) * 2.0) + off)
-		if hud and _adapta_txt != "":
-			hud.banner("HORDA SE ADAPTA A TU RAYO", _adapta_txt)
+			spawn_enemy(k, player.global_position + fw * (9.0 + (i % 2) * 2.0) + off)
 		_ad_st = 2
 		_ad_t = 0.0
 		return
 	if _ad_st == 2:
 		player.hp = player.max_hp
+		if _ad_t > 2.0 and _ad_t - dt <= 2.0 and hud and _adapta_txt != "":
+			hud.banner("HORDA SE ADAPTA A TU RAYO", _adapta_txt, 4.5)
 		if nickp:
 			nickp.visible = false
 		if _ad_f == 120:
@@ -3120,7 +3120,7 @@ func _tick_play(dt: float) -> void:
 			wave_state = "active"
 			spawn_t = 0.0
 			if _adapta_txt != "" and hud:
-				hud.banner(str(Factions.SHORT.get(Game.sel_fac, "EL ENEMIGO")).to_upper() + " SE ADAPTA A TU " + str(Game.sel_el).to_upper(), _adapta_txt)
+				hud.banner(str(Factions.SHORT.get(Game.sel_fac, "EL ENEMIGO")).to_upper() + " SE ADAPTA A TU " + str(Game.sel_el).to_upper(), _adapta_txt, 4.5)
 	elif wave_state == "active":
 		spawn_t -= dt
 		if spawn_q.size() > 0 and spawn_t <= 0.0 and alive_n < spawn_cap:

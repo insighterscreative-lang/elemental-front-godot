@@ -677,7 +677,9 @@ func set_orbs(n: int) -> void:
 	_orbs.text = "◆ %d" % n
 
 
-func banner(t: String, sub: String) -> void:
+var _ban_dur := 2.2
+func banner(t: String, sub: String, dur := 2.2) -> void:
+	_ban_dur = dur
 	_ban_t.text = t
 	_ban_s.text = sub
 	_ban_s.visible = sub != ""
@@ -775,7 +777,7 @@ func _process(dt: float) -> void:
 		_fps.visible = false
 	# Mensaje grande: aparece con zoom y se va (animacion ban de la web, 2.2 s)
 	_ban_time += dt
-	var bt := _ban_time / 2.2
+	var bt := _ban_time / _ban_dur
 	if bt < 0.14:
 		var k := bt / 0.14
 		_ban.modulate.a = k
