@@ -85,6 +85,8 @@ func _rayo_g_2_0(f):
 	var dir: Vector3 = ds[0]
 	var sd: Vector3 = ds[1]
 	var S := {"H": null, "H2": null}
+	# los demas enemigos cercanos tambien reciben el mismo rayo
+	var O := []
 	ultCine(f, x, "BOBINA", 7.6, func(u, _dt):
 		efectosUlt(u)
 		var rdt: float = u["rdt"]
@@ -134,6 +136,15 @@ func _rayo_g_2_0(f):
 			x.paral = C.t_now + 99
 			S["H"] = hazFino(g, puntoCuerpo(x), COLS["rayo"], 0.03)
 			S["H2"] = hazFino(g, puntoCuerpo(x), COLS["rayo"], 0.012)
+			for o in alrededor(f, x, f.position, 9.0):
+				if esquivoUlt(o):
+					continue
+				var L2 := g.distance_to(sety(o.position, 0.05))
+				for i in 3:
+					arcoSuelo(g, sety(o.position - g, 0).normalized().rotated(JY, (i - 1) * 0.08), L2)
+				o.play("TR_v_electro", 0.15, 1, true)
+				o.paral = C.t_now + 99
+				O.append({"o": o, "p0": o.position, "d": sety(o.position - f.position, 0).normalized(), "H": hazFino(g, puntoCuerpo(o), COLS["rayo"], 0.03), "H2": hazFino(g, puntoCuerpo(o), COLS["rayo"], 0.012)})
 			var hx := wp(x, "Head")
 			cam(u, sety(hx + x.fwd() * 1.9 + sd * 0.4, hx.y - 0.1), hx, true))
 		if u["hechos"].has("b") and t < 4.4 and S["H"] != null:
@@ -146,6 +157,16 @@ func _rayo_g_2_0(f):
 			electroEnvolver(f, 1)
 			if randf() < 0.25:
 				golpeUlt(f, x, 1.5)
+			for e in O:
+				var o = e["o"]
+				if e["H"] == null:
+					continue
+				o.position.y = sin(uu * PI / 2) * 0.9
+				e["H"]["upd"].call(g, puntoCuerpo(o))
+				e["H2"]["upd"].call(g, puntoCuerpo(o))
+				electroEnvolver(o, 1, 1.1)
+				if randf() < 0.25:
+					golpeUlt(f, o, 1.5)
 			if randf() < 0.3:
 				var a := randf() * 6.28
 				var q := xp + Vector3(cos(a) * 0.9, 0.05, sin(a) * 0.9)
@@ -163,6 +184,9 @@ func _rayo_g_2_0(f):
 				u["sk"] = 0.5
 				golpeUlt(f, x, 3)
 				electroEnvolver(x, 6, 1.3)
+				for e in O:
+					golpeUlt(f, e["o"], 3)
+					electroEnvolver(e["o"], 4, 1.2)
 		una(u, "d", 3.7, func():
 			u["kb"] = 0.6
 			u["k"] = 0.6
@@ -188,6 +212,17 @@ func _rayo_g_2_0(f):
 			luz(ctr(x), COLS["rayo"], 160, 0.8)
 			golpeUlt(f, x, 45)
 			x.paral = 0.0
+			for e in O:
+				var o = e["o"]
+				if e["H"] != null:
+					e["H"]["fin"].call()
+					e["H2"]["fin"].call()
+					e["H"] = null
+				electroEnvolver(o, 14, 1.4)
+				golpeUlt(f, o, 45)
+				o.paral = 0.0
+				o.play("TR_v_volando", 0.05, 1, true)
+				e["p0"] = o.position
 			x.play("TR_v_volando", 0.05, 1, true)
 			u["x0"] = x.position
 			var mid := sety(f.position.lerp(xp, 0.6), 1.4)
@@ -197,6 +232,11 @@ func _rayo_g_2_0(f):
 			var x0: Vector3 = u["x0"]
 			x.position = x0 + dir * (uu * 4.5)
 			x.position.y = x0.y * (1 - uu) + sin(uu * PI) * 0.6
+			for e in O:
+				var o = e["o"]
+				var p0: Vector3 = e["p0"]
+				o.position = p0 + (e["d"] as Vector3) * (uu * 3.5)
+				o.position.y = p0.y * (1 - uu) + sin(uu * PI) * 0.5
 			if randf() < 0.6:
 				electroEnvolver(x, 1, 1.1)
 			u["cam"]["m"] = (u["cam"]["m"] as Vector3).lerp(ctr(x), rdt * 8)
@@ -237,7 +277,17 @@ func _rayo_g_2_0(f):
 			x.position.y = 0
 			x.paral = 0.0
 			if C.alive(x):
-				aturdir(x, 1.6))
+				aturdir(x, 1.6)
+			for e in O:
+				var o = e["o"]
+				if e["H"] != null:
+					e["H"]["fin"].call()
+					e["H2"]["fin"].call()
+				if is_instance_valid(o):
+					o.position.y = 0
+					o.paral = 0.0
+					if C.alive(o):
+						aturdir(o, 1.6))
 
 
 # PERCEPCIÓN
