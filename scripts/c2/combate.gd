@@ -9,6 +9,8 @@ const EN_REGEN := 5.0
 const C_GOLPES := 10
 const CCD := 22.0
 const ULT_MAX := 100.0
+const ULT_CARGA := 0.6     # la ulti carga mas lento (antes 1.0)
+const ULT_DANO := 1.6      # la ulti hace 60% mas dano (antes 1.0)
 const STUN_POST := 1.1
 const ELEMS := ["rayo", "fuego", "tierra", "aire", "luz", "oscuridad"]
 const NOM := {"rayo": "RAYO", "fuego": "FUEGO", "tierra": "TIERRA", "aire": "AIRE", "luz": "LUZ", "oscuridad": "OSCURIDAD"}
@@ -404,8 +406,6 @@ func sumar_c(f: C2Luchador) -> void:
 		return
 	f.c_hits = mini(C_GOLPES, f.c_hits + 1)
 	f.cds["C"] = 0.0 if f.c_hits >= C_GOLPES else CCD * (1.0 - float(f.c_hits) / C_GOLPES) + 0.01
-	if f.c_hits == C_GOLPES and f.jug:
-		evento("C LISTA", Color("9ff3df"), 0.6)
 
 
 func fijar_ult(f: C2Luchador, v: float) -> void:
@@ -417,9 +417,9 @@ func carga_impacto(C: C2Luchador, x: C2Luchador, d: float) -> void:
 	if d <= 0.0 or ultis.activo():
 		return
 	if C and C != x and not C.dead:
-		fijar_ult(C, C.ult_c + (d * 0.27 + 0.7) * C.k_ult)
+		fijar_ult(C, C.ult_c + (d * 0.27 + 0.7) * C.k_ult * ULT_CARGA)
 	if x and not x.dead:
-		fijar_ult(x, x.ult_c + d * 0.15)
+		fijar_ult(x, x.ult_c + d * 0.15 * ULT_CARGA)
 
 
 func empujar(x: C2Luchador, v: Vector3, up := 0.0) -> void:
@@ -2151,9 +2151,23 @@ func cleanup_tap() -> void:
 
 
 # ---------------- bucle ----------------
+var _hp_prev := -1.0
+var _herida_t := 0.0
+## Cuando te dan: sonido de golpe y sangre que salta de ti
+func _herida(d: float) -> void:
+	if t_now - _herida_t > 0.15:
+		_herida_t = t_now
+		Sfx.play("hurt", -4.0)
+	var n := clampi(int(d * 0.9), 8, 28)
+	habs.nube(P.ctr() + Vector3(0, 0.15, 0), [Color(0.55, 0.02, 0.02), Color(0.38, 0.0, 0.0), Color(0.7, 0.05, 0.04)], n, {"normal": true, "sp": 3.6, "T": 0.6, "s": 0.13, "s1": 0.05, "g": 9.0, "r": 0.18, "up": 1.0})
+
+
 func tick(dt0: float) -> void:
 	if P == null:
 		return
+	if _hp_prev >= 0.0 and P.hp < _hp_prev - 1.5 and not P.dead:
+		_herida(_hp_prev - P.hp)
+	_hp_prev = P.hp
 	var dt := minf(dt0, 1.0 / 20.0)
 	if hs > 0.0:
 		hs -= dt

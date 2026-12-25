@@ -123,6 +123,11 @@ func _gemelos() -> void:
 	for f in gem.keys():
 		var x = gem[f]
 		if not is_instance_valid(x):
+			# el gemelo se borro (por ejemplo murio en tu ulti): el enemigo deja de copiarlo
+			# y vuelve a animarse solo; si no, se quedaba congelado
+			if is_instance_valid(f) and f.get("model") != null and is_instance_valid(f.model) and f.model.has_method("set_espejo"):
+				f.model.set_espejo(null)
+				f.model.visible = true
 			gem.erase(f)
 			continue
 		if not vivos.has(f):
@@ -201,6 +206,8 @@ func _tras_tick() -> void:
 			x.m.visible = u
 			if tiene:
 				f.model.set_espejo(x.m if u else null)
+		if tiene and not u and f.model.espejo != null:
+			f.model.set_espejo(null)
 		if tiene:
 			if u:
 				# en la ulti solo se ve la raza; el cuerpo del gemelo nunca

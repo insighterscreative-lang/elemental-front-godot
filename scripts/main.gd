@@ -552,6 +552,28 @@ func _process(dt: float) -> void:
 
 
 var _ad_t := 0.0
+var _vg := {}
+var _vg_t := 0.0
+## Prueba: avisa de enemigos vivos que llevan mucho rato sin moverse
+func _vigila(dt: float) -> void:
+	_vg_t += dt
+	if _vg_t < 1.0:
+		return
+	_vg_t = 0.0
+	var pt = c2.ext if c2 else null
+	for e in enemies:
+		if not is_instance_valid(e) or not e.alive:
+			continue
+		var p: Vector3 = e.global_position
+		var d: Array = _vg.get(e, [p, 0])
+		if (d[0] as Vector3).distance_to(p) < 0.05 and player.global_position.distance_to(p) > 2.5:
+			d[1] += 1
+		else:
+			d = [p, 0]
+		_vg[e] = d
+		if d[1] == 4:
+			var x = pt.gem.get(e) if pt else null
+			print("QUIETO ", e.unit_name, " ", e.get("uk"), " pos=", p, " stun=", e.stun, " anim=", e.model.cur if e.model else "", " playing=", e.model.player.is_playing() if e.model and e.model.player else false, " activo=", e.model.player.active if e.model and e.model.player else false, " gem_st=", x.st if x else "-", " gem_y=", x.position.y if x else 0.0, " manda=", pt._manda(x) if x else false, " dist=", player.global_position.distance_to(p), " perch=", e.get("perch"))
 var _ad_f := 0
 var _ad_st := 0
 ## Prueba grabada: oleada 12 de la Horda contra rayo, con el aviso, el equipo y los portadores
@@ -601,7 +623,8 @@ func _adapta_demo(dt: float) -> void:
 					po += 1 if e.has_meta("porta") else 0
 			print("ADAPTA enemigos=", ne, " equipados=", eq, " portadores=", po, " txt=", _adapta_txt)
 		_ad_f += 1
-		if _ad_t > 18.0:
+		_vigila(dt)
+		if _ad_t > float(OS.get_environment("AD_T") if OS.get_environment("AD_T") != "" else "18"):
 			get_tree().quit()
 
 
