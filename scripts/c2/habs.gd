@@ -411,7 +411,7 @@ func danio(f, o, dmg: float, x := {}) -> void:
 	if dir.length_squared() < 0.001:
 		dir = f.fwd()
 	dir = dir.normalized()
-	if o.guard and not x.get("ignora", false):
+	if o.guard and not x.get("ignora", false) and C.cubre(o, f.position if f != null else o.position):
 		o.g_hp -= dmg * 3.2
 		C.romper_si_hace(o)
 		o.post = minf(100.0, o.post + dmg * 1.4)

@@ -265,6 +265,18 @@ func lerp_ang(a: float, b: float, t: float) -> float:
 	return a + wrapf(b - a, -PI, PI) * t
 
 
+## La guardia cubre lo que llega de frente. Tu guardia apunta a donde miras con la camara
+## (o al enemigo fijado) y cubre 90 grados; la de los enemigos va hacia donde miran.
+func cubre(o: C2Luchador, desde: Vector3) -> bool:
+	var v := flat(desde - o.position)
+	if v.length() < 0.01:
+		return true
+	if o == P:
+		var yw: float = yaw_a(P, lock.position) if LK() != null else cam_yaw
+		return v.normalized().dot(Vector3(sin(yw), 0, cos(yw))) > 0.707
+	return v.normalized().dot(o.fwd()) > 0.15
+
+
 func yaw_a(f: C2Luchador, p: Vector3) -> float:
 	return atan2(p.x - f.position.x, p.z - f.position.z)
 
@@ -1114,7 +1126,7 @@ func _resolver_golpe(f: C2Luchador) -> void:
 			choque(f, o)
 			return
 		var pc: Vector3 = o.position + Vector3(0, 1.25, 0)
-		var de_frente := flat(f.position - o.position).normalized().dot(o.fwd()) > 0.15
+		var de_frente := cubre(o, f.position)
 		if a.get("patada", false):
 			var dk := flat(o.position - f.position).normalized()
 			empujar(o, dk * (8.0 if o.guard and de_frente else 11.0))

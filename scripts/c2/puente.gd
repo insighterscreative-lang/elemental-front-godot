@@ -271,7 +271,7 @@ func recibir(amount: float, from: Vector3, src, o: Dictionary) -> void:
 		if G.shop.bl.has("muro"):
 			d *= 0.8
 	var v: Vector3 = C.flat(from - P.position)
-	var de_frente: bool = v.length() < 0.01 or v.normalized().dot(P.fwd()) > 0.25
+	var de_frente: bool = C.cubre(P, from)
 	var dot: bool = o.get("dot", false)
 	if P.guard and de_frente and not dot:
 		if C.t_now - P.g_set_t <= 0.25 and src != null and is_instance_valid(src) and src.get("stun") != null:
