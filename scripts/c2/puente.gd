@@ -221,6 +221,19 @@ func _tras_tick() -> void:
 		var pend: float = x.get_meta("pend", 0.0)
 		if x.hp < h0 - 0.0001:
 			pend += (h0 - x.hp) * f.max_hp / x.hp_max
+		# equipo y artefactos contra tu elemento: tus habilidades hacen menos; el arma no
+		var res: float = float(f.get_meta("res_el", 0.0)) if f.has_meta("res_el") else 0.0
+		if res > 0.0 and C.P.atk == null and x.hp < h0 - 0.0001:
+			var quita: float = (h0 - x.hp) * f.max_hp / x.hp_max * res
+			pend -= quita
+			if x.dead and f.hp - pend > 1.0:
+				x.dead = false
+				x.st = "idle"
+				x.st_t = 0.0
+				x.hp = clampf((f.hp - pend) / maxf(1.0, f.max_hp) * x.hp_max, 1.0, x.hp_max)
+			if randf() < 0.25:
+				var dc: Dictionary = Adapta.DATA.get(C.P.el, {"col": Color.WHITE})
+				Fx.burst(G, f.global_position + Vector3(0, 1.4, 0), dc["col"], 6, 3.0, 0.3)
 		# se manda junto (las quemaduras van poco a poco: no llenar de ceros)
 		if f.alive and (pend >= 3.0 or (x.dead and pend > 0.0)):
 			f.hit(pend, {"src_node": G.player, "color": C2Modelo.COL[C.P.el], "src": "melee" if C.P.atk != null else "hab"})

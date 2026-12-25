@@ -126,6 +126,7 @@ var autotest := false
 var shots_dir := ""
 var shots_part2 := false
 var shots_siege := false
+var adapta_dir := ""  # prueba: graba una oleada 12 con la adaptacion
 
 
 func _ready() -> void:
@@ -134,6 +135,9 @@ func _ready() -> void:
 	autotest = "--autotest" in args
 	shots_part2 = "--part2" in args
 	shots_siege = "--siege" in args
+	var ia := args.find("--adapta")
+	if ia >= 0 and ia + 1 < args.size():
+		adapta_dir = args[ia + 1]
 	var i := args.find("--shots")
 	if i >= 0 and i + 1 < args.size():
 		shots_dir = args[i + 1]

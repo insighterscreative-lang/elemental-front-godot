@@ -27,6 +27,8 @@ var shop: Shop
 var powers: Powers
 var joust: Joust
 var c2: Combate2
+var adapta: Adapta
+var _adapta_txt := ""
 var siege: Siege
 var _t := 0.0
 var menu_map_hook := false
@@ -545,6 +547,62 @@ func _process(dt: float) -> void:
 		_autotest(dt)
 	elif Game.shots_dir != "":
 		_shots(dt)
+	elif Game.adapta_dir != "":
+		_adapta_demo(dt)
+
+
+var _ad_t := 0.0
+var _ad_f := 0
+var _ad_st := 0
+## Prueba grabada: oleada 12 de la Horda contra rayo, con el aviso, el equipo y los portadores
+func _adapta_demo(dt: float) -> void:
+	_ad_t += dt
+	if _ad_st == 0 and _ad_t > 7.0:
+		Game.sel_mode = "oleadas"
+		Game.sel_fac = "horda"
+		Game.sel_el = "rayo"
+		Game.sel_wp = "espada"
+		if nickp:
+			nickp.visible = false
+		start_game()
+		_ad_st = 1
+		_ad_t = 0.0
+		return
+	if _ad_st == 1 and _ad_t > 0.5:
+		_clear_enemies()
+		spawn_q = []
+		wave = 11
+		next_wave()
+		wave_state = "active"
+		var fw := Vector3(sin(cam.yaw), 0, cos(cam.yaw)) if "yaw" in cam else Vector3(0, 0, -1)
+		for i in 6:
+			if spawn_q.is_empty():
+				break
+			var k: String = spawn_q.pop_front()
+			var off := Vector3((i - 2.5) * 1.8, 0, 0)
+			spawn_enemy(k, player.global_position - fw * (9.0 + (i % 2) * 2.0) + off)
+		if hud and _adapta_txt != "":
+			hud.banner("HORDA SE ADAPTA A TU RAYO", _adapta_txt)
+		_ad_st = 2
+		_ad_t = 0.0
+		return
+	if _ad_st == 2:
+		player.hp = player.max_hp
+		if nickp:
+			nickp.visible = false
+		if _ad_f == 120:
+			var ne := 0
+			var eq := 0
+			var po := 0
+			for e in enemies:
+				if is_instance_valid(e):
+					ne += 1
+					eq += 1 if e.has_meta("eq_el") else 0
+					po += 1 if e.has_meta("porta") else 0
+			print("ADAPTA enemigos=", ne, " equipados=", eq, " portadores=", po, " txt=", _adapta_txt)
+		_ad_f += 1
+		if _ad_t > 18.0:
+			get_tree().quit()
 
 
 ## Camara del menu: encuadra al personaje a la derecha de la pantalla.
@@ -2247,6 +2305,9 @@ func plan_wave(n: int) -> Dictionary:
 func next_wave() -> void:
 	wave += 1
 	var P := Factions.plan(Game.sel_fac, wave) if Game.sel_mode == "oleadas" else plan_wave(wave)
+	if adapta == null:
+		adapta = Adapta.new(self)
+	_adapta_txt = adapta.nueva(wave, Game.sel_el)
 	spawn_q = P["q"]
 	spawn_cap = P["cap"]
 	wave_state = "inter"
@@ -2280,6 +2341,8 @@ func spawn_enemy(kind: String, at = null) -> Node3D:
 		var f := Fighter.new()
 		add_child(f)
 		f.setup_troop(self, kind, maxi(1, wave), p)
+		if adapta:
+			adapta.equipar(f)
 		if is_instance_valid(map) and map.has_method("perch_try"):
 			map.perch_try(f, player)
 		if shop.bl.has("deb"):
@@ -2917,6 +2980,8 @@ func _tick_play(dt: float) -> void:
 		_c2_companeros()
 	if siege:
 		siege.tick(dt)
+	if adapta and Game.sel_mode == "oleadas":
+		adapta.tick(dt)
 	if Game.sel_mode in ["oleadas", "jefes"]:
 		_sur_t -= dt
 		if _sur_t <= 0.0:
@@ -3054,6 +3119,8 @@ func _tick_play(dt: float) -> void:
 		if wave_timer <= 0.0:
 			wave_state = "active"
 			spawn_t = 0.0
+			if _adapta_txt != "" and hud:
+				hud.banner(str(Factions.SHORT.get(Game.sel_fac, "EL ENEMIGO")).to_upper() + " SE ADAPTA A TU " + str(Game.sel_el).to_upper(), _adapta_txt)
 	elif wave_state == "active":
 		spawn_t -= dt
 		if spawn_q.size() > 0 and spawn_t <= 0.0 and alive_n < spawn_cap:
