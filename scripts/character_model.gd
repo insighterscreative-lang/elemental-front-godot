@@ -2112,7 +2112,8 @@ var _blq_mano_izq := {}
 func bloqueo_propio(tipo: String) -> void:
 	if skel == null or player == null or not player.has_animation("idle"):
 		return
-	if _own_block:
+	# el lanzador traia su propio bloqueo con los puños sobre la cabeza: se reemplaza por la guardia de puños
+	if _own_block and tipo != "punos":
 		return
 	var key := kind + "|" + tipo
 	if not _blq_cache.has(key):
@@ -2323,6 +2324,8 @@ func _hacer_bloqueo(tipo: String) -> Animation:
 	var TL: Vector3
 	var D: Vector3
 	var mano_arma := "Right"
+	if tipo == "punos":
+		return _bloqueo_punos(C, F, U, R, sw, la, L, sp, B)
 	if tipo == "lanza":
 		D = (-R * 0.75 + U * 0.66).normalized()
 		TR = C + F * la * 0.75 + R * sw * 0.3 - U * alto * 0.1
@@ -2443,6 +2446,33 @@ func _hacer_bloqueo(tipo: String) -> Animation:
 		out[iA] = (gP.basis.orthonormalized().inverse() * bA).get_rotation_quaternion()
 		out[iF] = (bA.inverse() * bF).get_rotation_quaternion()
 		out[iH] = (bF.inverse() * bH).get_rotation_quaternion()
+	return _anim_blq(out, L, sp, B, dedos)
+
+
+## Guardia a puños (ogro lanzador): antebrazos levantados delante del pecho y la cara, cubriendo el cuerpo.
+## Se mide con el ancho de hombros, no con el hueso de la cabeza.
+func _bloqueo_punos(C: Vector3, F: Vector3, U: Vector3, R: Vector3, sw: float, la: float, L: Dictionary, sp: String, B: Dictionary) -> Animation:
+	var memo := {}
+	var out := {}
+	var Df := (U * 0.8 + F * 0.3).normalized()
+	for lado in ["Right", "Left"]:
+		var sg := 1.0 if lado == "Right" else -1.0
+		var iF: int = B[lado + "ForeArm"]
+		var iH: int = B[lado + "Hand"]
+		var gF: Transform3D = _glob(L, iF, memo)
+		var gH: Transform3D = _glob(L, iH, memo)
+		var od := (gH.origin - gF.origin).normalized()
+		var bH := Basis(Quaternion(od, Df)) * gH.basis.orthonormalized()
+		var hp: Vector3 = (_glob(L, B["Hips"], memo) as Transform3D).origin
+		var T := hp.lerp(C, 0.7) + F * la * 0.55 + R * sg * sw * 0.22
+		var r := _ik_brazo(L, memo, lado, T, (-U * 0.7 + R * sg * 0.6 + F * 0.2).normalized(), bH)
+		for k in r:
+			if k is int:
+				out[k] = r[k]
+	return _anim_blq(out, L, sp, B, {})
+
+
+func _anim_blq(out: Dictionary, L: Dictionary, sp: String, B: Dictionary, dedos: Dictionary) -> Animation:
 	# animacion: pose de bloqueo sostenida, con un pequeño empuje al recibir el golpe (0.3 a 0.48)
 	var an := Animation.new()
 	an.length = 0.6

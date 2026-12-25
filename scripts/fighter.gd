@@ -187,7 +187,7 @@ func setup_troop(g, key: String, wave: int, at: Vector3, force := {}) -> void:
 			model.set_bow(race, not (mk in ["orco_arquero", "duende_arquero"]))
 	# orcos, duendes y ogros: bloqueo hecho a la medida de su cuerpo y su arma
 	if voz != "" or "chaman" in mk:
-		model.bloqueo_propio({"lanza": "lanza", "arco": "arco"}.get(w, "hacha"))
+		model.bloqueo_propio({"lanza": "lanza", "arco": "arco", "punos": "punos"}.get(w, "hacha"))
 	_finish_setup()
 
 
