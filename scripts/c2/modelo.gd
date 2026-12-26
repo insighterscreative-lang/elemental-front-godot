@@ -337,29 +337,91 @@ func _izq_guardia(a: Animation, pre: String, B: Dictionary, iC: int, pose: Calla
 	ap.seek(0.0, true)
 	skel.force_update_all_bone_transforms()
 	var relA: Basis = (gp.call(iC) as Transform3D).basis.orthonormalized().inverse() * (gp.call(B["LeftArm"]) as Transform3D).basis.orthonormalized()
-	var locs := {}
-	for i in skel.get_bone_count():
-		var n := AnimRetarget.norm(skel.get_bone_name(i))
-		if n.begins_with("LeftForeArm") or n.begins_with("LeftHand"):
-			locs[i] = skel.get_bone_pose_rotation(i)
+	var iFA: int = B["LeftForeArm"]
+	var iH: int = B["LeftHand"]
+	var locF0: Quaternion = skel.get_bone_pose_rotation(iFA)
+	var locH0: Quaternion = skel.get_bone_pose_rotation(iH)
+	# puño cerrado: cada falange se dobla hacia la palma
+	var gH: Transform3D = gp.call(iH)
+	var bm := skel.find_bone(_hueso("LeftHandMiddle1"))
+	var bi := skel.find_bone(_hueso("LeftHandIndex1"))
+	var bp := skel.find_bone(_hueso("LeftHandPinky1"))
+	var dedos := {}
+	if bm >= 0 and bi >= 0 and bp >= 0:
+		var dH := ((gp.call(bm) as Transform3D).origin - gH.origin).normalized()
+		var sd := ((gp.call(bi) as Transform3D).origin - (gp.call(bp) as Transform3D).origin).normalized()
+		var pn := dH.cross(sd).normalized()
+		var bm3 := skel.find_bone(_hueso("LeftHandMiddle3"))
+		if bm3 >= 0 and ((gp.call(bm3) as Transform3D).origin - (gp.call(bm) as Transform3D).origin).dot(pn) < 0.0:
+			pn = -pn
+		for dedo in ["Index", "Middle", "Ring", "Pinky", "Thumb"]:
+			var angs := [72.0, 88.0, 62.0] if dedo != "Thumb" else [10.0, 32.0, 38.0]
+			for j in 3:
+				var b := skel.find_bone(_hueso("LeftHand%s%d" % [dedo, j + 1]))
+				var bh := skel.find_bone(_hueso("LeftHand%s%d" % [dedo, j + 2]))
+				if b < 0:
+					continue
+				skel.force_update_all_bone_transforms()
+				var gb: Transform3D = gp.call(b)
+				var d: Vector3 = ((gp.call(bh) as Transform3D).origin - gb.origin).normalized() if bh >= 0 else (gb.basis * skel.get_bone_rest(b).origin).normalized()
+				if bh < 0:
+					var par0: Transform3D = gp.call(skel.get_bone_parent(b))
+					d = (gb.origin - par0.origin).normalized()
+				var objetivo := pn if dedo != "Thumb" else (pn * 0.6 + sd * -0.4).normalized()
+				var ax := d.cross(objetivo)
+				if ax.length() < 0.001:
+					continue
+				var nb := Basis(ax.normalized(), deg_to_rad(float(angs[j]))) * gb.basis.orthonormalized()
+				var pg: Transform3D = gp.call(skel.get_bone_parent(b))
+				var lq := (pg.basis.orthonormalized().inverse() * nb).get_rotation_quaternion()
+				skel.set_bone_pose_rotation(b, lq)
+				dedos[b] = lq
 	var tA := a.find_track(NodePath(pre + ":" + skel.get_bone_name(B["LeftArm"])), Animation.TYPE_ROTATION_3D)
 	if tA < 0:
 		return
+	var offH := skel.get_bone_rest(iH).origin.normalized()
+	var datos := []
 	for k in a.track_get_key_count(tA):
-		pose.call(a.track_get_key_time(tA, k))
+		var t := a.track_get_key_time(tA, k)
+		pose.call(t)
 		var gC: Transform3D = gp.call(iC)
 		var par: Transform3D = gp.call(skel.get_bone_parent(B["LeftArm"]))
-		a.track_set_key_value(tA, k, (par.basis.orthonormalized().inverse() * (gC.basis.orthonormalized() * relA)).get_rotation_quaternion())
-	for i in locs:
-		var path := NodePath(pre + ":" + skel.get_bone_name(i))
+		var lado: Vector3 = (gp.call(B["LeftUpLeg"]) as Transform3D).origin - (gp.call(B["RightUpLeg"]) as Transform3D).origin
+		lado.y = 0.0
+		lado = lado.normalized()
+		var fw := lado.cross(Vector3.UP).normalized()
+		var bA: Basis = gC.basis.orthonormalized() * relA
+		# antebrazo levantado: el puño delante del pecho, listo para pelear
+		var bF: Basis = bA * Basis(locF0)
+		var dF := (bF * offH).normalized()
+		var D2 := (Vector3.UP * 0.72 + fw * 0.62 - lado * 0.28).normalized()
+		bF = Basis(Quaternion(dF, D2)) * bF
+		# muñeca alineada con el antebrazo
+		var bH: Basis = bF * Basis(locH0)
+		var dHh: Vector3 = (bH * skel.get_bone_rest(bm).origin.normalized()).normalized() if bm >= 0 else D2
+		bH = Basis(Quaternion(dHh, (D2 * 0.85 + fw * 0.15).normalized())) * bH
+		datos.append([t, (par.basis.orthonormalized().inverse() * bA).get_rotation_quaternion(), (bA.inverse() * bF).get_rotation_quaternion(), (bF.inverse() * bH).get_rotation_quaternion()])
+	for k in datos.size():
+		a.track_set_key_value(tA, k, datos[k][1])
+	for pair in [[iFA, 2], [iH, 3]]:
+		var path := NodePath(pre + ":" + skel.get_bone_name(pair[0]))
 		var ti := a.find_track(path, Animation.TYPE_ROTATION_3D)
 		if ti < 0:
 			ti = a.add_track(Animation.TYPE_ROTATION_3D)
 			a.track_set_path(ti, path)
 		while a.track_get_key_count(ti) > 0:
 			a.track_remove_key(ti, 0)
-		a.rotation_track_insert_key(ti, 0.0, locs[i])
-
+		for d in datos:
+			a.rotation_track_insert_key(ti, float(d[0]), d[pair[1]])
+	for b in dedos:
+		var path2 := NodePath(pre + ":" + skel.get_bone_name(b))
+		var t2 := a.find_track(path2, Animation.TYPE_ROTATION_3D)
+		if t2 < 0:
+			t2 = a.add_track(Animation.TYPE_ROTATION_3D)
+			a.track_set_path(t2, path2)
+		while a.track_get_key_count(t2) > 0:
+			a.track_remove_key(t2, 0)
+		a.rotation_track_insert_key(t2, 0.0, dedos[b])
 
 ## Brazo izquierdo al caminar sacado de una caminata real (captura de movimiento del pack de hacha):
 ## el brazo tiene la misma orientacion en el mundo que en la captura (no se inclina con el torso agachado),
