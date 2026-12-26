@@ -209,6 +209,7 @@ func _brazos_paso(clip: String) -> void:
 		skel.force_update_all_bone_transforms()
 	var gp := func(i: int) -> Transform3D:
 		return skel.get_bone_global_pose(i)
+	_enderezar(a, pre, pose, gp, 0.7)
 	var ejes := func() -> Array:
 		var lado: Vector3 = (gp.call(B["LeftUpLeg"]) as Transform3D).origin - (gp.call(B["RightUpLeg"]) as Transform3D).origin
 		lado.y = 0.0
@@ -395,13 +396,13 @@ func _izq_guardia(a: Animation, pre: String, B: Dictionary, iC: int, pose: Calla
 		var sw := 0.0
 		var cad: Vector3 = ((gp.call(B["LeftUpLeg"]) as Transform3D).origin + (gp.call(B["RightUpLeg"]) as Transform3D).origin) * 0.5
 		sw = clampf(((gp.call(B["LeftLeg"]) as Transform3D).origin - cad).dot(fw) / 0.2, -1.0, 1.0)
-		var D1 := (-Vector3.UP * 0.93 + fw * (0.1 - sw * 0.12) + lado * 0.14).normalized()
+		var D1 := (-Vector3.UP * 0.93 + fw * (0.06 - sw * 0.2) + lado * 0.12).normalized()
 		var dA := (bA * skel.get_bone_rest(iFA).origin.normalized()).normalized()
 		bA = Basis(Quaternion(dA, D1)) * bA
 		# codo apenas doblado hacia adelante
 		var bF: Basis = bA * Basis(locF0)
 		var dF := (bF * offH).normalized()
-		var D2 := (D1 * cos(deg_to_rad(18.0)) + fw * sin(deg_to_rad(18.0))).normalized()
+		var D2 := (D1 * cos(deg_to_rad(15.0)) + fw * sin(deg_to_rad(15.0))).normalized()
 		bF = Basis(Quaternion(dF, D2)) * bF
 		# muñeca recta con el antebrazo
 		var bH: Basis = bF * Basis(locH0)
@@ -572,6 +573,48 @@ func _izq_mocap(a: Animation, pre: String, B: Dictionary, pose: Callable, gp: Ca
 	a.set_meta("izq_mocap", true)
 	return true
 
+
+## Endereza el torso: el pecho se lleva hacia la vertical (fraccion f) y la cabeza conserva su mirada
+func _enderezar(a: Animation, pre: String, pose: Callable, gp: Callable, f: float) -> void:
+	var iS := skel.find_bone(_hueso("Spine"))
+	var iN := skel.find_bone(_hueso("Neck"))
+	var iHd := skel.find_bone(_hueso("Head"))
+	if iS < 0 or iN < 0 or iHd < 0:
+		return
+	var tS := a.find_track(NodePath(pre + ":" + skel.get_bone_name(iS)), Animation.TYPE_ROTATION_3D)
+	if tS < 0:
+		return
+	var datos := []
+	for k in a.track_get_key_count(tS):
+		var t := a.track_get_key_time(tS, k)
+		pose.call(t)
+		var gS: Transform3D = gp.call(iS)
+		var gHd: Transform3D = gp.call(iHd)
+		var d := ((gp.call(iN) as Transform3D).origin - gS.origin).normalized()
+		var obj := d.lerp(Vector3.UP, f).normalized()
+		var nS := Basis(Quaternion(d, obj)) * gS.basis.orthonormalized()
+		var par: Transform3D = gp.call(skel.get_bone_parent(iS))
+		var lqS := (par.basis.orthonormalized().inverse() * nS).get_rotation_quaternion()
+		skel.set_bone_pose_rotation(iS, lqS)
+		skel.force_update_all_bone_transforms()
+		var parH: Transform3D = gp.call(skel.get_bone_parent(iHd))
+		var uH := (gHd.basis.orthonormalized() * skel.get_bone_rest(iHd).origin.normalized()).normalized()
+		if skel.get_bone_rest(iHd).origin.length() < 0.001:
+			uH = d
+		var bHd := Basis(Quaternion(uH, uH.lerp(Vector3.UP, 0.8).normalized())) * gHd.basis.orthonormalized()
+		var lqH := (parH.basis.orthonormalized().inverse() * bHd).get_rotation_quaternion()
+		datos.append([t, lqS, lqH])
+	for k in datos.size():
+		a.track_set_key_value(tS, k, datos[k][1])
+	var path := NodePath(pre + ":" + skel.get_bone_name(iHd))
+	var tH := a.find_track(path, Animation.TYPE_ROTATION_3D)
+	if tH < 0:
+		tH = a.add_track(Animation.TYPE_ROTATION_3D)
+		a.track_set_path(tH, path)
+	while a.track_get_key_count(tH) > 0:
+		a.track_remove_key(tH, 0)
+	for d2 in datos:
+		a.rotation_track_insert_key(tH, float(d2[0]), d2[2])
 
 func _hueso(n: String) -> String:
 	for i in skel.get_bone_count():
