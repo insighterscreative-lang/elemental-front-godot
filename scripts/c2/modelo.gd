@@ -417,12 +417,12 @@ func _izq_mocap(a: Animation, pre: String, B: Dictionary, pose: Callable, gp: Ca
 	var qa := []
 	for d in datos:
 		qa.append((d[0] as Basis).get_rotation_quaternion())
-	qa = amp.call(qa, 1.9)
+	qa = amp.call(qa, 0.0)
 	var iFA := B["LeftForeArm"] as int
 	var qf := []
 	for d in datos:
 		qf.append(d[1][iFA])
-	qf = amp.call(qf, 1.6)
+	qf = amp.call(qf, 0.0)
 	for k in datos.size():
 		datos[k][0] = Basis(qa[k] as Quaternion)
 		datos[k][1][iFA] = qf[k]
