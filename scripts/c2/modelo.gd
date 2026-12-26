@@ -355,7 +355,7 @@ func _izq_guardia(a: Animation, pre: String, B: Dictionary, iC: int, pose: Calla
 		if bm3 >= 0 and ((gp.call(bm3) as Transform3D).origin - (gp.call(bm) as Transform3D).origin).dot(pn) < 0.0:
 			pn = -pn
 		for dedo in ["Index", "Middle", "Ring", "Pinky", "Thumb"]:
-			var angs := [72.0, 88.0, 62.0] if dedo != "Thumb" else [10.0, 32.0, 38.0]
+			var angs := [34.0, 44.0, 30.0] if dedo != "Thumb" else [6.0, 16.0, 18.0]
 			for j in 3:
 				var b := skel.find_bone(_hueso("LeftHand%s%d" % [dedo, j + 1]))
 				var bh := skel.find_bone(_hueso("LeftHand%s%d" % [dedo, j + 2]))
@@ -391,15 +391,22 @@ func _izq_guardia(a: Animation, pre: String, B: Dictionary, iC: int, pose: Calla
 		lado = lado.normalized()
 		var fw := lado.cross(Vector3.UP).normalized()
 		var bA: Basis = gC.basis.orthonormalized() * relA
-		# antebrazo levantado: el puño delante del pecho, listo para pelear
+		# estilo souls: brazo al costado algo adelantado, balanceo corto contrario a la pierna izquierda
+		var sw := 0.0
+		var cad: Vector3 = ((gp.call(B["LeftUpLeg"]) as Transform3D).origin + (gp.call(B["RightUpLeg"]) as Transform3D).origin) * 0.5
+		sw = clampf(((gp.call(B["LeftLeg"]) as Transform3D).origin - cad).dot(fw) / 0.2, -1.0, 1.0)
+		var D1 := (-Vector3.UP * 0.93 + fw * (0.1 - sw * 0.12) + lado * 0.14).normalized()
+		var dA := (bA * skel.get_bone_rest(iFA).origin.normalized()).normalized()
+		bA = Basis(Quaternion(dA, D1)) * bA
+		# codo apenas doblado hacia adelante
 		var bF: Basis = bA * Basis(locF0)
 		var dF := (bF * offH).normalized()
-		var D2 := (Vector3.UP * 0.72 + fw * 0.62 - lado * 0.28).normalized()
+		var D2 := (D1 * cos(deg_to_rad(18.0)) + fw * sin(deg_to_rad(18.0))).normalized()
 		bF = Basis(Quaternion(dF, D2)) * bF
-		# muñeca alineada con el antebrazo
+		# muñeca recta con el antebrazo
 		var bH: Basis = bF * Basis(locH0)
 		var dHh: Vector3 = (bH * skel.get_bone_rest(bm).origin.normalized()).normalized() if bm >= 0 else D2
-		bH = Basis(Quaternion(dHh, (D2 * 0.85 + fw * 0.15).normalized())) * bH
+		bH = Basis(Quaternion(dHh, D2)) * bH
 		datos.append([t, (par.basis.orthonormalized().inverse() * bA).get_rotation_quaternion(), (bA.inverse() * bF).get_rotation_quaternion(), (bF.inverse() * bH).get_rotation_quaternion()])
 	for k in datos.size():
 		a.track_set_key_value(tA, k, datos[k][1])
