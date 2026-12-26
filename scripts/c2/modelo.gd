@@ -263,8 +263,9 @@ func _brazos_paso(clip: String) -> void:
 				cur = (gc.origin - g.origin).normalized()
 			var nbas := Basis(Quaternion(cur, dd)) * g.basis.orthonormalized()
 			an.track_set_key_value(t, k, (par.basis.orthonormalized().inverse() * nbas).get_rotation_quaternion())
-	apuntar.call(a, "LeftArm", "LeftForeArm", Vector3.ZERO)
-	apuntar.call(a, "LeftForeArm", "", Vector3.ZERO)
+	if not _izq_mocap(a, pre, B, pose, gp, ejes):
+		apuntar.call(a, "LeftArm", "LeftForeArm", Vector3.ZERO)
+		apuntar.call(a, "LeftForeArm", "", Vector3.ZERO)
 	# brazo derecho: la misma postura del reposo respecto al pecho (espada firme, muñeca recta),
 	# solo con el vaiven del paso desde el hombro
 	var iC := skel.find_bone(_hueso("Spine2"))
@@ -278,7 +279,7 @@ func _brazos_paso(clip: String) -> void:
 	var locF: Quaternion = skel.get_bone_pose_rotation(B["RightForeArm"])
 	var locH: Quaternion = skel.get_bone_pose_rotation(B["RightHand"])
 	# muñeca izquierda recta, alineada con el antebrazo (como en reposo): ya no se gira raro
-	var tHL: int = tr.call(a, "LeftHand")
+	var tHL: int = tr.call(a, "LeftHand") if not a.has_meta("izq_mocap") else -1
 	var iMid := skel.find_bone(_hueso("LeftHandMiddle1"))
 	var iIdx := skel.find_bone(_hueso("LeftHandIndex1"))
 	var iMen := skel.find_bone(_hueso("LeftHandPinky1"))
@@ -323,6 +324,87 @@ func _brazos_paso(clip: String) -> void:
 			for k in a.track_get_key_count(t2):
 				a.track_set_key_value(t2, k, pair[1])
 	ap.stop()
+
+
+## Brazo izquierdo al caminar sacado de una caminata real (captura de movimiento del pack de hacha):
+## el brazo tiene la misma orientacion en el mundo que en la captura (no se inclina con el torso agachado),
+## y antebrazo, muñeca y dedos copian la captura; la fase se alinea con la pierna izquierda
+func _izq_mocap(a: Animation, pre: String, B: Dictionary, pose: Callable, gp: Callable, ejes: Callable) -> bool:
+	var src := "res://assets/models/mx_loco_axe.glb"
+	if not ResourceLoader.exists(src):
+		return false
+	var mc := AnimRetarget.retarget(src, "lWalk", skel, pre, true, false, true)
+	if mc == null:
+		return false
+	var lib := AnimationLibrary.new()
+	lib.add_animation("w", mc)
+	ap.add_animation_library("tmpizq", lib)
+	var clip := ""
+	for n in ap.get_animation_list():
+		if ap.get_animation(n) == a:
+			clip = str(n)
+	var La := a.length
+	var Lm := mc.length
+	# fase: momento en que la rodilla izquierda va mas adelante, en cada animacion
+	var pico := func(nombre: String, L: float) -> float:
+		var best := -9.0
+		var bt := 0.0
+		for i in 40:
+			var t := L * i / 40.0
+			ap.play(nombre, 0.0)
+			ap.seek(t, true)
+			skel.force_update_all_bone_transforms()
+			var E: Array = ejes.call()
+			if float(E[2]) > best:
+				best = float(E[2])
+				bt = t
+		return bt
+	var pa: float = pico.call(clip, La)
+	var pm: float = pico.call("tmpizq/w", Lm)
+	var hijos := []
+	for i in skel.get_bone_count():
+		var n := AnimRetarget.norm(skel.get_bone_name(i))
+		if n.begins_with("LeftForeArm") or n.begins_with("LeftHand"):
+			hijos.append(i)
+	var tA := a.find_track(NodePath(pre + ":" + skel.get_bone_name(B["LeftArm"])), Animation.TYPE_ROTATION_3D)
+	if tA < 0:
+		ap.remove_animation_library("tmpizq")
+		return false
+	var tiempos := []
+	for k in a.track_get_key_count(tA):
+		tiempos.append(a.track_get_key_time(tA, k))
+	var datos := []
+	for t in tiempos:
+		var tm := fposmod((float(t) - pa) / La * Lm + pm, Lm)
+		ap.play("tmpizq/w", 0.0)
+		ap.seek(tm, true)
+		skel.force_update_all_bone_transforms()
+		var loc := {}
+		for i in hijos:
+			loc[i] = skel.get_bone_pose_rotation(i)
+		datos.append([(gp.call(B["LeftArm"]) as Transform3D).basis.orthonormalized(), loc])
+	for k in tiempos.size():
+		pose.call(float(tiempos[k]))
+		var par: Transform3D = gp.call(skel.get_bone_parent(B["LeftArm"]))
+		# un poco hacia afuera, para que la mano no se cruce delante del cuerpo
+		var E3: Array = ejes.call()
+		var lado3: Vector3 = E3[0]
+		var abre := Basis(Quaternion(-Vector3.UP, (-Vector3.UP + lado3 * 0.26).normalized()))
+		a.track_set_key_value(tA, k, (par.basis.orthonormalized().inverse() * (abre * (datos[k][0] as Basis))).get_rotation_quaternion())
+	for i in hijos:
+		var path := NodePath(pre + ":" + skel.get_bone_name(i))
+		var ti := a.find_track(path, Animation.TYPE_ROTATION_3D)
+		if ti < 0:
+			ti = a.add_track(Animation.TYPE_ROTATION_3D)
+			a.track_set_path(ti, path)
+		else:
+			while a.track_get_key_count(ti) > 0:
+				a.track_remove_key(ti, 0)
+		for k in tiempos.size():
+			a.rotation_track_insert_key(ti, float(tiempos[k]), datos[k][1][i])
+	ap.remove_animation_library("tmpizq")
+	a.set_meta("izq_mocap", true)
+	return true
 
 
 func _hueso(n: String) -> String:
