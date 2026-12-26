@@ -279,7 +279,7 @@ func _brazos_paso(clip: String) -> void:
 	var locF: Quaternion = skel.get_bone_pose_rotation(B["RightForeArm"])
 	var locH: Quaternion = skel.get_bone_pose_rotation(B["RightHand"])
 	# muñeca izquierda recta, alineada con el antebrazo (como en reposo): ya no se gira raro
-	var tHL: int = tr.call(a, "LeftHand") if not a.has_meta("izq_mocap") else -1
+	var tHL: int = tr.call(a, "LeftHand")
 	var iMid := skel.find_bone(_hueso("LeftHandMiddle1"))
 	var iIdx := skel.find_bone(_hueso("LeftHandIndex1"))
 	var iMen := skel.find_bone(_hueso("LeftHandPinky1"))
@@ -366,6 +366,15 @@ func _izq_mocap(a: Animation, pre: String, B: Dictionary, pose: Callable, gp: Ca
 		var n := AnimRetarget.norm(skel.get_bone_name(i))
 		if n.begins_with("LeftForeArm") or n.begins_with("LeftHand"):
 			hijos.append(i)
+	# dedos relajados como en reposo (los de la captura quedaban como garra)
+	ap.play("Aire_M_Reposo", 0.0)
+	ap.seek(0.0, true)
+	skel.force_update_all_bone_transforms()
+	var dedos := {}
+	for i in hijos:
+		var n2 := AnimRetarget.norm(skel.get_bone_name(i))
+		if n2.begins_with("LeftHand") and n2 != "LeftHand":
+			dedos[i] = skel.get_bone_pose_rotation(i)
 	var tA := a.find_track(NodePath(pre + ":" + skel.get_bone_name(B["LeftArm"])), Animation.TYPE_ROTATION_3D)
 	if tA < 0:
 		ap.remove_animation_library("tmpizq")
@@ -381,7 +390,7 @@ func _izq_mocap(a: Animation, pre: String, B: Dictionary, pose: Callable, gp: Ca
 		skel.force_update_all_bone_transforms()
 		var loc := {}
 		for i in hijos:
-			loc[i] = skel.get_bone_pose_rotation(i)
+			loc[i] = dedos[i] if dedos.has(i) else skel.get_bone_pose_rotation(i)
 		datos.append([(gp.call(B["LeftArm"]) as Transform3D).basis.orthonormalized(), loc])
 	for k in tiempos.size():
 		pose.call(float(tiempos[k]))
