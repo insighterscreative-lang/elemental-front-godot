@@ -58,6 +58,7 @@ func setup(element: String, tinte := false) -> void:
 		a.loop_mode = Animation.LOOP_LINEAR if n in LOOPS else Animation.LOOP_NONE
 	_pasos_guardia()
 	_relajar_izq("Aire_M_Reposo")
+	_brazos_paso("Aire_M_Caminar")
 	up = AnimationPlayer.new()
 	up.name = "Arriba"
 	ap.get_parent().add_child(up)
@@ -181,6 +182,117 @@ func _relajar_izq(clip: String) -> void:
 		var cur2 := (gH2.origin - gF2.origin).normalized()
 		var nf := Basis(Quaternion(cur2, D2)) * gF2.basis.orthonormalized()
 		a.track_set_key_value(tF, k, (gA2.basis.orthonormalized().inverse() * nf).get_rotation_quaternion())
+	ap.stop()
+
+
+## Al caminar la espada giraba, la muñeca se doblaba y el brazo izquierdo quedaba raro:
+## la derecha lleva la espada firme al costado (la muñeca como en reposo) y la izquierda cuelga suelta;
+## los dos brazos se balancean al ritmo de las piernas, contrarios a la pierna de su lado
+func _brazos_paso(clip: String) -> void:
+	if not ap.has_animation(clip) or not ap.has_animation("Aire_M_Reposo"):
+		return
+	var a := ap.get_animation(clip)
+	if a.has_meta("brazos_paso"):
+		return
+	a.set_meta("brazos_paso", true)
+	var B := {}
+	for n in ["LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand", "LeftUpLeg", "LeftLeg", "RightUpLeg", "RightLeg"]:
+		B[n] = skel.find_bone(_hueso(n))
+		if B[n] < 0:
+			return
+	var pre := str(a.track_get_path(0)).get_slice(":", 0)
+	var tr := func(an: Animation, n: String) -> int:
+		return an.find_track(NodePath(pre + ":" + skel.get_bone_name(B[n])), Animation.TYPE_ROTATION_3D)
+	var pose := func(t: float) -> void:
+		ap.play(clip, 0.0)
+		ap.seek(t, true)
+		skel.force_update_all_bone_transforms()
+	var gp := func(i: int) -> Transform3D:
+		return skel.get_bone_global_pose(i)
+	var ejes := func() -> Array:
+		var lado: Vector3 = (gp.call(B["LeftUpLeg"]) as Transform3D).origin - (gp.call(B["RightUpLeg"]) as Transform3D).origin
+		lado.y = 0.0
+		lado = lado.normalized()
+		var fw := lado.cross(Vector3.UP).normalized()
+		# vaiven: cuanto va adelante la rodilla izquierda (+1 adelante, -1 atras)
+		var hl: Vector3 = (gp.call(B["LeftUpLeg"]) as Transform3D).origin
+		var kl: Vector3 = (gp.call(B["LeftLeg"]) as Transform3D).origin
+		var s := clampf((kl - hl).dot(fw) / maxf(0.01, (kl - hl).length()) / 0.45, -1.0, 1.0)
+		return [lado, fw, s]
+	# brazo y antebrazo hacia una direccion dada, conservando el giro del hueso
+	var apuntar := func(an: Animation, nb: String, hijo: String, D: Vector3) -> void:
+		var t := an.find_track(NodePath(pre + ":" + skel.get_bone_name(B[nb])), Animation.TYPE_ROTATION_3D)
+		if t < 0:
+			return
+		for k in an.track_get_key_count(t):
+			pose.call(an.track_get_key_time(t, k))
+			var E: Array = ejes.call()
+			var lado: Vector3 = E[0]
+			var fw: Vector3 = E[1]
+			var sw: float = E[2]
+			var g: Transform3D = gp.call(B[nb])
+			var gc: Transform3D = gp.call(B[hijo]) if hijo != "" else g
+			var par: Transform3D = gp.call(skel.get_bone_parent(B[nb]))
+			var d: Vector3 = (D as Vector3)
+			var dd := Vector3.ZERO
+			match nb:
+				"LeftArm":
+					dd = (-Vector3.UP * 0.95 + lado * 0.2 + fw * (0.05 - sw * 0.38)).normalized()
+				"RightArm":
+					dd = (-Vector3.UP * 0.95 - lado * 0.22 + fw * (0.1 + sw * 0.32)).normalized()
+				"LeftForeArm":
+					var up1: Vector3 = ((gc.origin - g.origin).normalized())
+					var ag := deg_to_rad(16.0 + maxf(0.0, -sw) * 18.0)
+					dd = (up1 * cos(ag) + fw * sin(ag)).normalized()
+				"RightForeArm":
+					var up2: Vector3 = ((gc.origin - g.origin).normalized())
+					var ag2 := deg_to_rad(38.0 + maxf(0.0, sw) * 12.0)
+					dd = (up2 * cos(ag2) + fw * sin(ag2)).normalized()
+			if d != Vector3.ZERO:
+				dd = d
+			var cur: Vector3
+			if nb.ends_with("ForeArm"):
+				var gh: Transform3D = gp.call(B[nb.replace("ForeArm", "Hand")])
+				cur = (gh.origin - g.origin).normalized()
+				# el antebrazo se dobla respecto al brazo: la direccion base es la del brazo
+				var ga: Transform3D = gp.call(B[nb.replace("ForeArm", "Arm")])
+				var up3: Vector3 = (g.origin - ga.origin).normalized()
+				var ag3 := deg_to_rad(16.0 + maxf(0.0, -sw) * 18.0) if nb.begins_with("Left") else deg_to_rad(38.0 + maxf(0.0, sw) * 12.0)
+				dd = (up3 * cos(ag3) + fw * sin(ag3)).normalized()
+			else:
+				cur = (gc.origin - g.origin).normalized()
+			var nbas := Basis(Quaternion(cur, dd)) * g.basis.orthonormalized()
+			an.track_set_key_value(t, k, (par.basis.orthonormalized().inverse() * nbas).get_rotation_quaternion())
+	apuntar.call(a, "LeftArm", "LeftForeArm", Vector3.ZERO)
+	apuntar.call(a, "LeftForeArm", "", Vector3.ZERO)
+	# brazo derecho: la misma postura del reposo respecto al pecho (espada firme, muñeca recta),
+	# solo con el vaiven del paso desde el hombro
+	var iC := skel.find_bone(_hueso("Spine2"))
+	if iC < 0:
+		ap.stop()
+		return
+	ap.play("Aire_M_Reposo", 0.0)
+	ap.seek(0.0, true)
+	skel.force_update_all_bone_transforms()
+	var relA: Basis = (gp.call(iC) as Transform3D).basis.orthonormalized().inverse() * (gp.call(B["RightArm"]) as Transform3D).basis.orthonormalized()
+	var locF: Quaternion = skel.get_bone_pose_rotation(B["RightForeArm"])
+	var locH: Quaternion = skel.get_bone_pose_rotation(B["RightHand"])
+	var tA: int = tr.call(a, "RightArm")
+	if tA >= 0:
+		for k in a.track_get_key_count(tA):
+			pose.call(a.track_get_key_time(tA, k))
+			var E: Array = ejes.call()
+			var lado: Vector3 = E[0]
+			var sw: float = E[2]
+			var gC: Transform3D = gp.call(iC)
+			var par: Transform3D = gp.call(skel.get_bone_parent(B["RightArm"]))
+			var nA := Basis(Quaternion(lado, deg_to_rad(-sw * 18.0))) * (gC.basis.orthonormalized() * relA)
+			a.track_set_key_value(tA, k, (par.basis.orthonormalized().inverse() * nA).get_rotation_quaternion())
+	for pair in [["RightForeArm", locF], ["RightHand", locH]]:
+		var t2: int = tr.call(a, pair[0])
+		if t2 >= 0:
+			for k in a.track_get_key_count(t2):
+				a.track_set_key_value(t2, k, pair[1])
 	ap.stop()
 
 
