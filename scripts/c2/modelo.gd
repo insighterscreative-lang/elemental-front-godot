@@ -57,6 +57,7 @@ func setup(element: String, tinte := false) -> void:
 		var a := ap.get_animation(n)
 		a.loop_mode = Animation.LOOP_LINEAR if n in LOOPS else Animation.LOOP_NONE
 	_pasos_guardia()
+	_relajar_izq("Aire_M_Reposo")
 	up = AnimationPlayer.new()
 	up.name = "Arriba"
 	ap.get_parent().add_child(up)
@@ -113,6 +114,74 @@ func _pasos_guardia() -> void:
 			_gw.add_animation(n, a)
 		_gw.set_meta("pre", pre)
 	ap.add_animation_library("gw", _gw)
+
+
+## En reposo el brazo izquierdo iba doblado sin hacer nada: se deja colgando suelto,
+## con el codo apenas doblado y el leve balanceo de la respiracion del clip original
+func _relajar_izq(clip: String) -> void:
+	if not ap.has_animation(clip):
+		return
+	var a := ap.get_animation(clip)
+	if a.has_meta("izq_relajada"):
+		return
+	a.set_meta("izq_relajada", true)
+	var iS := skel.find_bone(_hueso("LeftShoulder"))
+	var iA := skel.find_bone(_hueso("LeftArm"))
+	var iF := skel.find_bone(_hueso("LeftForeArm"))
+	var iH := skel.find_bone(_hueso("LeftHand"))
+	var iL := skel.find_bone(_hueso("LeftUpLeg"))
+	var iR := skel.find_bone(_hueso("RightUpLeg"))
+	if iA < 0 or iF < 0 or iH < 0 or iL < 0 or iR < 0:
+		return
+	var pre := str(a.track_get_path(0)).get_slice(":", 0)
+	var tA := a.find_track(NodePath(pre + ":" + skel.get_bone_name(iA)), Animation.TYPE_ROTATION_3D)
+	var tF := a.find_track(NodePath(pre + ":" + skel.get_bone_name(iF)), Animation.TYPE_ROTATION_3D)
+	if tA < 0 or tF < 0:
+		return
+	var pose := func(t: float) -> void:
+		ap.play(clip, 0.0)
+		ap.seek(t, true)
+		skel.force_update_all_bone_transforms()
+	var gp := func(i: int) -> Transform3D:
+		return skel.get_bone_global_pose(i)
+	# direccion media del brazo en el clip, para conservar solo su balanceo
+	var media := Vector3.ZERO
+	var dirs := []
+	for k in a.track_get_key_count(tA):
+		pose.call(a.track_get_key_time(tA, k))
+		var d: Vector3 = ((gp.call(iF) as Transform3D).origin - (gp.call(iA) as Transform3D).origin).normalized()
+		dirs.append(d)
+		media += d
+	media = media / maxf(1.0, dirs.size())
+	for k in a.track_get_key_count(tA):
+		pose.call(a.track_get_key_time(tA, k))
+		var gA: Transform3D = gp.call(iA)
+		var gF: Transform3D = gp.call(iF)
+		var par: Transform3D = gp.call(skel.get_bone_parent(iA))
+		var up := Vector3.UP
+		var lado: Vector3 = ((gp.call(iL) as Transform3D).origin - (gp.call(iR) as Transform3D).origin)
+		lado.y = 0.0
+		lado = lado.normalized()
+		var fw := lado.cross(up).normalized()
+		var D1 := (-up * 0.95 + lado * 0.2 + fw * 0.06 + ((dirs[k] as Vector3) - media) * 0.6).normalized()
+		var cur := (gF.origin - gA.origin).normalized()
+		var nb := Basis(Quaternion(cur, D1)) * gA.basis.orthonormalized()
+		a.track_set_key_value(tA, k, (par.basis.orthonormalized().inverse() * nb).get_rotation_quaternion())
+	for k in a.track_get_key_count(tF):
+		pose.call(a.track_get_key_time(tF, k))
+		var gA2: Transform3D = gp.call(iA)
+		var gF2: Transform3D = gp.call(iF)
+		var gH2: Transform3D = gp.call(iH)
+		var lado2: Vector3 = ((gp.call(iL) as Transform3D).origin - (gp.call(iR) as Transform3D).origin)
+		lado2.y = 0.0
+		lado2 = lado2.normalized()
+		var fw2 := lado2.cross(Vector3.UP).normalized()
+		var d1 := (gF2.origin - gA2.origin).normalized()
+		var D2 := (d1 * cos(deg_to_rad(16.0)) + fw2 * sin(deg_to_rad(16.0))).normalized()
+		var cur2 := (gH2.origin - gF2.origin).normalized()
+		var nf := Basis(Quaternion(cur2, D2)) * gF2.basis.orthonormalized()
+		a.track_set_key_value(tF, k, (gA2.basis.orthonormalized().inverse() * nf).get_rotation_quaternion())
+	ap.stop()
 
 
 func _hueso(n: String) -> String:
