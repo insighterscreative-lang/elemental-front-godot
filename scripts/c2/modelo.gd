@@ -426,13 +426,32 @@ func _izq_mocap(a: Animation, pre: String, B: Dictionary, pose: Callable, gp: Ca
 	for k in datos.size():
 		datos[k][0] = Basis(qa[k] as Quaternion)
 		datos[k][1][iFA] = qf[k]
+	# postura natural: el brazo baja recto desde el hombro (no hacia atras), el codo apenas
+	# doblado hacia adelante; asi no parece roto
+	var offF := skel.get_bone_rest(iFA).origin.normalized()
+	var offH := skel.get_bone_rest(B["LeftHand"]).origin.normalized()
+	pose.call(float(tiempos[0]))
+	var E0: Array = ejes.call()
+	var lado0: Vector3 = E0[0]
+	var fw0: Vector3 = E0[1]
+	var D1 := (-Vector3.UP * 0.97 + lado0 * 0.14 + fw0 * 0.04).normalized()
+	var D2 := (D1 * cos(deg_to_rad(24.0)) + fw0 * sin(deg_to_rad(24.0))).normalized()
+	for k in datos.size():
+		var bA: Basis = datos[k][0]
+		var dA := (bA * offF).normalized()
+		bA = Basis(Quaternion(dA, D1)) * bA
+		datos[k][0] = bA
+		var bF: Basis = bA * Basis(datos[k][1][iFA] as Quaternion)
+		var dF := (bF * offH).normalized()
+		bF = Basis(Quaternion(dF, D2)) * bF
+		datos[k][1][iFA] = (bA.inverse() * bF).get_rotation_quaternion()
 	for k in tiempos.size():
 		pose.call(float(tiempos[k]))
 		var par: Transform3D = gp.call(skel.get_bone_parent(B["LeftArm"]))
 		# un poco hacia afuera, para que la mano no se cruce delante del cuerpo
 		var E3: Array = ejes.call()
 		var lado3: Vector3 = E3[0]
-		var abre := Basis(Quaternion(-Vector3.UP, (-Vector3.UP + lado3 * 0.26).normalized()))
+		var abre := Basis()
 		a.track_set_key_value(tA, k, (par.basis.orthonormalized().inverse() * (abre * (datos[k][0] as Basis))).get_rotation_quaternion())
 	for i in hijos:
 		var path := NodePath(pre + ":" + skel.get_bone_name(i))

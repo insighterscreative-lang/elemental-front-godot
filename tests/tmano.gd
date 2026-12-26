@@ -14,8 +14,8 @@ func _ready():
 		m.avanzar(0.0)
 		m.skel.force_update_all_bone_transforms()
 		var hp: Vector3 = m.skel.global_transform * m.skel.get_bone_global_pose(ih).origin
-		var ang := 70.0 if i % 2 == 0 else 20.0
-		c.position = hp + Vector3(sin(deg_to_rad(ang)), 0.15, cos(deg_to_rad(ang))) * 1.1
+		var ang: float = [0.0, 90.0, 150.0, 45.0][i % 4]
+		c.position = hp + Vector3(sin(deg_to_rad(ang)), 0.5, cos(deg_to_rad(ang))) * 1.9
 		c.look_at(hp)
 		for k in 3: await get_tree().process_frame
 		get_viewport().get_texture().get_image().save_jpg("/tmp/mano_%d.jpg" % i, 0.9)
