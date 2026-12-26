@@ -323,7 +323,42 @@ func _brazos_paso(clip: String) -> void:
 		if t2 >= 0:
 			for k in a.track_get_key_count(t2):
 				a.track_set_key_value(t2, k, pair[1])
+	_izq_guardia(a, pre, B, iC, pose, gp)
 	ap.stop()
+
+
+## Brazo izquierdo en guardia al caminar: la misma postura del brazo izquierdo de la guardia de combate
+## (codo doblado, puño frente al pecho), respecto al pecho para que acompañe el torso
+func _izq_guardia(a: Animation, pre: String, B: Dictionary, iC: int, pose: Callable, gp: Callable) -> void:
+	var g := "Aire_M_Guardia"
+	if not ap.has_animation(g):
+		return
+	ap.play(g, 0.0)
+	ap.seek(0.0, true)
+	skel.force_update_all_bone_transforms()
+	var relA: Basis = (gp.call(iC) as Transform3D).basis.orthonormalized().inverse() * (gp.call(B["LeftArm"]) as Transform3D).basis.orthonormalized()
+	var locs := {}
+	for i in skel.get_bone_count():
+		var n := AnimRetarget.norm(skel.get_bone_name(i))
+		if n.begins_with("LeftForeArm") or n.begins_with("LeftHand"):
+			locs[i] = skel.get_bone_pose_rotation(i)
+	var tA := a.find_track(NodePath(pre + ":" + skel.get_bone_name(B["LeftArm"])), Animation.TYPE_ROTATION_3D)
+	if tA < 0:
+		return
+	for k in a.track_get_key_count(tA):
+		pose.call(a.track_get_key_time(tA, k))
+		var gC: Transform3D = gp.call(iC)
+		var par: Transform3D = gp.call(skel.get_bone_parent(B["LeftArm"]))
+		a.track_set_key_value(tA, k, (par.basis.orthonormalized().inverse() * (gC.basis.orthonormalized() * relA)).get_rotation_quaternion())
+	for i in locs:
+		var path := NodePath(pre + ":" + skel.get_bone_name(i))
+		var ti := a.find_track(path, Animation.TYPE_ROTATION_3D)
+		if ti < 0:
+			ti = a.add_track(Animation.TYPE_ROTATION_3D)
+			a.track_set_path(ti, path)
+		while a.track_get_key_count(ti) > 0:
+			a.track_remove_key(ti, 0)
+		a.rotation_track_insert_key(ti, 0.0, locs[i])
 
 
 ## Brazo izquierdo al caminar sacado de una caminata real (captura de movimiento del pack de hacha):
