@@ -390,8 +390,42 @@ func _izq_mocap(a: Animation, pre: String, B: Dictionary, pose: Callable, gp: Ca
 		skel.force_update_all_bone_transforms()
 		var loc := {}
 		for i in hijos:
-			loc[i] = dedos[i] if dedos.has(i) else skel.get_bone_pose_rotation(i)
+			var q: Quaternion = skel.get_bone_pose_rotation(i)
+			# dedos a medio cerrar: mitad captura, mitad reposo (ni garra ni mano muerta)
+			loc[i] = (dedos[i] as Quaternion).slerp(q, 0.55) if dedos.has(i) else q
 		datos.append([(gp.call(B["LeftArm"]) as Transform3D).basis.orthonormalized(), loc])
+	# balanceo mas amplio: se exagera el vaiven del brazo y del antebrazo respecto a su postura media
+	var amp := func(qs: Array, f: float) -> Array:
+		var m := qs[0] as Quaternion
+		var acc := Vector4.ZERO
+		for q in qs:
+			var qq: Quaternion = q
+			if qq.dot(m) < 0.0:
+				qq = -qq
+			acc += Vector4(qq.x, qq.y, qq.z, qq.w)
+		acc = acc.normalized()
+		var media := Quaternion(acc.x, acc.y, acc.z, acc.w)
+		var out := []
+		for q in qs:
+			var d: Quaternion = media.inverse() * (q as Quaternion)
+			if d.w < 0.0:
+				d = -d
+			var ang := d.get_angle()
+			var ax := d.get_axis() if ang > 0.0001 else Vector3.UP
+			out.append(media * Quaternion(ax, ang * f))
+		return out
+	var qa := []
+	for d in datos:
+		qa.append((d[0] as Basis).get_rotation_quaternion())
+	qa = amp.call(qa, 1.9)
+	var iFA := B["LeftForeArm"] as int
+	var qf := []
+	for d in datos:
+		qf.append(d[1][iFA])
+	qf = amp.call(qf, 1.6)
+	for k in datos.size():
+		datos[k][0] = Basis(qa[k] as Quaternion)
+		datos[k][1][iFA] = qf[k]
 	for k in tiempos.size():
 		pose.call(float(tiempos[k]))
 		var par: Transform3D = gp.call(skel.get_bone_parent(B["LeftArm"]))
