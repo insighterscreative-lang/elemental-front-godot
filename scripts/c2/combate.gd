@@ -1895,6 +1895,7 @@ func actualizar(f: C2Luchador, dt: float) -> void:
 	f.rotation = Vector3(0, f.yaw, 0)
 	f.m.avanzar(dt)
 	_flinch(f, dt)
+	_vivo(f, dt)
 
 
 func _aviso_arma(f: C2Luchador) -> void:
@@ -1913,6 +1914,79 @@ func _aviso_arma(f: C2Luchador) -> void:
 		if is_instance_valid(g):
 			g.material_overlay = null
 
+
+
+## Vida procedural encima de la animacion: el torso se inclina al acelerar, frenar y girar,
+## y la cabeza mira al enemigo fijado o al mas cercano que tengas delante
+func _vivo(f: C2Luchador, dt: float) -> void:
+	if not f.jug or f.m == null or f.m.posando or dt <= 0.0:
+		return
+	var sk: Skeleton3D = f.m.skel
+	var V: Dictionary = f.get_meta("vivo", {})
+	if V.is_empty():
+		for n in ["Spine", "Spine1", "Neck", "Head"]:
+			V[n] = sk.find_bone(f.m._hueso(n))
+		V["p"] = f.position
+		V["v"] = Vector3.ZERO
+		V["yaw"] = f.yaw
+		V["lf"] = 0.0
+		V["ll"] = 0.0
+		V["my"] = 0.0
+		V["mp"] = 0.0
+		f.set_meta("vivo", V)
+	var vel: Vector3 = flat(f.position - V["p"]) / dt
+	var acc: Vector3 = (vel - V["v"]) / dt
+	var giro: float = wrapf(f.yaw - V["yaw"], -PI, PI) / dt
+	V["p"] = f.position
+	V["v"] = vel
+	V["yaw"] = f.yaw
+	var libre: bool = f.on_ground and f.dash == null and not f.st in ["aire", "down", "stun", "broken", "cast"] and not f.dead
+	var fw := f.fwd()
+	var rt := Vector3(-fw.z, 0, fw.x)
+	var sp := minf(vel.length(), 8.0)
+	# inclinacion: adelante al arrancar, atras al frenar; hacia dentro en las curvas
+	var lf := clampf(acc.dot(fw) * 0.012 + sp * 0.012, -0.1, 0.16) if libre else 0.0
+	var ll := clampf(-giro * sp * 0.018 + acc.dot(rt) * 0.006, -0.16, 0.16) if libre else 0.0
+	V["lf"] = lerpf(V["lf"], lf, minf(1.0, dt * 6.0))
+	V["ll"] = lerpf(V["ll"], ll, minf(1.0, dt * 6.0))
+	# mirada
+	var obj = LK()
+	if obj == null:
+		var bd := 9.0
+		for o in rivales(f):
+			var d: Vector3 = o.position - f.position
+			var dl := flat(d).length()
+			if dl < bd and flat(d).normalized().dot(fw) > 0.2:
+				bd = dl
+				obj = o
+	var my := 0.0
+	var mp := 0.0
+	if obj != null and libre:
+		var d2: Vector3 = (obj.position + Vector3(0, 1.4, 0)) - (f.position + Vector3(0, 1.6, 0))
+		var fl := flat(d2)
+		my = clampf(atan2(fl.dot(rt), fl.dot(fw)), -1.0, 1.0)
+		mp = clampf(atan2(d2.y, maxf(0.5, fl.length())), -0.35, 0.3)
+	V["my"] = lerpf(V["my"], my, minf(1.0, dt * 5.0))
+	V["mp"] = lerpf(V["mp"], mp, minf(1.0, dt * 5.0))
+	var gir := func(bi: int, B: Basis) -> void:
+		if bi < 0:
+			return
+		var g: Transform3D = sk.get_bone_global_pose(bi)
+		var par: Basis = sk.get_bone_global_pose(sk.get_bone_parent(bi)).basis.orthonormalized()
+		var nb: Basis = B * g.basis.orthonormalized()
+		sk.set_bone_pose_rotation(bi, (par.inverse() * nb).get_rotation_quaternion())
+		sk.force_update_bone_child_transform(bi)
+	# los ejes se toman en el espacio del esqueleto (el modelo ya mira hacia delante)
+	var inv: Basis = sk.global_transform.basis.orthonormalized().inverse()
+	var eF: Vector3 = (inv * rt).normalized()
+	var eL: Vector3 = (inv * fw).normalized()
+	var eU: Vector3 = (inv * Vector3.UP).normalized()
+	for e in [["Spine", 0.5], ["Spine1", 0.5]]:
+		var q := Basis(eF, -float(V["lf"]) * e[1]) * Basis(eL, float(V["ll"]) * e[1])
+		gir.call(int(V[e[0]]), q)
+	for e in [["Neck", 0.4], ["Head", 0.6]]:
+		var q2 := Basis(eU, -float(V["my"]) * e[1]) * Basis(eF, float(V["mp"]) * e[1])
+		gir.call(int(V[e[0]]), q2)
 
 func _flinch(f: C2Luchador, dt: float) -> void:
 	var F = f.flinch
