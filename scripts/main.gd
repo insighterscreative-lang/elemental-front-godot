@@ -576,6 +576,37 @@ func _vigila(dt: float) -> void:
 			print("QUIETO ", e.unit_name, " ", e.get("uk"), " pos=", p, " stun=", e.stun, " anim=", e.model.cur if e.model else "", " playing=", e.model.player.is_playing() if e.model and e.model.player else false, " activo=", e.model.player.active if e.model and e.model.player else false, " gem_st=", x.st if x else "-", " gem_y=", x.position.y if x else 0.0, " manda=", pt._manda(x) if x else false, " dist=", player.global_position.distance_to(p), " perch=", e.get("perch"))
 var _ad_f := 0
 var _ad_st := 0
+var _pd_g := 0.0
+## Prueba: bloquea justo antes de cada golpe enemigo (parada perfecta) y contraataca
+func _parry_demo(dt: float) -> void:
+	var C = c2
+	var mejor = null
+	var bd := 99.0
+	for e in enemies:
+		if is_instance_valid(e) and e.alive:
+			var dd: float = e.global_position.distance_to(player.global_position)
+			if dd < bd:
+				bd = dd
+				mejor = e
+	if mejor == null:
+		return
+	var v: Vector3 = mejor.global_position - C.P.position
+	C.cam_yaw = lerp_angle(C.cam_yaw, atan2(v.x, v.z), minf(1.0, dt * 6.0))
+	if _pd_g > 0.0:
+		_pd_g -= dt
+		if _pd_g <= 0.0:
+			C.red_act("g", [false])
+			C.lmb_q = 0.3
+		return
+	for e in enemies:
+		if not is_instance_valid(e) or not e.alive or e.atk.is_empty():
+			continue
+		var h := float(e.atk["step"].get("hit", 0.15))
+		var tti := float(e.atk["w"]) + h if float(e.atk.get("w", 0.0)) > 0.0 else h - float(e.atk["t"])
+		if tti > 0.0 and tti < 0.13 and e.global_position.distance_to(player.global_position) < 4.0:
+			C.red_act("g", [true])
+			_pd_g = 0.5
+			return
 ## Prueba grabada: oleada 12 de la Horda contra rayo, con el aviso, el equipo y los portadores
 func _adapta_demo(dt: float) -> void:
 	_ad_t += dt
@@ -597,12 +628,15 @@ func _adapta_demo(dt: float) -> void:
 		next_wave()
 		wave_state = "active"
 		var fw := Vector3(sin(cam.yaw), 0, cos(cam.yaw)) if "yaw" in cam else Vector3(0, 0, -1)
-		for i in 6:
+		var npar := 2 if OS.get_environment("PARRY") != "" else 6
+		for i in npar:
 			if spawn_q.is_empty():
 				break
 			var k: String = spawn_q.pop_front()
 			var off := Vector3((i - 2.5) * 1.8, 0, 0)
-			spawn_enemy(k, player.global_position + fw * (9.0 + (i % 2) * 2.0) + off)
+			if npar == 2:
+				off = Vector3((i - 0.5) * 2.5, 0, 0)
+			spawn_enemy(k, player.global_position + fw * ((4.0 if npar == 2 else 9.0) + (i % 2) * 2.0) + off)
 		_ad_st = 2
 		_ad_t = 0.0
 		return
@@ -623,6 +657,8 @@ func _adapta_demo(dt: float) -> void:
 					po += 1 if e.has_meta("porta") else 0
 			print("ADAPTA enemigos=", ne, " equipados=", eq, " portadores=", po, " txt=", _adapta_txt)
 		_ad_f += 1
+		if OS.get_environment("PARRY") != "" and c2:
+			_parry_demo(dt)
 		_vigila(dt)
 		if _ad_t > float(OS.get_environment("AD_T") if OS.get_environment("AD_T") != "" else "18"):
 			get_tree().quit()

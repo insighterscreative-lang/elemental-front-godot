@@ -589,11 +589,54 @@ func ring_tick() -> void:
 	elif tti > -0.03:
 		if tti <= win:
 			_ring_m.set_shader_parameter("uSt", 2.0)
+			if not atk.is_empty() and not atk.get("brillo", false):
+				atk["brillo"] = true
+				_destello()
 		else:
 			_ring_m.set_shader_parameter("uSt", 1.0)
 			_ring_m.set_shader_parameter("uProg", clampf(1.0 - (tti - win) / maxf(0.05, tot - win), 0.0, 1.0))
 	else:
 		_ring_m.set_shader_parameter("uSt", 0.0)
+
+
+## Destello naranja en el arma justo antes de golpear: el momento de hacer la parada
+func _destello() -> void:
+	var host: Node3D = self
+	var off := Vector3(0, 1.45, 0.45)
+	if model and is_instance_valid(model.weapon_r) and model.weapon_r.is_inside_tree():
+		host = model.weapon_r
+		off = Vector3.ZERO
+	var g := Node3D.new()
+	host.add_child(g)
+	g.position = off
+	var mt := StandardMaterial3D.new()
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mt.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mt.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mt.no_depth_test = true
+	mt.albedo_color = Color(1.0, 0.62, 0.18)
+	for r in [0.0, 90.0, 45.0, 135.0]:
+		var mi := MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2(0.06, 0.7) if r < 40.0 or (r > 80.0 and r < 100.0) else Vector2(0.04, 0.36)
+		mi.mesh = q
+		mi.material_override = mt
+		mi.rotation_degrees = Vector3(0, 0, r)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		g.add_child(mi)
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.55, 0.15)
+	l.light_energy = 2.5
+	l.omni_range = 2.2
+	g.add_child(l)
+	g.scale = Vector3.ONE * 0.2
+	var tw := g.create_tween()
+	tw.tween_property(g, "scale", Vector3.ONE * 1.15, 0.09)
+	tw.tween_property(g, "scale", Vector3.ONE * 0.6, 0.18)
+	tw.parallel().tween_property(mt, "albedo_color:a", 0.0, 0.18)
+	tw.parallel().tween_property(l, "light_energy", 0.0, 0.18)
+	tw.tween_callback(g.queue_free)
 
 
 var mx_d := 0.0

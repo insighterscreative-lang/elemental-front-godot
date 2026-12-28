@@ -282,17 +282,33 @@ func recibir(amount: float, from: Vector3, src, o: Dictionary) -> void:
 	var dot: bool = o.get("dot", false)
 	if P.guard and de_frente and not dot:
 		if C.t_now - P.g_set_t <= 0.25 and src != null and is_instance_valid(src) and src.get("stun") != null:
-			src.stun = maxf(float(src.stun), 1.2)
+			# parada perfecta: el atacante rebota y queda aturdido, abierto a tu golpe
+			src.stun = maxf(float(src.stun), 1.6)
 			if src.get("atk") != null:
 				src.atk = {}
+			if src.get("vel") != null and v.length() > 0.01:
+				src.vel += v.normalized() * 7.5
 			C.ganar_en(P, 15)
 			C.evento("PARADA PERFECTA", Color("9ff3df"))
-			C.chispa(P.position + Vector3(0, 1.3, 0) + P.fwd() * 0.5, Color("bff5ff"), 1.6)
+			var pc: Vector3 = P.position + Vector3(0, 1.3, 0) + v.normalized() * 0.55
+			C.chispa(pc, Color("ffb347"), 2.4)
+			C.chispa(pc, Color("bff5ff"), 1.4)
+			C.parar(0.12)
+			C.shake(0.25)
+			P.counter = 1.0
 			Sfx.play("block")
+			Sfx.play("block", 3.0)
 			return
 		P.g_hp -= d * 2.2
 		C.romper_si_hace(P)
-		C.chispa(P.position + Vector3(0, 1.3, 0) + P.fwd() * 0.5, Color("ffd9a0"), 1.0)
+		C.chispa(P.position + Vector3(0, 1.3, 0) + v.normalized() * 0.55, Color("ffd9a0"), 1.4)
+		# el golpe rebota: el atacante retrocede un poco y tu cedes un paso
+		if src != null and is_instance_valid(src) and src.get("vel") != null and v.length() > 0.01:
+			src.vel += v.normalized() * 3.0
+		if v.length() > 0.01:
+			P.vel -= v.normalized() * 2.2
+		C.parar(0.04)
+		C.shake(0.08)
 		Sfx.play("block")
 		if P.g_hp > 0.0:
 			P.hp -= d * 0.15
