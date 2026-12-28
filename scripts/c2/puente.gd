@@ -246,7 +246,7 @@ func _tras_tick() -> void:
 			var cuerpo: bool = C.P.atk != null
 			if cuerpo and f.has_meta("roto"):
 				# golpe mortal: postura rota y le das con el arma
-				pend *= 3.0
+				pend *= 1.5
 				f.remove_meta("roto")
 				f.tambaleo = 0.0
 				C.chispa(f.global_position + Vector3(0, 1.3, 0), Color("ff2a10"), 2.6)
