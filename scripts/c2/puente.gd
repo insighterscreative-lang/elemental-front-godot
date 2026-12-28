@@ -243,6 +243,17 @@ func _tras_tick() -> void:
 				Fx.burst(G, f.global_position + Vector3(0, 1.4, 0), dc["col"], 6, 3.0, 0.3)
 		# se manda junto (las quemaduras van poco a poco: no llenar de ceros)
 		if f.alive and (pend >= 3.0 or (x.dead and pend > 0.0)):
+			var cuerpo: bool = C.P.atk != null
+			if cuerpo and f.has_meta("roto"):
+				# golpe mortal: postura rota y le das con el arma
+				pend *= 3.0
+				f.remove_meta("roto")
+				f.tambaleo = 0.0
+				C.chispa(f.global_position + Vector3(0, 1.3, 0), Color("ff2a10"), 2.6)
+				C.parar(0.16)
+				C.shake(0.3)
+			elif cuerpo and f.has_method("sumar_postura"):
+				f.sumar_postura(pend * 0.35)
 			f.hit(pend, {"src_node": G.player, "color": C2Modelo.COL[C.P.el], "src": "melee" if C.P.atk != null else "hab"})
 			pend = 0.0
 		if x.dead and is_instance_valid(f) and f.alive:
@@ -282,19 +293,25 @@ func recibir(amount: float, from: Vector3, src, o: Dictionary) -> void:
 	var dot: bool = o.get("dot", false)
 	if P.guard and de_frente and not dot:
 		if C.t_now - P.g_set_t <= 0.25 and src != null and is_instance_valid(src) and src.get("stun") != null:
-			# parada perfecta: el atacante rebota y queda aturdido, abierto a tu golpe
-			src.stun = maxf(float(src.stun), 1.6)
+			# parada perfecta (estilo Sekiro): tambaleo corto, queda a tu alcance y sube su postura
+			var rota := false
+			if src.has_method("sumar_postura"):
+				rota = src.sumar_postura(34.0)
+			if not rota:
+				src.stun = maxf(float(src.stun), 0.6)
+				if src.get("tambaleo") != null:
+					src.tambaleo = maxf(float(src.tambaleo), 0.6)
 			if src.get("atk") != null:
 				src.atk = {}
 			if src.get("vel") != null and v.length() > 0.01:
-				src.vel += v.normalized() * 7.5
+				src.vel += v.normalized() * 1.2
 			C.ganar_en(P, 15)
 			C.evento("PARADA PERFECTA", Color("9ff3df"))
 			var pc: Vector3 = P.position + Vector3(0, 1.3, 0) + v.normalized() * 0.55
 			C.chispa(pc, Color("ffb347"), 2.4)
 			C.chispa(pc, Color("bff5ff"), 1.4)
-			C.parar(0.12)
-			C.shake(0.25)
+			C.parar(0.18 if rota else 0.08)
+			C.shake(0.3 if rota else 0.18)
 			P.counter = 1.0
 			Sfx.play("block")
 			Sfx.play("block", 3.0)
@@ -304,9 +321,9 @@ func recibir(amount: float, from: Vector3, src, o: Dictionary) -> void:
 		C.chispa(P.position + Vector3(0, 1.3, 0) + v.normalized() * 0.55, Color("ffd9a0"), 1.4)
 		# el golpe rebota: el atacante retrocede un poco y tu cedes un paso
 		if src != null and is_instance_valid(src) and src.get("vel") != null and v.length() > 0.01:
-			src.vel += v.normalized() * 3.0
+			src.vel += v.normalized() * 0.8
 		if v.length() > 0.01:
-			P.vel -= v.normalized() * 2.2
+			P.vel -= v.normalized() * 0.8
 		C.parar(0.04)
 		C.shake(0.08)
 		Sfx.play("block")

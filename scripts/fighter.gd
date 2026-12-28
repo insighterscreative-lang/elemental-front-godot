@@ -29,6 +29,10 @@ var perch := {}
 var vy := 0.0
 var air := false
 var stun := 0.0
+## Postura (estilo Sekiro): sube con tus paradas perfectas y tus golpes; llena = rota
+var postura := 0.0
+var post_t := 0.0
+var tambaleo := 0.0
 var slow := 0.0
 var mark := 0.0
 var burn := 0.0
@@ -599,8 +603,23 @@ func ring_tick() -> void:
 		_ring_m.set_shader_parameter("uSt", 0.0)
 
 
+## Sube la postura; si se llena, se rompe: queda tambaleando y expuesto a un golpe mortal
+func sumar_postura(v: float) -> bool:
+	postura += v * (0.5 if is_boss else 1.0)
+	post_t = 0.0
+	if postura >= 100.0:
+		postura = 0.0
+		stun = maxf(stun, 2.2)
+		tambaleo = 2.2
+		atk = {}
+		set_meta("roto", true)
+		_destello(Color(1.0, 0.12, 0.08))
+		return true
+	return false
+
+
 ## Destello naranja en el arma justo antes de golpear: el momento de hacer la parada
-func _destello() -> void:
+func _destello(col := Color(1.0, 0.62, 0.18)) -> void:
 	var host: Node3D = self
 	var off := Vector3(0, 1.45, 0.45)
 	if model and is_instance_valid(model.weapon_r) and model.weapon_r.is_inside_tree():
@@ -615,7 +634,7 @@ func _destello() -> void:
 	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mt.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	mt.no_depth_test = true
-	mt.albedo_color = Color(1.0, 0.62, 0.18)
+	mt.albedo_color = col
 	for r in [0.0, 90.0, 45.0, 135.0]:
 		var mi := MeshInstance3D.new()
 		var q := QuadMesh.new()
@@ -626,7 +645,7 @@ func _destello() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		g.add_child(mi)
 	var l := OmniLight3D.new()
-	l.light_color = Color(1.0, 0.55, 0.15)
+	l.light_color = col
 	l.light_energy = 2.5
 	l.omni_range = 2.2
 	g.add_child(l)
@@ -864,6 +883,14 @@ func tick(dt: float, target, _others: Array) -> void:
 	_bar.scale.x = maxf(0.001, hp / max_hp)
 	for k in ["guard_t", "combo_t", "think", "strafe_t", "dash_cd", "abil_cd", "stun", "slow", "mark", "root_t", "launch_t", "cd_q", "cd_e", "ult_t"]:
 		set(k, float(get(k)) - dt)
+	post_t += dt
+	if post_t > 1.5:
+		postura = maxf(0.0, postura - 18.0 * dt)
+	if tambaleo > 0.0:
+		tambaleo -= dt
+		if tambaleo <= 0.0:
+			if has_meta("roto"):
+				remove_meta("roto")
 	if game.abk:
 		game.abk.tick_status(self, dt)
 	stam = minf(100.0, stam + (0.0 if float(sx.get("noRegen", 0.0)) > 0.0 else 14.0) * dt)
@@ -2685,6 +2712,8 @@ func _sync(_dt: float) -> void:
 		var u: float = Time.get_ticks_msec() / 1000.0 - _blk_hit
 		var bt: float = float(v[0]) + (float(v[1]) - float(v[0])) * sin(PI * u / float(v[2])) if u < float(v[2]) else float(v[0])
 		model.drive("block", bt)
+	elif tambaleo > 0.0 and model.has_anim("hit"):
+		model.play("hit", 0.08)
 	elif vel.length() > 0.5:
 		model.play("run", 0.18, clampf(vel.length() / 6.4, 0.6, 1.4))
 	else:

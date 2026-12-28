@@ -53,6 +53,7 @@ var fijo := false
 var cerca := false
 var cam: Camera3D
 var cam_yaw := PI
+var demo_vista = null  # prueba grabada: [posicion, punto al que mira] de la camara
 var cam_pitch := 0.12
 var cam_lado := 1.0
 var cam_mira = null
@@ -2158,6 +2159,9 @@ func camara(dt: float) -> void:
 	var off := der * 0.4
 	var p := piv - dir * D + off
 	var mira := piv + dir * 30.0 + off
+	if demo_vista != null:
+		p = demo_vista[0]
+		mira = demo_vista[1]
 	if forc != null and P in forc["p"]:
 		var Fc: Dictionary = forc
 		var mm: Vector3 = Fc["c"] + Fc["d"] * (Fc["vis"] * 0.75)

@@ -577,6 +577,9 @@ func _vigila(dt: float) -> void:
 var _ad_f := 0
 var _ad_st := 0
 var _pd_g := 0.0
+var _pd_atk := 0
+var _pd_n := 0
+var _pd_cam := Vector3.ZERO
 ## Prueba: bloquea justo antes de cada golpe enemigo (parada perfecta) y contraataca
 func _parry_demo(dt: float) -> void:
 	var C = c2
@@ -589,15 +592,36 @@ func _parry_demo(dt: float) -> void:
 				bd = dd
 				mejor = e
 	if mejor == null:
+		_pd_n += 1
+		if _pd_n % 60 == 0 and spawn_q.is_empty():
+			next_wave()
+			for i in 1:
+				if spawn_q.is_empty():
+					break
+				var k: String = spawn_q.pop_front()
+				spawn_enemy(k, player.global_position + Vector3(sin(C.cam_yaw), 0, cos(C.cam_yaw)) * 4.0)
+			spawn_q = []
 		return
 	var v: Vector3 = mejor.global_position - C.P.position
-	C.cam_yaw = lerp_angle(C.cam_yaw, atan2(v.x, v.z), minf(1.0, dt * 6.0))
+	C.cam_yaw = lerp_angle(C.cam_yaw, atan2(v.x, v.z), minf(1.0, dt * 8.0))
+	# camara de lado, para ver el choque de armas
+	var mid: Vector3 = (C.P.position + mejor.global_position) * 0.5 + Vector3(0, 1.1, 0)
+	var lado := Vector3(-v.z, 0, v.x).normalized()
+	var cp: Vector3 = mid + lado * 4.6 + Vector3(0, 0.7, 0)
+	_pd_cam = cp if _pd_cam == Vector3.ZERO else _pd_cam.lerp(cp, minf(1.0, dt * 3.0))
+	C.demo_vista = [_pd_cam, mid]
+	# acercarse si se aleja
+	if v.length() > 2.6 and C.P.atk == null and not C.P.guard:
+		C.P.position += v.normalized() * dt * 3.0
 	if _pd_g > 0.0:
 		_pd_g -= dt
 		if _pd_g <= 0.0:
 			C.red_act("g", [false])
-			C.lmb_q = 0.3
+			_pd_atk = 2
 		return
+	if _pd_atk > 0 and C.P.atk == null:
+		C.lmb_q = 0.3
+		_pd_atk -= 1
 	for e in enemies:
 		if not is_instance_valid(e) or not e.alive or e.atk.is_empty():
 			continue
@@ -605,7 +629,8 @@ func _parry_demo(dt: float) -> void:
 		var tti := float(e.atk["w"]) + h if float(e.atk.get("w", 0.0)) > 0.0 else h - float(e.atk["t"])
 		if tti > 0.0 and tti < 0.13 and e.global_position.distance_to(player.global_position) < 4.0:
 			C.red_act("g", [true])
-			_pd_g = 0.5
+			_pd_atk = 0
+			_pd_g = 0.22
 			return
 ## Prueba grabada: oleada 12 de la Horda contra rayo, con el aviso, el equipo y los portadores
 func _adapta_demo(dt: float) -> void:
@@ -628,7 +653,7 @@ func _adapta_demo(dt: float) -> void:
 		next_wave()
 		wave_state = "active"
 		var fw := Vector3(sin(cam.yaw), 0, cos(cam.yaw)) if "yaw" in cam else Vector3(0, 0, -1)
-		var npar := 2 if OS.get_environment("PARRY") != "" else 6
+		var npar := 1 if OS.get_environment("PARRY") != "" else 6
 		for i in npar:
 			if spawn_q.is_empty():
 				break
@@ -637,6 +662,8 @@ func _adapta_demo(dt: float) -> void:
 			if npar == 2:
 				off = Vector3((i - 0.5) * 2.5, 0, 0)
 			spawn_enemy(k, player.global_position + fw * ((4.0 if npar == 2 else 9.0) + (i % 2) * 2.0) + off)
+		if npar == 1:
+			spawn_q = []
 		_ad_st = 2
 		_ad_t = 0.0
 		return
