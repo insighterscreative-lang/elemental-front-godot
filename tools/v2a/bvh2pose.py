@@ -64,7 +64,7 @@ while t < end:
         fb = g(P, f) if f in idx else g(P, s + 'Hand')
         pts[d] = fb; pts[e] = fb
     for s, a, b, cc, d in (('Left', 23, 25, 27, 31), ('Right', 24, 26, 28, 32)):
-        pts[a] = g(P, s + 'UpLeg'); pts[b] = g(P, s + 'Leg'); pts[cc] = g(P, s + 'Foot'); pts[d] = g(P, s + 'ToeBase_End') if s + 'ToeBase_End' in idx else g(P, s + 'ToeBase')
+        pts[a] = g(P, s + 'UpLeg'); pts[b] = g(P, s + 'Leg'); pts[cc] = g(P, s + 'Foot'); pts[d] = g(P, s + 'ToeBase')
     for k in range(33):
         if pts[k] is None: pts[k] = hm
     # al formato de MediaPipe que espera tv2a: (x, -y, -z)
@@ -77,6 +77,14 @@ while t < end:
     RA.append(float(hy)); PIE.append(float(pie))
     t += paso
 suelo = float(np.percentile(PIE, 3)) if PIE else 0.0
+# que el movimiento empiece mirando a la camara: se gira todo alrededor del eje vertical
+w0 = np.array(W[0]); lat = (w0[23, :3] - w0[24, :3]) + (w0[11, :3] - w0[12, :3])
+ang = np.arctan2(-lat[2], lat[0])
+c, s_ = np.cos(ang), np.sin(ang)
+for f in W:
+    for q in f:
+        x, z = q[0], q[2]
+        q[0] = c * x - s_ * z; q[2] = s_ * x + c * z
 RA = [(h - suelo) / hip0 for h in RA]
 json.dump({'fps': fps, 'W': 640, 'H': 360, 'w': W, 'raiz': RA}, open(out, 'w'))
 print('ok', len(W), 'cuadros', 'hip0', hip0)

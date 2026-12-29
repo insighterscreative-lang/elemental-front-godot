@@ -90,6 +90,26 @@ func _poner(n: String, G: Basis) -> void:
 	sk.set_bone_pose_rotation(i, (pg.inverse() * G).get_rotation_quaternion())
 	sk.force_update_all_bone_transforms()
 
+var latPie := {}
+
+## gira el pie sobre su eje para que la planta quede de plano (sin que el pie se tuerza de costado)
+func _planta(s: String) -> void:
+	var n := s + "Foot"
+	if B[n] < 0 or B[s + "ToeBase"] < 0 or not latPie.has(s):
+		return
+	var g := _gp(n).basis.orthonormalized()
+	var D := (_gp(s + "ToeBase").origin - _gp(n).origin).normalized()
+	var Lc: Vector3 = (g * latPie[s]).normalized()
+	var Ld := Vector3.UP.cross(D)
+	if Ld.length() < 0.2:
+		return
+	Ld = Ld.normalized()
+	if Ld.dot(Lc) < 0.0:
+		Ld = -Ld
+	Lc = (Lc - D * Lc.dot(D)).normalized()
+	var a := Lc.signed_angle_to(Ld, D)
+	_girar(n, Basis(D, a))
+
 ## apunta el hueso n para que su hijo h quede en la direccion D
 func _apuntar(n: String, h: String, D: Vector3) -> void:
 	if B[n] < 0 or B[h] < 0 or D.length() < 1e-5:
@@ -128,6 +148,9 @@ func _construir(Wf: Array) -> void:
 	var rHip := _base(_gp("LeftUpLeg").origin - _gp("RightUpLeg").origin, Vector3.UP)
 	var rPe := _base(_gp("LeftArm").origin - _gp("RightArm").origin, Vector3.UP)
 	var rCab := _base(_gp("LeftArm").origin - _gp("RightArm").origin, Vector3.UP)
+	for sd in ["Left", "Right"]:
+		if B[sd + "Foot"] >= 0:
+			latPie[sd] = (_gp(sd + "Foot").basis.orthonormalized().inverse() * Vector3(1, 0, 0)).normalized()
 	gN0 = _gp("Neck").basis.orthonormalized()
 	gH0 = _gp("Head").basis.orthonormalized()
 	var inv := sk.global_transform.basis.orthonormalized().inverse()
@@ -180,6 +203,7 @@ func _construir(Wf: Array) -> void:
 			_apuntar(s + "UpLeg", s + "Leg", P.call(L[2]) - P.call(L[1]))
 			_apuntar(s + "Leg", s + "Foot", P.call(L[3]) - P.call(L[2]))
 			_apuntar(s + "Foot", s + "ToeBase", P.call(L[4]) - P.call(L[3]))
+			_planta(s)
 		# altura: el pie mas bajo queda en el suelo
 		var bajo: float = minf(minf(_gp("LeftToeBase").origin.y, _gp("LeftFoot").origin.y), minf(_gp("RightToeBase").origin.y, _gp("RightFoot").origin.y))
 		var dy := suelo0 - bajo
