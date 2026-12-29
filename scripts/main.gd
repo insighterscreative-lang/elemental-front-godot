@@ -543,6 +543,8 @@ func _process(dt: float) -> void:
 			else:
 				for i in range(1, hud.sim_speed):
 					_tick_play(dt)
+	if duel_spect and Game.sel_mode == "duelo" and state != "menu" and wave_state == "c2" and Game.adapta_dir == "":
+		_cam_lateral(dt)
 	if Game.autotest:
 		_autotest(dt)
 	elif Game.shots_dir != "":
@@ -635,6 +637,9 @@ func _parry_demo(dt: float) -> void:
 ## Prueba grabada: oleada 12 de la Horda contra rayo, con el aviso, el equipo y los portadores
 func _adapta_demo(dt: float) -> void:
 	_ad_t += dt
+	if OS.get_environment("BOTS") != "":
+		_bots_demo(dt)
+		return
 	if _ad_st == 0 and _ad_t > 7.0:
 		Game.sel_mode = "oleadas"
 		Game.sel_fac = "horda"
@@ -688,6 +693,59 @@ func _adapta_demo(dt: float) -> void:
 			_parry_demo(dt)
 		_vigila(dt)
 		if _ad_t > float(OS.get_environment("AD_T") if OS.get_environment("AD_T") != "" else "18"):
+			get_tree().quit()
+
+
+## Observar: camara de lado, cerca de los dos luchadores
+func _cam_lateral(dt: float) -> void:
+	if c2 == null or c2.P == null or c2.EN.is_empty():
+		return
+	var R = null
+	var bd := 1e9
+	for e in c2.EN:
+		if not e.dead and e.position.distance_to(c2.P.position) < bd:
+			bd = e.position.distance_to(c2.P.position)
+			R = e
+	if R == null:
+		R = c2.EN[0]
+	var v: Vector3 = R.position - c2.P.position
+	v.y = 0.0
+	var mid: Vector3 = (c2.P.position + R.position) * 0.5 + Vector3(0, 1.0, 0)
+	var lado := Vector3(-v.z, 0, v.x).normalized() if v.length() > 0.1 else Vector3.RIGHT
+	if _pd_cam != Vector3.ZERO and lado.dot((_pd_cam - mid).normalized()) < 0.0:
+		lado = -lado
+	var dist := clampf(3.4 + v.length() * 0.75, 4.2, 11.0)
+	var cp: Vector3 = mid + lado * dist + Vector3(0, 0.9, 0)
+	_pd_cam = cp if _pd_cam == Vector3.ZERO else _pd_cam.lerp(cp, minf(1.0, dt * 2.5))
+	c2.demo_vista = [_pd_cam, mid]
+
+
+## Prueba grabada: duelo de dos bots con espada, camara cerca
+func _bots_demo(dt: float) -> void:
+	if _ad_st == 0 and _ad_t > 5.0:
+		Game.sel_mode = "duelo"
+		Game.sel_wp = "espada"
+		var els := OS.get_environment("BOTS").split(",")
+		if menu:
+			menu.opts["view"] = 1
+			menu.opts["size"] = 1
+			menu.opts["blue_sel"] = [[els[0], "espada"]]
+			menu.opts["riv_sel"] = [[els[1] if els.size() > 1 else els[0], "espada"]]
+		if nickp:
+			nickp.visible = false
+		start_game()
+		_ad_st = 1
+		_ad_t = 0.0
+		return
+	if _ad_st == 1:
+		_cam_lateral(dt)
+		if c2 and c2.hud:
+			c2.hud.visible = false
+		if hud:
+			hud.visible = false
+		if nickp:
+			nickp.visible = false
+		if _ad_t > float(OS.get_environment("AD_T") if OS.get_environment("AD_T") != "" else "60"):
 			get_tree().quit()
 
 
