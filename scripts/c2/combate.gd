@@ -2079,7 +2079,7 @@ func animar(f: C2Luchador, dt: float) -> void:
 	if not en_combate(f):
 		var corre := sp > 2.2
 		f.play("Aire_M_Correr" if corre else "Aire_M_Caminar", 0.2)
-		f.m.set_ts(clampf(sp / (3.4 if corre else 1.26), 0.75, 1.9 if corre else 1.4))
+		f.m.set_ts(clampf(sp / (3.38 if corre else 1.31), 0.75, 1.9 if corre else 1.4))
 		return
 	var fw := f.fwd()
 	var rt := Vector3(-fw.z, 0, fw.x)
@@ -2089,13 +2089,13 @@ func animar(f: C2Luchador, dt: float) -> void:
 	var base := 1.0
 	if sp > 3.5 and a > 0.5:
 		mn = "Correr"
-		base = 3.4
+		base = 3.38
 	elif absf(a) >= absf(b):
 		mn = "Adelante" if a > 0.0 else "Atras"
-		base = 1.26 if a > 0.0 else 1.06
+		base = 1.31 if a > 0.0 else 1.59
 	else:
 		mn = "Der" if b > 0.0 else "Izq"
-		base = 1.08
+		base = 0.59
 	var clip := "Aire_M_" + mn
 	if f.guard:
 		if mn != "Correr" and f.m.has("gw/GW_" + mn):
@@ -2109,12 +2109,12 @@ func animar(f: C2Luchador, dt: float) -> void:
 		# rapido: trote hacia adelante, retroceso y pasos laterales propios
 		if sp > 2.0 and mn == "Adelante":
 			clip = "Aire_M_Correr"
-			base = 3.4
+			base = 3.38
 		elif sp > 1.8 and mn != "Correr" and f.m.has("gw/CJ_" + mn):
 			clip = "gw/CJ_" + mn
-			base = 2.7
+			base = 3.7 if mn == "Atras" else 2.7
 		f.play(clip, 0.15)
-	f.m.set_ts(clampf(sp / base, 0.75, 1.9 if clip == "Aire_M_Correr" else 1.5))
+	f.m.set_ts(clampf(sp / base, 0.75, 2.2 if mn in ["Izq", "Der"] else (1.9 if clip == "Aire_M_Correr" else 1.5)))
 
 
 func separar() -> void:

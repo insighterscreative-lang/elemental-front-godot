@@ -45,6 +45,13 @@ func _ready():
 	if d.has("pieRest"):
 		pieRestD = d["pieRest"]
 	_construir(d["w"])
+	if OS.get_environment("GUARDAR") != "":
+		anim.loop_mode = Animation.LOOP_LINEAR
+		anim.length += 1.0 / fps
+		ResourceSaver.save(anim, OS.get_environment("GUARDAR"))
+		printerr("GUARDADO ", OS.get_environment("GUARDAR"), " largo ", anim.length, " cadera ", hipMed)
+		get_tree().quit()
+		return
 	var lib := AnimationLibrary.new()
 	lib.add_animation("v2a", anim)
 	m.ap.add_animation_library("v2a", lib)
@@ -81,6 +88,7 @@ var ZT := float(OS.get_environment("ZT")) if OS.get_environment("ZT") != "" else
 var raiz := []
 var pieA := []
 var pieOff := {}
+var hipMed := 0.0
 var pieRestD := {}
 var ANG := [0.0, 90.0]
 var NOM := ["frente", "lado"]
@@ -152,6 +160,7 @@ func _construir(Wf: Array) -> void:
 	var hip0 := sk.get_bone_pose_position(B["Hips"])
 	var suelo0: float = minf(_gp("LeftToeBase").origin.y, _gp("LeftFoot").origin.y)
 	var hipY0: float = _gp("Hips").origin.y
+	hipMed = (sk.global_transform * _gp("Hips").origin).y - (sk.global_transform * Vector3(0, suelo0, 0)).y
 	var rHip := _base(_gp("LeftUpLeg").origin - _gp("RightUpLeg").origin, Vector3.UP)
 	var rPe := _base(_gp("LeftArm").origin - _gp("RightArm").origin, Vector3.UP)
 	var rCab := _base(_gp("LeftArm").origin - _gp("RightArm").origin, Vector3.UP)

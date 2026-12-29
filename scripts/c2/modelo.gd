@@ -57,6 +57,7 @@ func setup(element: String, tinte := false) -> void:
 		var a := ap.get_animation(n)
 		a.loop_mode = Animation.LOOP_LINEAR if n in LOOPS else Animation.LOOP_NONE
 	_pasos_guardia()
+	_mocap_pasos()
 	_relajar_izq("Aire_M_Reposo")
 	_brazos_paso("Aire_M_Caminar")
 	up = AnimationPlayer.new()
@@ -99,6 +100,48 @@ static var _gw: AnimationLibrary
 
 
 ## caminar en guardia (piernas y cadera), hecho en Blender
+## Piernas y cadera de captura real (Carnegie Mellon y Ohio State) para desplazarse:
+## se cambian solo esos huesos; el torso y los brazos con la espada siguen siendo los del clip
+const MOCAP := {"Aire_M_Caminar": "Caminar", "Aire_M_Adelante": "Adelante", "Aire_M_Correr": "Correr", "Aire_M_Atras": "Atras", "Aire_M_Izq": "Izq", "Aire_M_Der": "Der", "gw/CJ_Atras": "CJ_Atras"}
+const PIERNAS := ["Hips", "LeftUpLeg", "LeftLeg", "LeftFoot", "LeftToeBase", "RightUpLeg", "RightLeg", "RightFoot", "RightToeBase"]
+
+func _mocap_pasos() -> void:
+	var nombres := {}
+	for h in PIERNAS:
+		var i := skel.find_bone(_hueso(h))
+		if i >= 0:
+			nombres[skel.get_bone_name(i)] = true
+	for clip in MOCAP:
+		var ruta := "res://assets/models/c2/mocap/%s.res" % MOCAP[clip]
+		if not ap.has_animation(clip) or not ResourceLoader.exists(ruta):
+			continue
+		var a := ap.get_animation(clip)
+		if a.has_meta("mocap"):
+			continue
+		a.set_meta("mocap", true)
+		var src: Animation = load(ruta)
+		var pre := str(a.track_get_path(0)).get_slice(":", 0)
+		var ratio := src.length / maxf(0.01, a.length)
+		for t in range(a.get_track_count() - 1, -1, -1):
+			if nombres.has(str(a.track_get_path(t)).get_slice(":", 1)):
+				a.remove_track(t)
+		# el resto del cuerpo se estira al largo del nuevo ciclo, para que siga en bucle
+		for t in a.get_track_count():
+			for k in range(a.track_get_key_count(t) - 1, -1, -1):
+				a.track_set_key_time(t, k, a.track_get_key_time(t, k) * ratio)
+		for t in src.get_track_count():
+			var hueso := str(src.track_get_path(t)).get_slice(":", 1)
+			if not nombres.has(hueso):
+				continue
+			var nt := a.add_track(src.track_get_type(t))
+			a.track_set_path(nt, NodePath(pre + ":" + hueso))
+			a.track_set_interpolation_type(nt, src.track_get_interpolation_type(t))
+			for k in src.track_get_key_count(t):
+				a.track_insert_key(nt, src.track_get_key_time(t, k), src.track_get_key_value(t, k))
+		a.length = src.length
+		a.loop_mode = Animation.LOOP_LINEAR
+
+
 func _pasos_guardia() -> void:
 	if not ResourceLoader.exists("res://assets/models/c2/guardia_pasos.res"):
 		return
