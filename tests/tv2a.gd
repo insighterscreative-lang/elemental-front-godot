@@ -8,6 +8,7 @@ var c: Camera3D
 var B := {}
 var anim: Animation
 var fps := 30.0
+var rfps := 30.0
 var nfr := 0
 var fi := 0
 var vista := 0
@@ -39,7 +40,8 @@ func _ready():
 	lib.add_animation("v2a", anim)
 	m.ap.add_animation_library("v2a", lib)
 	_exportar()
-	nfr = int(d["w"].size())
+	rfps = float(OS.get_environment("RFPS")) if OS.get_environment("RFPS") != "" else fps
+	nfr = int(floor(anim.length * rfps)) + 1
 
 ## puntos de MediaPipe en coordenadas del juego: el personaje mira a +Z (a la camara)
 func _p(f: Array, i: int) -> Vector3:
@@ -206,7 +208,7 @@ func _process(_dt):
 		return
 	if esp == 0:
 		m.ap.play("v2a/v2a", 0.0)
-		m.ap.seek(minf(float(fi) / fps, anim.length), true)
+		m.ap.seek(minf(float(fi) / rfps, anim.length), true)
 		sk.force_update_all_bone_transforms()
 		var ang := 0.0 if vista == 0 else 90.0
 		c.position = Vector3(sin(deg_to_rad(ang)), 0, cos(deg_to_rad(ang))) * 4.6 + Vector3(0, 1.1, 0)
