@@ -21,8 +21,11 @@ const HUESOS := ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head", "LeftShoul
 
 func _ready():
 	out = OS.get_environment("SALIDA")
-	DirAccess.make_dir_recursive_absolute(out + "/frente")
-	DirAccess.make_dir_recursive_absolute(out + "/lado")
+	if OS.get_environment("DIAG") != "":
+		ANG = [0.0, 90.0, 40.0]
+		NOM = ["frente", "lado", "diagonal"]
+	for nn in NOM:
+		DirAccess.make_dir_recursive_absolute(out + "/" + nn)
 	var env := WorldEnvironment.new(); env.environment = Environment.new(); env.environment.background_mode = Environment.BG_COLOR; env.environment.background_color = Color(0.13, 0.14, 0.17); env.environment.ambient_light_color = Color(0.7, 0.7, 0.75); env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; add_child(env)
 	var sun := DirectionalLight3D.new(); sun.rotation_degrees = Vector3(-50, 35, 0); sun.shadow_enabled = true; add_child(sun)
 	var fl := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(14, 14); fl.mesh = pm
@@ -35,6 +38,8 @@ func _ready():
 	c = Camera3D.new(); add_child(c); c.current = true; c.fov = 34.0
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(OS.get_environment("POSE")))
 	fps = float(d["fps"])
+	if d.has("raiz"):
+		raiz = d["raiz"]
 	_construir(d["w"])
 	var lib := AnimationLibrary.new()
 	lib.add_animation("v2a", anim)
@@ -68,7 +73,10 @@ func _girar(n: String, R: Basis) -> void:
 	sk.set_bone_pose_rotation(i, (pg.inverse() * (R * g)).get_rotation_quaternion())
 	sk.force_update_all_bone_transforms()
 
-var ZT := 0.5
+var ZT := float(OS.get_environment("ZT")) if OS.get_environment("ZT") != "" else 0.5
+var raiz := []
+var ANG := [0.0, 90.0]
+var NOM := ["frente", "lado"]
 var gN0 := Basis()
 var gH0 := Basis()
 
@@ -116,6 +124,7 @@ func _construir(Wf: Array) -> void:
 	sk.force_update_all_bone_transforms()
 	var hip0 := sk.get_bone_pose_position(B["Hips"])
 	var suelo0: float = minf(_gp("LeftToeBase").origin.y, _gp("LeftFoot").origin.y)
+	var hipY0: float = _gp("Hips").origin.y
 	var rHip := _base(_gp("LeftUpLeg").origin - _gp("RightUpLeg").origin, Vector3.UP)
 	var rPe := _base(_gp("LeftArm").origin - _gp("RightArm").origin, Vector3.UP)
 	var rCab := _base(_gp("LeftArm").origin - _gp("RightArm").origin, Vector3.UP)
@@ -173,7 +182,11 @@ func _construir(Wf: Array) -> void:
 			_apuntar(s + "Foot", s + "ToeBase", P.call(L[4]) - P.call(L[3]))
 		# altura: el pie mas bajo queda en el suelo
 		var bajo: float = minf(minf(_gp("LeftToeBase").origin.y, _gp("LeftFoot").origin.y), minf(_gp("RightToeBase").origin.y, _gp("RightFoot").origin.y))
-		var hp := hip0 + Vector3(0, suelo0 - bajo, 0) / maxf(0.001, sk.global_transform.basis.get_scale().y)
+		var dy := suelo0 - bajo
+		if not raiz.is_empty():
+			# captura real: la altura de la cadera viene de los datos (saltos, volteretas)
+			dy = suelo0 + float(raiz[mini(k, raiz.size() - 1)]) * (hipY0 - suelo0) - _gp("Hips").origin.y
+		var hp := hip0 + Vector3(0, dy, 0) / maxf(0.001, sk.global_transform.basis.get_scale().y)
 		var t := float(k) / fps
 		for n in tr:
 			anim.rotation_track_insert_key(tr[n], t, sk.get_bone_pose_rotation(B[n]))
@@ -202,7 +215,7 @@ func _exportar() -> void:
 	raiz.queue_free()
 
 func _process(_dt):
-	if vista >= 2:
+	if vista >= ANG.size():
 		printerr("V2A OK")
 		get_tree().quit()
 		return
@@ -210,7 +223,7 @@ func _process(_dt):
 		m.ap.play("v2a/v2a", 0.0)
 		m.ap.seek(minf(float(fi) / rfps, anim.length), true)
 		sk.force_update_all_bone_transforms()
-		var ang := 0.0 if vista == 0 else 90.0
+		var ang: float = ANG[vista]
 		c.position = Vector3(sin(deg_to_rad(ang)), 0, cos(deg_to_rad(ang))) * 4.6 + Vector3(0, 1.1, 0)
 		c.look_at(Vector3(0, 0.9, 0))
 		esp = 1
@@ -218,7 +231,7 @@ func _process(_dt):
 	esp += 1
 	if esp < 3:
 		return
-	get_viewport().get_texture().get_image().save_jpg("%s/%s/f_%05d.jpg" % [out, "frente" if vista == 0 else "lado", fi], 0.85)
+	get_viewport().get_texture().get_image().save_jpg("%s/%s/f_%05d.jpg" % [out, NOM[vista], fi], 0.85)
 	esp = 0
 	fi += 1
 	if fi >= nfr:
