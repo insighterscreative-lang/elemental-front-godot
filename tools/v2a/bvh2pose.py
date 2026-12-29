@@ -32,6 +32,13 @@ def R(ax, a):
     return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
 fps = 30.0; paso = 1.0 / fps
 idx = {j['n']: k for k, j in enumerate(J)}
+ALIAS = {'LeftArm': 'UpperArm_L', 'LeftForeArm': 'LowerArm_L', 'LeftHand': 'Hand_L', 'LeftFingerBase': 'Hand_L_End',
+         'RightArm': 'UpperArm_R', 'RightForeArm': 'LowerArm_R', 'RightHand': 'Hand_R', 'RightFingerBase': 'Hand_R_End',
+         'LeftUpLeg': 'UpperLeg_L', 'LeftLeg': 'LowerLeg_L', 'LeftFoot': 'Foot_L', 'LeftToeBase': 'Toes_L',
+         'RightUpLeg': 'UpperLeg_R', 'RightLeg': 'LowerLeg_R', 'RightFoot': 'Foot_R', 'RightToeBase': 'Toes_R'}
+for a, b in ALIAS.items():
+    if a not in idx and b in idx: idx[a] = idx[b]
+EJES_CABEZA = 'Neck1' in idx
 def fk(row):
     c = 0; G = [None] * len(J); P = [None] * len(J)
     for k, j in enumerate(J):
@@ -44,7 +51,7 @@ def fk(row):
         else: G[k] = G[j['p']] @ loc; P[k] = P[j['p']] + G[j['p']] @ t
     return P, G
 def g(P, n): return P[idx[n]]
-W = []; RA = []; PIE = []
+W = []; RA = []; PIE = []; PL = {'Left': [], 'Right': []}
 t = t0; end = min(nf * ft, t0 + dur)
 hip0 = None
 while t < end:
@@ -54,11 +61,15 @@ while t < end:
     lat = sl - sr; lat /= np.linalg.norm(lat)
     up = hd - g(P, 'Neck1') if 'Neck1' in idx else hd - g(P, 'Neck'); up /= np.linalg.norm(up)
     gh = G[idx['Head']]
-    latH = gh @ np.array([1.0, 0, 0]); fwH = gh @ np.array([0, 0, 1.0]); upH = gh @ np.array([0, 1.0, 0])
-    em = hd + upH * 1.2
+    if EJES_CABEZA:
+        latH = gh @ np.array([1.0, 0, 0]); fwH = gh @ np.array([0, 0, 1.0]); upH = gh @ np.array([0, 1.0, 0])
+    else:
+        upH = up; latH = lat - up * lat.dot(up); latH /= np.linalg.norm(latH); fwH = np.cross(latH, upH)
+    sc = np.linalg.norm(sl - sr) / 13.0
+    em = hd + upH * 1.2 * sc
     pts = [None] * 33
-    pts[0] = em + fwH * 1.0 - upH * 0.15
-    pts[7] = em + latH * 0.6; pts[8] = em - latH * 0.6
+    pts[0] = em + (fwH * 1.0 - upH * 0.15) * sc
+    pts[7] = em + latH * 0.6 * sc; pts[8] = em - latH * 0.6 * sc
     for s, a, b, cc, d, e, f in (('Left', 11, 13, 15, 19, 17, 'LeftFingerBase'), ('Right', 12, 14, 16, 20, 18, 'RightFingerBase')):
         pts[a] = g(P, s + 'Arm'); pts[b] = g(P, s + 'ForeArm'); pts[cc] = g(P, s + 'Hand')
         fb = g(P, f) if f in idx else g(P, s + 'Hand')
@@ -70,13 +81,14 @@ while t < end:
     # al formato de MediaPipe que espera tv2a: (x, -y, -z)
     W.append([[float(p[0]), float(-p[1]), float(-p[2]), 1.0] for p in pts])
     hy = hm[1]
-    if hip0 is None:
-        Pz, _ = fk(np.zeros(M.shape[1]))
-        hip0 = (g(Pz, 'LeftUpLeg')[1] + g(Pz, 'RightUpLeg')[1]) / 2 - min(g(Pz, 'LeftToeBase')[1], g(Pz, 'LeftFoot')[1])
+    for sd in ('Left', 'Right'):
+        v = g(P, sd + 'ToeBase') - g(P, sd + 'Foot')
+        PL[sd].append((g(P, sd + 'Foot')[1], float(np.degrees(np.arcsin(-v[1] / np.linalg.norm(v))))))
     pie = min(g(P, 'LeftToeBase')[1], g(P, 'RightToeBase')[1], g(P, 'LeftFoot')[1], g(P, 'RightFoot')[1])
     RA.append(float(hy)); PIE.append(float(pie))
     t += paso
 suelo = float(np.percentile(PIE, 3)) if PIE else 0.0
+hip0 = float(np.percentile(np.array(RA) - suelo, 90))
 # que el movimiento empiece mirando a la camara: se gira todo alrededor del eje vertical
 w0 = np.array(W[0]); lat = (w0[23, :3] - w0[24, :3]) + (w0[11, :3] - w0[12, :3])
 ang = np.arctan2(-lat[2], lat[0])
@@ -87,10 +99,10 @@ for f in W:
         q[0] = c * x - s_ * z; q[2] = s_ * x + c * z
 RA = [(h - suelo) / hip0 for h in RA]
 PI = [max(0.0, (q - suelo) / hip0) for q in PIE]
-Pz, _ = fk(np.zeros(M.shape[1]))
+# inclinacion del pie cuando esta apoyado: los cuadros en que el tobillo esta mas bajo
 PR = {}
 for sd in ('Left', 'Right'):
-    v = g(Pz, sd + 'ToeBase') - g(Pz, sd + 'Foot'); v = v / np.linalg.norm(v)
-    PR[sd] = float(np.degrees(np.arcsin(-v[1])))
+    L = sorted(PL[sd]); k = max(1, len(L) // 10)
+    PR[sd] = float(np.median([a for _, a in L[:k]]))
 json.dump({'fps': fps, 'pieRest': PR, 'W': 640, 'H': 360, 'w': W, 'raiz': RA, 'pie': PI}, open(out, 'w'))
-print('ok', len(W), 'cuadros', 'hip0', hip0)
+print('ok', len(W), 'cuadros', 'hip0', round(hip0, 2), 'pieRest', PR)

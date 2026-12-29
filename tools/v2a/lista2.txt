@@ -1,0 +1,32 @@
+bn_slash1|/home/claude/bandai/dataset/Bandai-Namco-Research-Motiondataset-1/data/dataset-1_slash_normal_001.bvh|Corte a dos manos 1|Bandai Namco
+bn_slash2|/home/claude/bandai/dataset/Bandai-Namco-Research-Motiondataset-1/data/dataset-1_slash_normal_002.bvh|Corte a dos manos 2|Bandai Namco
+bn_punch1|/home/claude/bandai/dataset/Bandai-Namco-Research-Motiondataset-1/data/dataset-1_punch_normal_001.bvh|Puñetazos 1|Bandai Namco
+bn_punch2|/home/claude/bandai/dataset/Bandai-Namco-Research-Motiondataset-1/data/dataset-1_punch_normal_002.bvh|Puñetazos 2|Bandai Namco
+bn_kick|/home/claude/bandai/dataset/Bandai-Namco-Research-Motiondataset-1/data/dataset-1_kick_normal_001.bvh|Patadas|Bandai Namco
+bn_dash|/home/claude/bandai/dataset/Bandai-Namco-Research-Motiondataset-1/data/dataset-1_dash_masculinity_001.bvh|Carrera rápida|Bandai Namco
+bn_run|/home/claude/bandai/dataset/Bandai-Namco-Research-Motiondataset-1/data/dataset-1_run_masculinity_001.bvh|Trote|Bandai Namco
+bn_walk|/home/claude/bandai/dataset/Bandai-Namco-Research-Motiondataset-1/data/dataset-1_walk_masculinity_001.bvh|Caminar firme|Bandai Namco
+bn_back|/home/claude/bandai/dataset/Bandai-Namco-Research-Motiondataset-1/data/dataset-1_walk-back_masculinity_001.bvh|Caminar hacia atrás|Bandai Namco
+bn_left|/home/claude/bandai/dataset/Bandai-Namco-Research-Motiondataset-1/data/dataset-1_walk-left_masculinity_001.bvh|Caminar a la izquierda|Bandai Namco
+bn_right|/home/claude/bandai/dataset/Bandai-Namco-Research-Motiondataset-1/data/dataset-1_walk-right_masculinity_001.bvh|Caminar a la derecha|Bandai Namco
+ac_ready|/home/claude/accad/m2/Male2_D1_StandToReady.bvh|Ponerse en guardia|Ohio State
+ac_adv|/home/claude/accad/m2/Male2_E3_Advance.bvh|Avanzar en guardia|Ohio State
+ac_ret|/home/claude/accad/m2/Male2_E5_Retreat.bvh|Retroceder en guardia|Ohio State
+ac_fadv|/home/claude/accad/m2/Male2_E7_SuperFastAdvance.bvh|Avance muy rápido|Ohio State
+ac_fret|/home/claude/accad/m2/Male2_E6_QuickRetreat.bvh|Retroceso rápido|Ohio State
+ac_ssl|/home/claude/accad/m2/Male2_E9_SideStepLeft.bvh|Paso lateral izquierda|Ohio State
+ac_ssr|/home/claude/accad/m2/Male2_E10_SideStepRight.bvh|Paso lateral derecha|Ohio State
+ac_qsl|/home/claude/accad/m2/Male2_C24_QuickSidestepLeft.bvh|Paso lateral rápido izquierda|Ohio State
+ac_qsr|/home/claude/accad/m2/Male2_C25_QuickSidestepRight.bvh|Paso lateral rápido derecha|Ohio State
+ac_dl|/home/claude/accad/m2/Male2_E19_DodgeLeft.bvh|Esquive izquierda|Ohio State
+ac_dr|/home/claude/accad/m2/Male2_E20_DodgeRight.bvh|Esquive derecha|Ohio State
+ac_duckl|/home/claude/accad/m2/Male2_E21_DuckLeft.bvh|Agacharse izquierda|Ohio State
+ac_duckr|/home/claude/accad/m2/Male2_E22_DuckRight.bvh|Agacharse derecha|Ohio State
+ac_bhigh|/home/claude/accad/m2/Male2_E17_BlockMiddleHigh.bvh|Bloqueo alto|Ohio State
+ac_bmid|/home/claude/accad/m2/Male2_E18_BlockMiddleLow.bvh|Bloqueo bajo|Ohio State
+ac_runb|/home/claude/accad/m2/Male2_C7_RunBackwards.bvh|Correr hacia atrás|Ohio State
+ac_run|/home/claude/accad/m2/Male2_C3_Run.bvh|Correr|Ohio State
+ac_walk|/home/claude/accad/m2/Male2_B3_Walk.bvh|Caminar|Ohio State
+ac_jump|/home/claude/accad/m2/Male2_C19_RunToJumpToWalk.bvh|Correr, saltar y caminar|Ohio State
+ac_crouch|/home/claude/accad/m2/Male2_A7_Crouch.bvh|Agacharse|Ohio State
+ac_spin|/home/claude/accad/m2/Male2_G4_SpinningBackKick.bvh|Patada giratoria|Ohio State
