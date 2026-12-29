@@ -86,5 +86,6 @@ for f in W:
         x, z = q[0], q[2]
         q[0] = c * x - s_ * z; q[2] = s_ * x + c * z
 RA = [(h - suelo) / hip0 for h in RA]
-json.dump({'fps': fps, 'W': 640, 'H': 360, 'w': W, 'raiz': RA}, open(out, 'w'))
+PI = [max(0.0, (q - suelo) / hip0) for q in PIE]
+json.dump({'fps': fps, 'W': 640, 'H': 360, 'w': W, 'raiz': RA, 'pie': PI}, open(out, 'w'))
 print('ok', len(W), 'cuadros', 'hip0', hip0)

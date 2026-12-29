@@ -40,6 +40,8 @@ func _ready():
 	fps = float(d["fps"])
 	if d.has("raiz"):
 		raiz = d["raiz"]
+	if d.has("pie"):
+		pieA = d["pie"]
 	_construir(d["w"])
 	var lib := AnimationLibrary.new()
 	lib.add_animation("v2a", anim)
@@ -75,6 +77,7 @@ func _girar(n: String, R: Basis) -> void:
 
 var ZT := float(OS.get_environment("ZT")) if OS.get_environment("ZT") != "" else 0.5
 var raiz := []
+var pieA := []
 var ANG := [0.0, 90.0]
 var NOM := ["frente", "lado"]
 var gN0 := Basis()
@@ -207,8 +210,10 @@ func _construir(Wf: Array) -> void:
 		# altura: el pie mas bajo queda en el suelo
 		var bajo: float = minf(minf(_gp("LeftToeBase").origin.y, _gp("LeftFoot").origin.y), minf(_gp("RightToeBase").origin.y, _gp("RightFoot").origin.y))
 		var dy := suelo0 - bajo
-		if not raiz.is_empty():
-			# captura real: la altura de la cadera viene de los datos (saltos, volteretas)
+		if not pieA.is_empty():
+			# captura real: el pie mas bajo queda a la altura que tenia en los datos (apoyado o en el aire)
+			dy = suelo0 + float(pieA[mini(k, pieA.size() - 1)]) * (hipY0 - suelo0) - bajo
+		elif not raiz.is_empty():
 			dy = suelo0 + float(raiz[mini(k, raiz.size() - 1)]) * (hipY0 - suelo0) - _gp("Hips").origin.y
 		var hp := hip0 + Vector3(0, dy, 0) / maxf(0.001, sk.global_transform.basis.get_scale().y)
 		var t := float(k) / fps
@@ -248,8 +253,12 @@ func _process(_dt):
 		m.ap.seek(minf(float(fi) / rfps, anim.length), true)
 		sk.force_update_all_bone_transforms()
 		var ang: float = ANG[vista]
-		c.position = Vector3(sin(deg_to_rad(ang)), 0, cos(deg_to_rad(ang))) * 4.6 + Vector3(0, 1.1, 0)
-		c.look_at(Vector3(0, 0.9, 0))
+		if OS.get_environment("PIES") != "":
+			c.position = Vector3(sin(deg_to_rad(ang)), 0, cos(deg_to_rad(ang))) * 1.7 + Vector3(0, 0.45, 0)
+			c.look_at(Vector3(0, 0.12, 0))
+		else:
+			c.position = Vector3(sin(deg_to_rad(ang)), 0, cos(deg_to_rad(ang))) * 4.6 + Vector3(0, 1.1, 0)
+			c.look_at(Vector3(0, 0.9, 0))
 		esp = 1
 		return
 	esp += 1
