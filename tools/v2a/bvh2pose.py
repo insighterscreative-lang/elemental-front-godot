@@ -87,5 +87,10 @@ for f in W:
         q[0] = c * x - s_ * z; q[2] = s_ * x + c * z
 RA = [(h - suelo) / hip0 for h in RA]
 PI = [max(0.0, (q - suelo) / hip0) for q in PIE]
-json.dump({'fps': fps, 'W': 640, 'H': 360, 'w': W, 'raiz': RA, 'pie': PI}, open(out, 'w'))
+Pz, _ = fk(np.zeros(M.shape[1]))
+PR = {}
+for sd in ('Left', 'Right'):
+    v = g(Pz, sd + 'ToeBase') - g(Pz, sd + 'Foot'); v = v / np.linalg.norm(v)
+    PR[sd] = float(np.degrees(np.arcsin(-v[1])))
+json.dump({'fps': fps, 'pieRest': PR, 'W': 640, 'H': 360, 'w': W, 'raiz': RA, 'pie': PI}, open(out, 'w'))
 print('ok', len(W), 'cuadros', 'hip0', hip0)

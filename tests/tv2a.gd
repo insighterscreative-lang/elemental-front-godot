@@ -42,6 +42,8 @@ func _ready():
 		raiz = d["raiz"]
 	if d.has("pie"):
 		pieA = d["pie"]
+	if d.has("pieRest"):
+		pieRestD = d["pieRest"]
 	_construir(d["w"])
 	var lib := AnimationLibrary.new()
 	lib.add_animation("v2a", anim)
@@ -78,6 +80,8 @@ func _girar(n: String, R: Basis) -> void:
 var ZT := float(OS.get_environment("ZT")) if OS.get_environment("ZT") != "" else 0.5
 var raiz := []
 var pieA := []
+var pieOff := {}
+var pieRestD := {}
 var ANG := [0.0, 90.0]
 var NOM := ["frente", "lado"]
 var gN0 := Basis()
@@ -154,6 +158,9 @@ func _construir(Wf: Array) -> void:
 	for sd in ["Left", "Right"]:
 		if B[sd + "Foot"] >= 0:
 			latPie[sd] = (_gp(sd + "Foot").basis.orthonormalized().inverse() * Vector3(1, 0, 0)).normalized()
+			if pieRestD.has(sd) and B[sd + "ToeBase"] >= 0:
+				var dr := (_gp(sd + "ToeBase").origin - _gp(sd + "Foot").origin).normalized()
+				pieOff[sd] = rad_to_deg(asin(-dr.y)) - float(pieRestD[sd])
 	gN0 = _gp("Neck").basis.orthonormalized()
 	gH0 = _gp("Head").basis.orthonormalized()
 	var inv := sk.global_transform.basis.orthonormalized().inverse()
@@ -205,7 +212,13 @@ func _construir(Wf: Array) -> void:
 			var s: String = L[0]
 			_apuntar(s + "UpLeg", s + "Leg", P.call(L[2]) - P.call(L[1]))
 			_apuntar(s + "Leg", s + "Foot", P.call(L[3]) - P.call(L[2]))
-			_apuntar(s + "Foot", s + "ToeBase", P.call(L[4]) - P.call(L[3]))
+			var Dp: Vector3 = P.call(L[4]) - P.call(L[3])
+			if pieOff.has(s) and Dp.length() > 1e-4:
+				# los huesos del pie de la captura y del personaje no tienen la misma inclinacion en reposo
+				var ax := Dp.normalized().cross(Vector3.DOWN)
+				if ax.length() > 0.05:
+					Dp = Basis(ax.normalized(), deg_to_rad(pieOff[s])) * Dp
+			_apuntar(s + "Foot", s + "ToeBase", Dp)
 			_planta(s)
 		# altura: el pie mas bajo queda en el suelo
 		var bajo: float = minf(minf(_gp("LeftToeBase").origin.y, _gp("LeftFoot").origin.y), minf(_gp("RightToeBase").origin.y, _gp("RightFoot").origin.y))
