@@ -100,10 +100,10 @@ static var _gw: AnimationLibrary
 
 
 ## caminar en guardia (piernas y cadera), hecho en Blender
-## Piernas y cadera de captura real (Carnegie Mellon y Ohio State) para desplazarse:
-## se cambian solo esos huesos; el torso y los brazos con la espada siguen siendo los del clip
+## Cuerpo de captura real (Carnegie Mellon y Ohio State) para desplazarse: piernas, cadera, torso,
+## cabeza y brazo libre; el brazo de la espada y los dedos siguen siendo los del clip
 const MOCAP := {"Aire_M_Caminar": "Caminar", "Aire_M_Adelante": "Adelante", "Aire_M_Correr": "Correr", "Aire_M_Atras": "Atras", "Aire_M_Izq": "Izq", "Aire_M_Der": "Der", "gw/CJ_Atras": "CJ_Atras"}
-const PIERNAS := ["Hips", "LeftUpLeg", "LeftLeg", "LeftFoot", "LeftToeBase", "RightUpLeg", "RightLeg", "RightFoot", "RightToeBase"]
+const PIERNAS := ["Hips", "LeftUpLeg", "LeftLeg", "LeftFoot", "LeftToeBase", "RightUpLeg", "RightLeg", "RightFoot", "RightToeBase", "Spine", "Spine1", "Spine2", "Neck", "Head", "LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand"]
 
 func _mocap_pasos() -> void:
 	var nombres := {}
@@ -122,8 +122,15 @@ func _mocap_pasos() -> void:
 		var src: Animation = load(ruta)
 		var pre := str(a.track_get_path(0)).get_slice(":", 0)
 		var ratio := src.length / maxf(0.01, a.length)
+		# en los pasos laterales el actor mira al suelo: ahi la cabeza se queda la del clip
+		var usar := nombres.duplicate()
+		if MOCAP[clip] in ["Izq", "Der"]:
+			for h in ["Neck", "Head"]:
+				var ih := skel.find_bone(_hueso(h))
+				if ih >= 0:
+					usar.erase(skel.get_bone_name(ih))
 		for t in range(a.get_track_count() - 1, -1, -1):
-			if nombres.has(str(a.track_get_path(t)).get_slice(":", 1)):
+			if usar.has(str(a.track_get_path(t)).get_slice(":", 1)):
 				a.remove_track(t)
 		# el resto del cuerpo se estira al largo del nuevo ciclo, para que siga en bucle
 		for t in a.get_track_count():
@@ -131,7 +138,7 @@ func _mocap_pasos() -> void:
 				a.track_set_key_time(t, k, a.track_get_key_time(t, k) * ratio)
 		for t in src.get_track_count():
 			var hueso := str(src.track_get_path(t)).get_slice(":", 1)
-			if not nombres.has(hueso):
+			if not usar.has(hueso):
 				continue
 			var nt := a.add_track(src.track_get_type(t))
 			a.track_set_path(nt, NodePath(pre + ":" + hueso))
@@ -252,7 +259,9 @@ func _brazos_paso(clip: String) -> void:
 		skel.force_update_all_bone_transforms()
 	var gp := func(i: int) -> Transform3D:
 		return skel.get_bone_global_pose(i)
-	_enderezar(a, pre, pose, gp, 0.7)
+	var mc := a.has_meta("mocap")
+	if not mc:
+		_enderezar(a, pre, pose, gp, 0.7)
 	var ejes := func() -> Array:
 		var lado: Vector3 = (gp.call(B["LeftUpLeg"]) as Transform3D).origin - (gp.call(B["RightUpLeg"]) as Transform3D).origin
 		lado.y = 0.0
@@ -307,7 +316,9 @@ func _brazos_paso(clip: String) -> void:
 				cur = (gc.origin - g.origin).normalized()
 			var nbas := Basis(Quaternion(cur, dd)) * g.basis.orthonormalized()
 			an.track_set_key_value(t, k, (par.basis.orthonormalized().inverse() * nbas).get_rotation_quaternion())
-	if not _izq_mocap(a, pre, B, pose, gp, ejes):
+	if mc:
+		pass
+	elif not _izq_mocap(a, pre, B, pose, gp, ejes):
 		apuntar.call(a, "LeftArm", "LeftForeArm", Vector3.ZERO)
 		apuntar.call(a, "LeftForeArm", "", Vector3.ZERO)
 	# brazo derecho: la misma postura del reposo respecto al pecho (espada firme, muñeca recta),
@@ -327,7 +338,7 @@ func _brazos_paso(clip: String) -> void:
 	var iMid := skel.find_bone(_hueso("LeftHandMiddle1"))
 	var iIdx := skel.find_bone(_hueso("LeftHandIndex1"))
 	var iMen := skel.find_bone(_hueso("LeftHandPinky1"))
-	if tHL >= 0 and iMid >= 0:
+	if tHL >= 0 and iMid >= 0 and not mc:
 		for k in a.track_get_key_count(tHL):
 			pose.call(a.track_get_key_time(tHL, k))
 			var gFL: Transform3D = gp.call(B["LeftForeArm"])
@@ -367,7 +378,8 @@ func _brazos_paso(clip: String) -> void:
 		if t2 >= 0:
 			for k in a.track_get_key_count(t2):
 				a.track_set_key_value(t2, k, pair[1])
-	_izq_guardia(a, pre, B, iC, pose, gp)
+	if not mc:
+		_izq_guardia(a, pre, B, iC, pose, gp)
 	ap.stop()
 
 
