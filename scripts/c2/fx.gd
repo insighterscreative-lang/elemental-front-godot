@@ -944,7 +944,7 @@ static func g_roca(r: float, deform := 0.0, esc := Vector3.ONE) -> ArrayMesh:
 		var k := 1.0 if deform <= 0 else (0.7 + randf() * deform)
 		V.append(Vector3(p.normalized().x * esc.x, p.normalized().y * esc.y, p.normalized().z * esc.z) * r * k)
 	var I := PackedInt32Array([0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8, 3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1])
-	return _plano_caras(V, I)
+	return _caras_afuera(V, I)
 
 
 static func GEO_ESC() -> ArrayMesh:
@@ -1329,11 +1329,13 @@ void fragment() {
 	vec3 p = lp * 2.2;
 	float n = fbm(p);
 	float vena = abs(fbm(p * 1.7 + 11.0) - 0.5);
-	float grieta = smoothstep(0.045, 0.0, vena);
-	float moteado = n3(p * 9.0);
-	vec3 col = mix(c1, c2, smoothstep(0.25, 0.75, n));
-	col *= 0.86 + 0.22 * moteado;
-	col *= 1.0 - 0.45 * grieta;
+	float grieta = smoothstep(0.022, 0.0, vena) * smoothstep(0.35, 0.6, n3(p * 0.7 + 3.0));
+	float moteado = n3(p * 9.0) * 0.6 + n3(p * 23.0) * 0.4;
+	float capas = 0.5 + 0.5 * sin(lp.y * 7.0 + fbm(p * 0.8) * 4.0);
+	vec3 col = mix(c1, c2, smoothstep(0.2, 0.8, n));
+	col *= 0.9 + 0.1 * capas;
+	col *= 0.8 + 0.3 * moteado;
+	col *= 1.0 - 0.4 * grieta;
 	col = mix(col, col * 1.12, clamp(wn.y, 0.0, 1.0) * 0.3);
 	ALBEDO = col;
 	ROUGHNESS = 0.96;
@@ -1364,17 +1366,25 @@ static func _caras_afuera(V: PackedVector3Array, I: PackedInt32Array) -> ArrayMe
 	for v in V:
 		cen += v
 	cen /= maxf(1.0, V.size())
-	var I2 := PackedInt32Array()
+	var v2 := PackedVector3Array()
+	var n2 := PackedVector3Array()
+	var u2 := PackedVector2Array()
 	for t in range(0, I.size(), 3):
 		var a := V[I[t]]
 		var b := V[I[t + 1]]
 		var c := V[I[t + 2]]
-		var n := (c - b).cross(a - b)
+		var n := (b - a).cross(c - a).normalized()
 		if n.dot((a + b + c) / 3.0 - cen) < 0.0:
-			I2.append_array([I[t], I[t + 2], I[t + 1]])
-		else:
-			I2.append_array([I[t], I[t + 1], I[t + 2]])
-	return _plano_caras(V, I2)
+			n = -n
+			var tmp := b
+			b = c
+			c = tmp
+		# Godot dibuja la cara de adelante en sentido horario: a, c, b con la normal hacia afuera
+		for q in [a, c, b]:
+			v2.append(q)
+			n2.append(n)
+			u2.append(Vector2.ZERO)
+	return _mk(v2, n2, u2, PackedInt32Array())
 
 
 ## bloque de piedra partido: caja subdividida con los vértices movidos y las esquinas mordidas
@@ -1445,19 +1455,156 @@ static func g_pico_roca(r: float, h: float) -> ArrayMesh:
 	return _caras_afuera(V, I)
 
 
+## roca grande con detalle: icosaedro subdividido con relieve de ruido (sin huecos entre caras)
+static func g_roca_det(r: float, esc := Vector3.ONE, rug := 0.22) -> ArrayMesh:
+	var t := (1.0 + sqrt(5.0)) / 2.0
+	var P := [Vector3(-1, t, 0), Vector3(1, t, 0), Vector3(-1, -t, 0), Vector3(1, -t, 0), Vector3(0, -1, t), Vector3(0, 1, t), Vector3(0, -1, -t), Vector3(0, 1, -t), Vector3(t, 0, -1), Vector3(t, 0, 1), Vector3(-t, 0, -1), Vector3(-t, 0, 1)]
+	var F := [0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8, 3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1]
+	var V: Array = []
+	for p in P:
+		V.append((p as Vector3).normalized())
+	var cache := {}
+	var mid := func(a: int, b: int) -> int:
+		var key := Vector2i(mini(a, b), maxi(a, b))
+		if cache.has(key):
+			return cache[key]
+		V.append(((V[a] as Vector3) + (V[b] as Vector3)).normalized())
+		cache[key] = V.size() - 1
+		return cache[key]
+	var I: Array = F.duplicate()
+	for _n in 2:
+		var I2: Array = []
+		for k in range(0, I.size(), 3):
+			var a: int = I[k]
+			var b: int = I[k + 1]
+			var c: int = I[k + 2]
+			var ab: int = mid.call(a, b)
+			var bc: int = mid.call(b, c)
+			var ca: int = mid.call(c, a)
+			I2.append_array([a, ab, ca, b, bc, ab, c, ca, bc, ab, bc, ca])
+		I = I2
+		cache.clear()
+	var ns := FastNoiseLite.new()
+	ns.seed = randi()
+	ns.frequency = 1.4
+	var cortes := []
+	for i in 5:
+		cortes.append([Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5).normalized(), 0.72 + randf() * 0.2])
+	var VV := PackedVector3Array()
+	for v in V:
+		var d: Vector3 = v
+		var k := 1.0 + ns.get_noise_3dv(d * 1.3) * rug + ns.get_noise_3dv(d * 4.0) * rug * 0.35
+		var q := d * k
+		# caras partidas: la roca se recorta contra unos planos (aristas rectas, como piedra rota)
+		for cp in cortes:
+			var nn: Vector3 = cp[0]
+			var lim: float = cp[1]
+			var e := q.dot(nn)
+			if e > lim:
+				q -= nn * (e - lim)
+		VV.append(Vector3(q.x * esc.x, q.y * esc.y, q.z * esc.z) * r)
+	var II := PackedInt32Array(I)
+	return _caras_afuera(VV, II)
+
+
 ## roca suelta: icosaedro deformado con proporciones al azar
 static func g_roca_irreg(r: float) -> ArrayMesh:
-	return g_roca(r, 0.55, Vector3(0.85 + randf() * 0.4, 0.7 + randf() * 0.35, 0.85 + randf() * 0.4))
+	var esc := Vector3(0.85 + randf() * 0.4, 0.7 + randf() * 0.35, 0.85 + randf() * 0.4)
+	if r >= 0.3:
+		return g_roca_det(r, esc)
+	return g_roca_det(r, esc, 0.3)
 
 
-func piedra_m(mesh: Mesh, add := true, oscura := false) -> MeshInstance3D:
+func piedra_m(mesh: Mesh, add := true, oscura := false, mat: Material = null) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
 	m.mesh = mesh
 	m.rotation_order = EULER_ORDER_XYZ
-	m.material_override = mat_piedra(oscura)
+	m.material_override = mat if mat != null else mat_piedra(oscura)
 	if add:
 		C.add_child(m)
 	return m
+
+
+## armadura de piedra pegada a los huesos: "coraza" (pecho, espalda y hombros) o completa (todo el cuerpo)
+const ARM_CORAZA := [
+	["Spine2", "b", Vector3(0.44, 0.3, 0.1), Vector3(0, 0.06, 0.16), Vector3(0.12, 0, 0)],
+	["Spine2", "b", Vector3(0.44, 0.32, 0.1), Vector3(0, 0.06, -0.15), Vector3(-0.08, 0, 0)],
+	["Spine1", "b", Vector3(0.36, 0.17, 0.09), Vector3(0, 0.02, 0.15), Vector3(0, 0, 0)],
+	["Spine1", "b", Vector3(0.36, 0.17, 0.09), Vector3(0, 0.02, -0.13), Vector3(0, 0, 0)],
+	["LeftArm", "r", Vector3(0.16, 0.12, 0.16), Vector3(0, 0.02, 0), Vector3(0, 0, 0)],
+	["RightArm", "r", Vector3(0.16, 0.12, 0.16), Vector3(0, 0.02, 0), Vector3(0, 0, 0)],
+]
+const ARM_RESTO := [
+	["Spine", "b", Vector3(0.38, 0.15, 0.3), Vector3(0, 0.05, 0.0), Vector3(0, 0, 0)],
+	["Neck", "b", Vector3(0.2, 0.09, 0.2), Vector3(0, 0.03, 0), Vector3(0, 0, 0)],
+	["Head", "r", Vector3(0.125, 0.075, 0.14), Vector3(0, 0.115, -0.01), Vector3(0, 0, 0)],
+	["LeftArm", "b", Vector3(0.15, 0.17, 0.15), Vector3(0, 0.15, 0), Vector3(0, 0, 0)],
+	["RightArm", "b", Vector3(0.15, 0.17, 0.15), Vector3(0, 0.15, 0), Vector3(0, 0, 0)],
+	["LeftForeArm", "b", Vector3(0.13, 0.2, 0.13), Vector3(0, 0.14, 0), Vector3(0, 0, 0)],
+	["RightForeArm", "b", Vector3(0.13, 0.2, 0.13), Vector3(0, 0.14, 0), Vector3(0, 0, 0)],
+	["LeftHand", "r", Vector3(0.075, 0.055, 0.075), Vector3(0, 0.04, 0), Vector3(0, 0, 0)],
+	["RightHand", "r", Vector3(0.075, 0.055, 0.075), Vector3(0, 0.04, 0), Vector3(0, 0, 0)],
+	["Hips", "b", Vector3(0.44, 0.2, 0.32), Vector3(0, -0.02, 0), Vector3(0, 0, 0)],
+	["LeftUpLeg", "b", Vector3(0.23, 0.34, 0.23), Vector3(0, 0.2, 0.0), Vector3(0, 0, 0)],
+	["RightUpLeg", "b", Vector3(0.23, 0.34, 0.23), Vector3(0, 0.2, 0.0), Vector3(0, 0, 0)],
+	["LeftLeg", "r", Vector3(0.1, 0.08, 0.1), Vector3(0, 0.0, 0), Vector3(0, 0, 0)],
+	["RightLeg", "r", Vector3(0.1, 0.08, 0.1), Vector3(0, 0.0, 0), Vector3(0, 0, 0)],
+	["LeftLeg", "b", Vector3(0.17, 0.32, 0.17), Vector3(0, 0.22, 0), Vector3(0, 0, 0)],
+	["RightLeg", "b", Vector3(0.17, 0.32, 0.17), Vector3(0, 0.22, 0), Vector3(0, 0, 0)],
+]
+
+
+func armadura_piedra(f, completa: bool) -> Array:
+	var sk: Skeleton3D = f.m.skel
+	var esc := sk.global_transform.basis.get_scale()
+	var inv := Vector3(1.0 / maxf(0.0001, esc.x), 1.0 / maxf(0.0001, esc.y), 1.0 / maxf(0.0001, esc.z))
+	var mat := mat_piedra()
+	var lista: Array = ARM_CORAZA.duplicate()
+	if completa:
+		lista.append_array(ARM_RESTO)
+	var out: Array = []
+	for pz in lista:
+		var bi := sk.find_bone("mixamorig_" + str(pz[0]))
+		if bi < 0:
+			continue
+		var ba := BoneAttachment3D.new()
+		ba.bone_name = sk.get_bone_name(bi)
+		sk.add_child(ba)
+		var sz: Vector3 = pz[2]
+		var mesh: Mesh = g_bloque(sz.x, sz.y, sz.z, 0.16, 2) if pz[1] == "b" else g_roca_det(1.0, sz, 0.18)
+		var m := piedra_m(mesh, false, false, mat)
+		var hold := Node3D.new()
+		ba.add_child(hold)
+		hold.scale = inv
+		hold.add_child(m)
+		m.position = pz[3]
+		m.rotation = pz[4] + Vector3((randf() - 0.5) * 0.12, (randf() - 0.5) * 0.12, (randf() - 0.5) * 0.12)
+		m.scale = Vector3.ONE * 0.01
+		out.append(ba)
+	# las piezas se arman una tras otra desde los pies, con un golpe de polvo
+	trozos(sety(f.position, 0.1), 10 if completa else 6, 3.5, 0.1, 1.0)
+	humoN(f.position, 0x8a7a64, 5, {"s": 0.9})
+	var n := out.size()
+	fx_t(0.55, func(u, _dt):
+		for i in n:
+			if not is_instance_valid(out[i]):
+				continue
+			var k := clampf(u * 1.8 - float(i) / n * 0.8, 0.0, 1.0)
+			var e := 1.0 + 0.25 * sin(k * PI)
+			var mm: Node3D = (out[i] as Node3D).get_child(0).get_child(0)
+			mm.scale = Vector3.ONE * maxf(0.01, k * e if k < 1.0 else 1.0),
+		func():
+			for ba in out:
+				if is_instance_valid(ba):
+					((ba as Node3D).get_child(0).get_child(0) as Node3D).scale = Vector3.ONE)
+	return out
+
+
+func quitar_armadura(piezas: Array) -> void:
+	for ba in piezas:
+		if is_instance_valid(ba):
+			trozos((ba as Node3D).global_position, 2, 3.0, 0.07, 0.9)
+			(ba as Node).queue_free()
 
 
 ## grietas oscuras en el suelo que se abren desde un punto y se borran
@@ -1532,7 +1679,7 @@ func trozos(p: Vector3, n := 8, fuerza := 5.0, tam := 0.14, T := 1.5) -> void:
 
 ## la roca sale del suelo: grietas, polvo y piedritas
 func brote(p: Vector3, r := 1.0, n := 5) -> void:
-	grietas_suelo(p, r * 1.6, 2.2, 5 + randi() % 3)
+	grietas_suelo(p, r * 1.0, 1.8, 4 + randi() % 2)
 	trozos(p, n, 3.5 + r * 1.5, 0.09 + r * 0.04, 1.2)
 	humoN(p, 0x8a7a64, 3 + int(r * 2), {"s": 0.7 + r * 0.2, "T": 0.9})
 

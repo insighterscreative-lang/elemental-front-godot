@@ -88,26 +88,38 @@ func activar_c(f) -> bool:
 		later(0.75, func():
 			if C.alive(f) and f.st == "cast":
 				f.play("TR_planta", 0.1, 1.0, true))
+		# las rocas salen del suelo alrededor, flotan y vuelan a pegarse al cuerpo
+		grietas_suelo(sety(f.position, 0), 2.6, 2.6, 9)
 		var pz := []
-		for i in 10:
-			var a := i / 10.0 * 6.28
-			var r := 2 + randf()
-			var m := rocaM(0.22 + randf() * 0.18)
-			m.global_position = f.position + Vector3(cos(a) * r, 0, sin(a) * r)
-			pz.append({"m": m, "p0": m.global_position})
-		fx_t(0.8, func(u, _dt):
+		var mat := mat_piedra()
+		for i in 12:
+			var a := i / 12.0 * TAU
+			var r := 1.8 + randf() * 0.8
+			var m := piedra_m(g_roca_irreg(0.16 + randf() * 0.12), true, false, mat)
+			m.global_position = f.position + Vector3(cos(a) * r, -0.3, sin(a) * r)
+			pz.append({"m": m, "p0": m.global_position, "h": 1.0 + (i % 3) * 0.45})
+			trozos(sety(m.global_position, 0.05), 2, 2.5, 0.07, 0.8)
+		fx_t(1.25, func(u, _dt):
 			for i in pz.size():
 				var o: Dictionary = pz[i]
-				if is_instance_valid(o["m"]):
-					o["m"].global_position = sety(o["p0"], u * (1.2 + (i % 3) * 0.5))
-					o["m"].rotation.x += 0.1,
+				if not is_instance_valid(o["m"]):
+					continue
+				var arriba := sety(o["p0"], float(o["h"]))
+				if u < 0.55:
+					var k: float = u / 0.55
+					o["m"].global_position = (o["p0"] as Vector3).lerp(arriba, 1.0 - (1.0 - k) * (1.0 - k))
+				else:
+					var k2: float = (u - 0.55) / 0.45
+					o["m"].global_position = arriba.lerp(f.position + Vector3(0, 1.1, 0), k2 * k2)
+					o["m"].scale = Vector3.ONE * maxf(0.2, 1.0 - k2 * 0.6)
+				o["m"].rotation += Vector3(0.12, 0.08, 0.05),
 			func():
 				for o in pz:
 					quitar(o["m"]))
 		later(0.78, func():
 			if not C.alive(f):
 				return
-			crater(f.position, 1.6, 9, 0.12)
+			trozos(sety(f.position, 0.1), 8, 4.0, 0.12, 1.2)
 			C.shake(0.35)
 			limpiarTerreno(4))
 	elif el == "oscuridad":
@@ -148,11 +160,8 @@ func iniciar_c(f) -> void:
 		f.armadura = C.t_now + CDUR
 		sx_set(f, "steady", CDUR)
 		f.m.scale = Vector3.ONE * 1.1
-		var rocas := []
-		var bs := ["Spine2", "Spine", "LeftArm", "RightArm", "LeftForeArm", "RightForeArm", "LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg", "Hips", "Neck"]
-		for i in bs.size():
-			rocas.append({"b": bs[i], "m": rocaM(0.13 + (0.1 if i < 2 else 0.03) + randf() * 0.05), "o": Vector3((randf() - 0.5) * 0.12, (randf() - 0.5) * 0.1, 0.12 if i < 2 else (randf() - 0.5) * 0.1)})
-		f.set_meta("rocas", rocas)
+		# armadura de piedra completa: pecho, espalda, hombros, brazos, cintura, piernas y casco
+		f.set_meta("rocas", armadura_piedra(f, true))
 	elif el == "luz":
 		f.luz_n = 3
 		f.luz_t = 0.0
@@ -188,10 +197,7 @@ func fin_c(f) -> void:
 	if el == "tierra":
 		f.armadura = 0.0
 		f.m.scale = Vector3.ONE
-		for r in f.get_meta("rocas", []):
-			if is_instance_valid(r["m"]):
-				escombros(r["m"].global_position, 2, {"sp": 2, "up": 2})
-				r["m"].queue_free()
+		quitar_armadura(f.get_meta("rocas", []))
 		f.remove_meta("rocas")
 	elif el == "luz":
 		var g = (f.get_meta("espCorta") if f.has_meta("espCorta") else null)
@@ -231,10 +237,6 @@ func tick_c(f, dt: float) -> void:
 		if randf() < dt * 9:
 			electroEnvolver(f, 1, 1)
 	elif el == "tierra":
-		for r in f.get_meta("rocas", []):
-			if is_instance_valid(r["m"]):
-				r["m"].global_position = wp(f, r["b"]) + (r["o"] as Vector3).rotated(JY, f.yaw)
-				r["m"].rotation.y = f.yaw
 		if f.dash != null and randf() < dt * 20:
 			polvo(sety(f.position, 0.05), 1, {"r": 0.4, "sp": 2, "s": 1, "T": 0.8, "op": 0.35})
 		f.paral = 0.0

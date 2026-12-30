@@ -61,15 +61,38 @@ func _tierra_g_0_1(f):
 	trozos(p, 12, 5.5, 0.16)
 	var g := Node3D.new()
 	C.add_child(g)
+	g.global_position = Vector3(p.x, 0, p.z)
+	g.rotation.y = atan2(fw.x, fw.z)
+	# muro de piedras apiladas: tres hileras trabadas, la de arriba mas chica y dentada, y escombros al pie
+	var mat := mat_piedra()
+	var y0 := 0.0
+	for fila in 3:
+		var arriba := fila == 2
+		var hf := (0.62 + randf() * 0.12) if arriba else (0.8 + randf() * 0.12)
+		var x := -2.45 - (randf() * 0.35 if fila % 2 == 1 else 0.0)
+		while x < 2.4:
+			var w := 0.55 + randf() * 0.5
+			if x + w > 2.45:
+				w = 2.45 - x
+			if w < 0.3:
+				break
+			var h := hf * (0.9 + randf() * 0.2)
+			var d := (0.62 + randf() * 0.1) if arriba else (0.82 + randf() * 0.16)
+			var m := piedra_m(g_bloque(w * 1.08, h * 1.06, d, 0.2 if arriba else 0.13, 2), false, false, mat)
+			g.add_child(m)
+			m.position = Vector3(x + w * 0.5, y0 + h * 0.5, (randf() - 0.5) * 0.12)
+			m.rotation = Vector3((randf() - 0.5) * 0.1, (randf() - 0.5) * 0.14, (randf() - 0.5) * 0.12)
+			x += w * (0.94 + randf() * 0.04)
+		y0 += hf * 0.93
+	for i in 8:
+		var lado := 1.0 if i % 2 == 0 else -1.0
+		var m := piedra_m(g_roca_irreg(0.22 + randf() * 0.18), false, false, mat)
+		g.add_child(m)
+		m.position = Vector3(-2.3 + randf() * 4.6, 0.02, lado * (0.5 + randf() * 0.15))
+		m.rotation = Vector3(randf(), randf() * TAU, randf())
 	var obs: Array = []
 	for i in range(-2, 3):
 		var q := p + n * (i * 0.95)
-		var hh := 2.3 + randf() * 0.6
-		var m := piedra_m(g_bloque(1.0 + randf() * 0.2, hh, 0.75 + randf() * 0.2, 0.13, 2), false)
-		g.add_child(m)
-		m.global_position = Vector3(q.x, hh * 0.5, q.z)
-		m.rotation.y = atan2(fw.x, fw.z) + (randf() - 0.5) * 0.18
-		m.rotation.z = (randf() - 0.5) * 0.08
 		var ob := {"p": q, "r": 0.62}
 		C.obst.append(ob)
 		obs.append(ob)
@@ -96,7 +119,7 @@ func _tierra_g_0_1(f):
 		if not MU["vivo"]:
 			return
 		if is_instance_valid(g):
-			g.position.y = -2.6 * (1.0 - minf(1.0, t / 0.25))
+			g.position.y = -2.7 * (1.0 - minf(1.0, t / 0.25))
 		for x in foes(f):
 			if x.atk != null:
 				for o in obs:
@@ -122,7 +145,7 @@ func _tierra_g_0_2(f):
 	for k in 6:
 		var a := k / 6.0 * 6.28
 		pico(Vector3(p.x + sin(a) * 2.4, 0, p.z + cos(a) * 2.4), 0.55, GC["tierra"])
-	grietas_suelo(p, 4.0, 2.4, 10)
+	grietas_suelo(p, 3.0, 2.2, 8)
 	trozos(p, 10, 6.0, 0.14)
 	humoN(p, 0x8a7a64, 8, {"r": 2.5})
 	for x in foes(f):
@@ -147,57 +170,13 @@ func _tierra_g_1_0(f):
 	sx_set(f, "coraza", 6.0)
 	trozos(sety(f.position, 0.1), 8, 3.0, 0.1, 0.9)
 	humoN(f.position, 0x8a7a64, 4, {"s": 0.8})
-	# placas de roca que suben del suelo y se pegan alrededor del pecho
-	var g := Node3D.new()
-	f.add_child(g)
-	var placas := []
-	for i in 7:
-		var a := TAU * i / 7.0
-		var m := piedra_m(g_bloque(0.34 + randf() * 0.1, 0.42 + randf() * 0.12, 0.09, 0.15, 2), false)
-		g.add_child(m)
-		var dst := Vector3(sin(a) * 0.36, 0.95 + (i % 2) * 0.32, cos(a) * 0.3)
-		m.position = Vector3(sin(a) * 0.9, 0.0, cos(a) * 0.9)
-		m.rotation = Vector3(0, a, 0)
-		placas.append([m, dst])
+	# pecho, espalda y hombros cubiertos de roca mientras dura
+	var piezas := armadura_piedra(f, false)
 	fx_t(6.0, func(u, _dt):
-		if not is_instance_valid(g):
-			return
-		var k: float = minf(1.0, u * 6.0 / 0.35)
-		for pl in placas:
-			var m: MeshInstance3D = pl[0]
-			var ini := Vector3(pl[1].x * 2.5, 0.0, pl[1].z * 2.5)
-			m.position = ini.lerp(pl[1], 1.0 - (1.0 - k) * (1.0 - k))
 		if not sx_on(f, "coraza") and u > 0.1:
-			for pl in placas:
-				if is_instance_valid(pl[0]):
-					trozos((pl[0] as Node3D).global_position, 2, 2.5, 0.08, 0.8)
-			g.queue_free(),
-		func():
-			if is_instance_valid(g):
-				for pl in placas:
-					if is_instance_valid(pl[0]):
-						trozos((pl[0] as Node3D).global_position, 2, 2.5, 0.08, 0.8)
-				g.queue_free())
-
-
-# HUNDIR
-func _tierra_g_1_1(f):
-	var x = tgt(f, 11.0)
-	if x == null:
-		return whiff(f)
-	face(f, x.position)
-	var p: Vector3 = sety(x.position, 0)
-	emit(sety(p, 0.2), GC["tierra"], 16, 3, 0.5, 0.3)
-	raiz(x, 2.2)
-	herir(f, x, 24.0)
-	hundir(x, 2.2)
-	for o in alrededor(f, x, p, 2.4):
-		raiz(o, 1.2)
-		herir(f, o, 14.0)
-	C.tag(x, "HUNDIDO", TIE_C)
-	later(1.8, func():
-		if C.alive(x):
-			lento(x, 1.5, 0.6))
+			quitar_armadura(piezas)
+			piezas.clear(),
+		func(): quitar_armadura(piezas))
 
 
 # FIRMEZA

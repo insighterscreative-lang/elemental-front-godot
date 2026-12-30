@@ -472,7 +472,9 @@ func _fx(k: String) -> void:
 				if is_instance_valid(r):
 					r.global_position = xp + Vector3(0, 7.0 * (1.0 - u * u) + 0.6, 0), func():
 				if is_instance_valid(r):
+					H.trozos(r.global_position, 16, 7.5, 0.22, 1.8)
 					r.queue_free()
+				H.grietas_suelo(xp, 3.2, 3.0, 10)
 				H.v_polvo(xp, 14, 2.0))
 		"rocas_x":
 			for i in 5:
@@ -483,6 +485,7 @@ func _fx(k: String) -> void:
 						if is_instance_valid(r2) and C.alive(x):
 							r2.global_position = a0.lerp(x.ctr(), u) + Vector3(0, sin(u * PI) * 2.0, 0), func():
 						if is_instance_valid(r2):
+							H.trozos(r2.global_position, 5, 4.0, 0.1, 1.0)
 							r2.queue_free()
 						H.v_polvo(xp, 3)))
 		"prision":
@@ -490,9 +493,12 @@ func _fx(k: String) -> void:
 				var a := i / 8.0 * TAU
 				H.v_pico(xp + Vector3(cos(a) * 0.9, 0, sin(a) * 0.9), 1.3)
 		"hundir_x":
+			H.hundir(x, 3.2)
 			H.v_polvo(xp, 12, 1.6)
 		"polvo_x":
 			H.v_polvo(xp, 12, 1.8)
+			if f.el == "tierra":
+				H.trozos(xp, 8, 5.0, 0.12, 1.2)
 			C.shake(0.4)
 		"remolino_x":
 			H.v_remolino(xp, 1.8, 26, 4.0)

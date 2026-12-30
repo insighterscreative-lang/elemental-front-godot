@@ -46,6 +46,9 @@ func _sig() -> void:
 		if P.cds.has(kk):
 			P.cds[kk] = 0.0
 	var it: Array = lista[k]
+	if OS.get_environment("SOLO") != "" and not (str(k) in OS.get_environment("SOLO").split(",")):
+		_sig()
+		return
 	var nombre := ""
 	es_ult = false
 	dur = 3.6
@@ -83,8 +86,12 @@ func _process(_dt):
 	if C.hud:
 		C.hud.visible = false
 	if not (es_ult and C.ultis.activo()):
-		C.cam.global_position = Vector3(4.6, 2.5, -1.6)
-		C.cam.look_at(Vector3(0, 0.9, 2.2), Vector3.UP)
+		if OS.get_environment("CERCA") != "":
+			C.cam.global_position = Vector3(1.3, 1.4, 2.0)
+			C.cam.look_at(Vector3(0, 1.0, 0), Vector3.UP)
+		else:
+			C.cam.global_position = Vector3(4.6, 2.5, -1.6)
+			C.cam.look_at(Vector3(0, 0.9, 2.2), Vector3.UP)
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_jpg("/tmp/th/f_%05d.jpg" % fi, 0.85)
 	fi += 1

@@ -819,42 +819,30 @@ func v_remolino(p: Vector3, r: float, n := 12, alto := 1.6) -> void:
 
 
 func v_pico(p: Vector3, s: float) -> void:
-	var mi := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.02
-	cm.bottom_radius = 0.5 * s
-	cm.height = 2.0 * s
-	cm.radial_segments = 6
-	mi.mesh = cm
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color("6b5a46")
-	m.roughness = 1.0
-	mi.material_override = m
-	C.add_child(mi)
-	mi.global_position = Vector3(p.x, -1.0 * s, p.z)
+	# pico de roca partida que rompe el suelo, con astillas
+	var g := Node3D.new()
+	C.add_child(g)
+	var mat := mat_piedra()
+	var mi := piedra_m(g_pico_roca(0.55 * s, 2.0 * s), false, false, mat)
+	g.add_child(mi)
 	mi.rotation = Vector3(randf_range(-0.2, 0.2), randf() * TAU, randf_range(-0.2, 0.2))
-	var tw := mi.create_tween()
-	tw.tween_property(mi, "global_position:y", 0.9 * s, 0.12).set_ease(Tween.EASE_OUT)
+	for i in 2:
+		var a := randf() * TAU
+		var ms := piedra_m(g_pico_roca(0.22 * s, (0.6 + randf() * 0.4) * s), false, false, mat)
+		g.add_child(ms)
+		ms.position = Vector3(cos(a), 0, sin(a)) * 0.45 * s
+		ms.rotation = Vector3(cos(a) * 0.5, randf() * TAU, -sin(a) * 0.5)
+	g.global_position = Vector3(p.x, -2.1 * s, p.z)
+	var tw := g.create_tween()
+	tw.tween_property(g, "global_position:y", -0.1 * s, 0.12).set_ease(Tween.EASE_OUT)
 	tw.tween_interval(1.0)
-	tw.tween_property(mi, "global_position:y", -1.2 * s, 0.5)
-	tw.tween_callback(mi.queue_free)
-	v_polvo(p, 3, 0.7)
+	tw.tween_property(g, "global_position:y", -2.3 * s, 0.5)
+	tw.tween_callback(g.queue_free)
+	brote(Vector3(p.x, 0, p.z), 0.5 + 0.4 * s, 3)
 
 
 func v_roca(r: float) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = r
-	sm.height = r * 1.7
-	sm.radial_segments = 7
-	sm.rings = 4
-	mi.mesh = sm
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color("6b5a48")
-	m.roughness = 1.0
-	mi.material_override = m
-	C.add_child(mi)
-	return mi
+	return piedra_m(g_roca_det(r, Vector3(1.0, 0.85, 1.0)) if r >= 0.3 else g_roca_irreg(r))
 
 
 func v_cadena(a: Vector3, b: Vector3, T: float) -> void:
