@@ -1296,7 +1296,7 @@ func disco(r: float, c, o2: float) -> MeshInstance3D:
 
 
 func piedra(r: float) -> MeshInstance3D:
-	return solida(g_roca(r), 0x7a6650)
+	return piedra_m(g_roca_irreg(r))
 
 
 func rocaM(sz: float) -> MeshInstance3D:
@@ -1305,16 +1305,270 @@ func rocaM(sz: float) -> MeshInstance3D:
 	return m
 
 
+# ------------------------------------------------------------ piedra (tierra): formas irregulares, material, grietas y escombros
+const SH_PIEDRA := """
+shader_type spatial;
+render_mode cull_back;
+uniform vec3 c1 = vec3(0.36, 0.32, 0.27);
+uniform vec3 c2 = vec3(0.60, 0.54, 0.45);
+uniform float semilla = 0.0;
+varying vec3 lp;
+varying vec3 wn;
+float h3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float n3(vec3 p) {
+	vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+		mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+float fbm(vec3 p) { float v = 0.0; float a = 0.5; for (int i = 0; i < 4; i++) { v += a * n3(p); p *= 2.07; a *= 0.5; } return v; }
+void vertex() {
+	lp = VERTEX + vec3(semilla);
+	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+void fragment() {
+	vec3 p = lp * 2.2;
+	float n = fbm(p);
+	float vena = abs(fbm(p * 1.7 + 11.0) - 0.5);
+	float grieta = smoothstep(0.045, 0.0, vena);
+	float moteado = n3(p * 9.0);
+	vec3 col = mix(c1, c2, smoothstep(0.25, 0.75, n));
+	col *= 0.86 + 0.22 * moteado;
+	col *= 1.0 - 0.45 * grieta;
+	col = mix(col, col * 1.12, clamp(wn.y, 0.0, 1.0) * 0.3);
+	ALBEDO = col;
+	ROUGHNESS = 0.96;
+	SPECULAR = 0.06;
+}
+"""
+const TONOS_PIEDRA := [[Color(0.30, 0.26, 0.22), Color(0.50, 0.44, 0.36)], [Color(0.27, 0.25, 0.23), Color(0.46, 0.43, 0.39)], [Color(0.33, 0.27, 0.20), Color(0.53, 0.45, 0.34)]]
+static var _mats_piedra: Array = []
+
+
+static func mat_piedra(oscura := false) -> ShaderMaterial:
+	if _mats_piedra.is_empty():
+		for i in 6:
+			var m := ShaderMaterial.new()
+			m.shader = shader("piedra", SH_PIEDRA)
+			var t: Array = TONOS_PIEDRA[i % 3]
+			var k := 0.72 if i >= 3 else 1.0
+			m.set_shader_parameter("c1", Vector3(t[0].r, t[0].g, t[0].b) * k)
+			m.set_shader_parameter("c2", Vector3(t[1].r, t[1].g, t[1].b) * k)
+			m.set_shader_parameter("semilla", float(i) * 3.7)
+			_mats_piedra.append(m)
+	return _mats_piedra[(randi() % 3) + (3 if oscura else 0)]
+
+
+## caras planas orientadas hacia afuera del centro (formas casi convexas)
+static func _caras_afuera(V: PackedVector3Array, I: PackedInt32Array) -> ArrayMesh:
+	var cen := Vector3.ZERO
+	for v in V:
+		cen += v
+	cen /= maxf(1.0, V.size())
+	var I2 := PackedInt32Array()
+	for t in range(0, I.size(), 3):
+		var a := V[I[t]]
+		var b := V[I[t + 1]]
+		var c := V[I[t + 2]]
+		var n := (c - b).cross(a - b)
+		if n.dot((a + b + c) / 3.0 - cen) < 0.0:
+			I2.append_array([I[t], I[t + 2], I[t + 1]])
+		else:
+			I2.append_array([I[t], I[t + 1], I[t + 2]])
+	return _plano_caras(V, I2)
+
+
+## bloque de piedra partido: caja subdividida con los vértices movidos y las esquinas mordidas
+static func g_bloque(w: float, h: float, d: float, jag := 0.1, sub := 2) -> ArrayMesh:
+	var V := PackedVector3Array()
+	var I := PackedInt32Array()
+	var idx := {}
+	var m := minf(w, minf(h, d))
+	var desp := {}
+	var vert := func(x: float, y: float, z: float) -> int:
+		var key := Vector3i(roundi(x * 1000), roundi(y * 1000), roundi(z * 1000))
+		if idx.has(key):
+			return idx[key]
+		var p := Vector3(x * w, y * h, z * d)
+		var esq := (absf(x) > 0.49 and absf(y) > 0.49) or (absf(y) > 0.49 and absf(z) > 0.49) or (absf(x) > 0.49 and absf(z) > 0.49)
+		var j := Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * m * jag * 2.0
+		if esq:
+			j -= p.normalized() * m * jag * (0.6 + randf() * 0.9)
+		if y < -0.49:
+			j.y = 0.0
+		p += j
+		idx[key] = V.size()
+		V.append(p)
+		return idx[key]
+	var caras := [[Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1)], [Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, -1)],
+		[Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(1, 0, 0)], [Vector3(0, -1, 0), Vector3(0, 0, -1), Vector3(1, 0, 0)],
+		[Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0)], [Vector3(0, 0, -1), Vector3(-1, 0, 0), Vector3(0, 1, 0)]]
+	for cf in caras:
+		var nn: Vector3 = cf[0]
+		var uu: Vector3 = cf[1]
+		var vv: Vector3 = cf[2]
+		for iy in sub:
+			for ix in sub:
+				var q := []
+				for o in [[0, 0], [1, 0], [1, 1], [0, 1]]:
+					var a := -0.5 + float(ix + o[0]) / sub
+					var b := -0.5 + float(iy + o[1]) / sub
+					var pt: Vector3 = nn * 0.5 + uu * a + vv * b
+					q.append(vert.call(pt.x, pt.y, pt.z))
+				I.append_array([q[0], q[1], q[2], q[0], q[2], q[3]])
+	return _caras_afuera(V, I)
+
+
+## pico de roca: pirámide de 5 a 7 lados, torcida, con la punta corrida
+static func g_pico_roca(r: float, h: float) -> ArrayMesh:
+	var n := 5 + randi() % 3
+	var V := PackedVector3Array()
+	var I := PackedInt32Array()
+	var aros := [[0.0, 1.0], [0.45, 0.62], [0.78, 0.3]]
+	var gir := randf() * TAU
+	for a in aros:
+		for i in n:
+			var ang := gir + TAU * i / n + randf() * 0.35 + float(a[0]) * 0.8
+			var rr := r * float(a[1]) * (0.75 + randf() * 0.45)
+			V.append(Vector3(cos(ang) * rr, h * float(a[0]), sin(ang) * rr))
+	V.append(Vector3((randf() - 0.5) * r * 0.5, h, (randf() - 0.5) * r * 0.5))
+	var top := V.size() - 1
+	for k in aros.size() - 1:
+		for i in n:
+			var a := k * n + i
+			var b := k * n + (i + 1) % n
+			I.append_array([a, b, b + n, a, b + n, a + n])
+	var ult := (aros.size() - 1) * n
+	for i in n:
+		I.append_array([ult + i, ult + (i + 1) % n, top])
+	for i in range(1, n - 1):
+		I.append_array([0, i + 1, i])
+	return _caras_afuera(V, I)
+
+
+## roca suelta: icosaedro deformado con proporciones al azar
+static func g_roca_irreg(r: float) -> ArrayMesh:
+	return g_roca(r, 0.55, Vector3(0.85 + randf() * 0.4, 0.7 + randf() * 0.35, 0.85 + randf() * 0.4))
+
+
+func piedra_m(mesh: Mesh, add := true, oscura := false) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = mesh
+	m.rotation_order = EULER_ORDER_XYZ
+	m.material_override = mat_piedra(oscura)
+	if add:
+		C.add_child(m)
+	return m
+
+
+## grietas oscuras en el suelo que se abren desde un punto y se borran
+func grietas_suelo(p: Vector3, r: float, T := 2.4, ramas := 7) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in ramas:
+		var ang := TAU * k / ramas + randf() * 0.5
+		var pos := Vector2.ZERO
+		var dir := Vector2(cos(ang), sin(ang))
+		var largo := r * (0.55 + randf() * 0.5)
+		var pasos := 6
+		var ancho := 0.045 + randf() * 0.035
+		for i in pasos:
+			dir = dir.rotated((randf() - 0.5) * 0.9)
+			var sig := pos + dir * (largo / pasos)
+			var w0 := ancho * (1.0 - float(i) / pasos)
+			var w1 := ancho * (1.0 - float(i + 1) / pasos)
+			var nrm := Vector2(-dir.y, dir.x)
+			var a := pos + nrm * w0
+			var b := pos - nrm * w0
+			var c := sig - nrm * w1
+			var d := sig + nrm * w1
+			for q in [a, c, b, a, d, c]:
+				st.set_normal(Vector3.UP)
+				st.add_vertex(Vector3(q.x, 0.0, q.y))
+			pos = sig
+	var m := MeshInstance3D.new()
+	m.mesh = st.commit()
+	var mt := StandardMaterial3D.new()
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mt.albedo_color = Color(0.17, 0.13, 0.1, 0.7)
+	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mt.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.material_override = mt
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	C.add_child(m)
+	m.global_position = Vector3(p.x, 0.025, p.z)
+	m.scale = Vector3.ONE * 0.2
+	fx_t(T, func(u, _dt):
+		if not is_instance_valid(m):
+			return
+		m.scale = Vector3.ONE * minf(1.0, 0.2 + u * T * 8.0)
+		mt.albedo_color.a = 0.7 * (1.0 if u < 0.7 else (1.0 - u) / 0.3),
+		func(): quitar(m))
+
+
+## trozos de roca que saltan, caen, rebotan y se hunden en el suelo
+func trozos(p: Vector3, n := 8, fuerza := 5.0, tam := 0.14, T := 1.5) -> void:
+	for i in n:
+		var k := piedra_m(g_roca_irreg(tam * (0.6 + randf() * 0.9)))
+		k.global_position = p + Vector3((randf() - 0.5) * 0.4, 0.05, (randf() - 0.5) * 0.4)
+		var ang := randf() * TAU
+		var st := {"v": Vector3(cos(ang) * fuerza * (0.4 + randf() * 0.7), fuerza * (0.6 + randf() * 0.8), sin(ang) * fuerza * (0.4 + randf() * 0.7)),
+			"w": Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * 14.0}
+		fx_t(T * (0.8 + randf() * 0.4), func(u, dt):
+			if not is_instance_valid(k):
+				return
+			var v: Vector3 = st["v"]
+			v.y -= 20.0 * dt
+			k.global_position += v * dt
+			k.rotation += st["w"] * dt
+			if k.global_position.y < 0.06:
+				k.global_position.y = 0.06
+				v = Vector3(v.x * 0.5, -v.y * 0.35, v.z * 0.5)
+				st["w"] = st["w"] * 0.5
+			st["v"] = v
+			if u > 0.75:
+				k.scale = Vector3.ONE * maxf(0.01, (1.0 - u) / 0.25),
+			func(): quitar(k))
+
+
+## la roca sale del suelo: grietas, polvo y piedritas
+func brote(p: Vector3, r := 1.0, n := 5) -> void:
+	grietas_suelo(p, r * 1.6, 2.2, 5 + randi() % 3)
+	trozos(p, n, 3.5 + r * 1.5, 0.09 + r * 0.04, 1.2)
+	humoN(p, 0x8a7a64, 3 + int(r * 2), {"s": 0.7 + r * 0.2, "T": 0.9})
+
+
 func pico(p: Vector3, h: float, c) -> void:
 	var osc: bool = cc(c) == cc(GC["oscuridad"])
-	var m := solida(g_cone(0.35 * h + 0.15, 1.8 * h, 6), 0x1a0828 if osc else 0x8a7458, {"em": 0x3a0a6a} if osc else {})
-	m.global_position = p
-	m.rotation = Vector3((randf() - 0.5) * 0.3, randf() * 3, (randf() - 0.5) * 0.3)
-	humoN(p, 0x12061e if osc else 0x8a7a64, 2, {"s": 0.6, "T": 0.8})
+	if osc:
+		var mo := solida(g_cone(0.35 * h + 0.15, 1.8 * h, 6), 0x1a0828, {"em": 0x3a0a6a})
+		mo.global_position = p
+		mo.rotation = Vector3((randf() - 0.5) * 0.3, randf() * 3, (randf() - 0.5) * 0.3)
+		humoN(p, 0x12061e, 2, {"s": 0.6, "T": 0.8})
+		fx_t(1.3, func(u, _dt):
+			if is_instance_valid(mo):
+				mo.global_position.y = p.y - 0.9 * h + (u / 0.12 if u < 0.12 else (1 - (u - 0.8) / 0.2 if u > 0.8 else 1.0)) * 1.8 * h * 0.55,
+			func(): quitar(mo))
+		return
+	# roca: un pico grande torcido y dos astillas alrededor, que rompen el suelo al salir
+	var g := Node3D.new()
+	C.add_child(g)
+	g.global_position = p
+	var H := 1.8 * h * 0.62
+	var mp := piedra_m(g_pico_roca(0.42 * h + 0.16, H), false)
+	g.add_child(mp)
+	mp.rotation = Vector3((randf() - 0.5) * 0.35, randf() * TAU, (randf() - 0.5) * 0.35)
+	for i in 2:
+		var a := randf() * TAU
+		var ms := piedra_m(g_pico_roca(0.18 * h + 0.06, H * (0.35 + randf() * 0.25)), false)
+		g.add_child(ms)
+		ms.position = Vector3(cos(a), 0, sin(a)) * (0.3 + 0.2 * h)
+		ms.rotation = Vector3(cos(a) * 0.5, randf() * TAU, -sin(a) * 0.5)
+	brote(p, 0.5 + h * 0.3, 3)
 	fx_t(1.3, func(u, _dt):
-		if is_instance_valid(m):
-			m.global_position.y = p.y - 0.9 * h + (u / 0.12 if u < 0.12 else (1 - (u - 0.8) / 0.2 if u > 0.8 else 1.0)) * 1.8 * h * 0.55,
-		func(): quitar(m))
+		if is_instance_valid(g):
+			var k: float = (u / 0.12 if u < 0.12 else (1 - (u - 0.8) / 0.2 if u > 0.8 else 1.0))
+			g.position.y = p.y - H * 1.05 * (1.0 - k),
+		func(): quitar(g))
 
 
 func remolino(c: Vector3, r: float, T: float, o := {}) -> void:
@@ -1508,7 +1762,7 @@ func tornado(p: Vector3, o := {}) -> Dictionary:
 
 func escombros(p: Vector3, n: int, o := {}) -> void:
 	for i in n:
-		var m := solida(GEO_ESC(), 0x5a4a3a if randf() < 0.5 else 0x7a6a55)
+		var m := piedra_m(GEO_ESC())
 		var s := float(o.get("s", 0.035)) * (0.5 + randf())
 		m.scale = Vector3.ONE * s
 		m.global_position = p + Vector3((randf() - 0.5) * float(o.get("r", 0.8)), 0.05 + float(o.get("y", 0.0)), (randf() - 0.5) * float(o.get("r", 0.8)))
@@ -1543,7 +1797,7 @@ func _mat_tierra() -> int:
 
 
 func losa(p: Vector3, w: float, d: float, ang: float, tilt: float, dy: float, ax := Vector3(1, 0, 0)) -> MeshInstance3D:
-	var m := solida(g_box(w, 0.28, d), _mat_tierra())
+	var m := piedra_m(g_bloque(w, 0.3, d, 0.12, 3))
 	m.global_position = sety(p, -0.4)
 	m.rotation = Vector3(0, ang, 0)
 	m.rotate_object_local(ax.normalized(), tilt)
@@ -1657,7 +1911,7 @@ func crater(c: Vector3, R := 2.0, n := 10, hundir := 0.25) -> void:
 func espina(base: Vector3, tp: Vector3, T := 0.12) -> MeshInstance3D:
 	var d := tp - base
 	var L := d.length()
-	var m := solida(g_cone(0.08, L, 5, Transform3D(Basis(), Vector3(0, L / 2, 0))), _mat_tierra())
+	var m := piedra_m(g_pico_roca(0.11, L))
 	m.global_position = base
 	m.quaternion = Quaternion(JY, d.normalized())
 	m.scale = Vector3(1, 0.01, 1)

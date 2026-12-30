@@ -6,10 +6,27 @@ const TIE_C := Color("d8c0a8")
 
 
 func hundir(x, t: float) -> void:
-	var m := solida(g_cyl(0.9, 1.2, 0.5, 12), 0x6b5a46)
-	m.global_position = sety(x.position, 0.25)
+	# cráter: el suelo se rompe y unas rocas se cierran alrededor de las piernas
+	var c: Vector3 = sety(x.position, 0)
+	grietas_suelo(c, 2.2, t + 0.6, 8)
+	trozos(c, 8, 4.5, 0.14)
 	humoN(x.position, 0x8a7a64, 6)
-	later(t, func(): quitar(m))
+	var g := Node3D.new()
+	C.add_child(g)
+	g.global_position = c
+	for i in 7:
+		var a := TAU * i / 7.0 + randf() * 0.3
+		var m := piedra_m(g_pico_roca(0.26 + randf() * 0.1, 0.9 + randf() * 0.4), false)
+		g.add_child(m)
+		m.position = Vector3(cos(a), 0, sin(a)) * (0.75 + randf() * 0.15)
+		m.rotation = Vector3(-sin(a) * 0.55, randf() * TAU, cos(a) * 0.55)
+	fx_t(t, func(u, _dt):
+		if is_instance_valid(g):
+			var k: float = minf(1.0, u * t / 0.15) if u < 0.85 else (1.0 - u) / 0.15
+			g.position.y = -0.9 * (1.0 - k),
+		func():
+			trozos(c, 6, 3.0, 0.12)
+			quitar(g))
 
 
 # PICOS
@@ -38,17 +55,21 @@ func _tierra_g_0_1(f):
 	var p := sety(f.position + fw * 2.6, 0)
 	var n := Vector3(-fw.z, 0, fw.x)
 	C.shake(0.12)
-	emit(sety(p, 0.3), GC["tierra"], 20, 4, 0.5, 0.35)
-	humoN(p, 0x8a7a64, 6, {"r": 2, "s": 0.9})
+	humoN(p, 0x8a7a64, 8, {"r": 2.2, "s": 1.0})
+	for i in range(-2, 3):
+		grietas_suelo(p + n * (i * 0.95), 1.3, 2.4, 4)
+	trozos(p, 12, 5.5, 0.16)
 	var g := Node3D.new()
 	C.add_child(g)
 	var obs: Array = []
 	for i in range(-2, 3):
 		var q := p + n * (i * 0.95)
-		var m := solida(g_box(1.05, 2.6, 0.8), 0x7d6a52, {"add": false})
+		var hh := 2.3 + randf() * 0.6
+		var m := piedra_m(g_bloque(1.0 + randf() * 0.2, hh, 0.75 + randf() * 0.2, 0.13, 2), false)
 		g.add_child(m)
-		m.global_position = Vector3(q.x, 1.3, q.z)
-		m.rotation.y = atan2(fw.x, fw.z)
+		m.global_position = Vector3(q.x, hh * 0.5, q.z)
+		m.rotation.y = atan2(fw.x, fw.z) + (randf() - 0.5) * 0.18
+		m.rotation.z = (randf() - 0.5) * 0.08
 		var ob := {"p": q, "r": 0.62}
 		C.obst.append(ob)
 		obs.append(ob)
@@ -68,8 +89,9 @@ func _tierra_g_0_1(f):
 			g.queue_free()
 		for o in obs:
 			C.obst.erase(o)
-		emit(sety(p, 1.2), GC["tierra"], 30, 5, 0.6, 0.4)
-		humoN(p, 0x8a7a64, 6, {"r": 2})
+			trozos(sety(o["p"], 0.8), 6, 5.0, 0.24, 1.8)
+		humoN(p, 0x8a7a64, 8, {"r": 2.2})
+		C.shake(0.15)
 	area({"dur": 7.0, "upd": func(t, dt):
 		if not MU["vivo"]:
 			return
@@ -90,7 +112,7 @@ func _tierra_g_0_1(f):
 
 func _muro_golpe(M: Dictionary) -> void:
 	M["hp"] = float(M.get("hp", 0.0)) - 25.0
-	emit(sety(M.get("c", M["a"]), 1.4), GC["tierra"], 6, 3, 0.3, 0.25)
+	trozos(sety(M.get("c", M["a"]), 1.4), 4, 3.5, 0.1, 1.0)
 
 
 # PISOTÓN
@@ -100,7 +122,8 @@ func _tierra_g_0_2(f):
 	for k in 6:
 		var a := k / 6.0 * 6.28
 		pico(Vector3(p.x + sin(a) * 2.4, 0, p.z + cos(a) * 2.4), 0.55, GC["tierra"])
-	emit(sety(p, 0.3), GC["tierra"], 24, 5, 0.5, 0.35)
+	grietas_suelo(p, 4.0, 2.4, 10)
+	trozos(p, 10, 6.0, 0.14)
 	humoN(p, 0x8a7a64, 8, {"r": 2.5})
 	for x in foes(f):
 		if C.hd(x.position, p) < 4.4:
@@ -122,7 +145,39 @@ func _tierra_g_0_3(f):
 # CORAZA
 func _tierra_g_1_0(f):
 	sx_set(f, "coraza", 6.0)
-	emit(ctr(f), GC["tierra"], 24, 3, 0.5, 0.3)
+	trozos(sety(f.position, 0.1), 8, 3.0, 0.1, 0.9)
+	humoN(f.position, 0x8a7a64, 4, {"s": 0.8})
+	# placas de roca que suben del suelo y se pegan alrededor del pecho
+	var g := Node3D.new()
+	f.add_child(g)
+	var placas := []
+	for i in 7:
+		var a := TAU * i / 7.0
+		var m := piedra_m(g_bloque(0.34 + randf() * 0.1, 0.42 + randf() * 0.12, 0.09, 0.15, 2), false)
+		g.add_child(m)
+		var dst := Vector3(sin(a) * 0.36, 0.95 + (i % 2) * 0.32, cos(a) * 0.3)
+		m.position = Vector3(sin(a) * 0.9, 0.0, cos(a) * 0.9)
+		m.rotation = Vector3(0, a, 0)
+		placas.append([m, dst])
+	fx_t(6.0, func(u, _dt):
+		if not is_instance_valid(g):
+			return
+		var k: float = minf(1.0, u * 6.0 / 0.35)
+		for pl in placas:
+			var m: MeshInstance3D = pl[0]
+			var ini := Vector3(pl[1].x * 2.5, 0.0, pl[1].z * 2.5)
+			m.position = ini.lerp(pl[1], 1.0 - (1.0 - k) * (1.0 - k))
+		if not sx_on(f, "coraza") and u > 0.1:
+			for pl in placas:
+				if is_instance_valid(pl[0]):
+					trozos((pl[0] as Node3D).global_position, 2, 2.5, 0.08, 0.8)
+			g.queue_free(),
+		func():
+			if is_instance_valid(g):
+				for pl in placas:
+					if is_instance_valid(pl[0]):
+						trozos((pl[0] as Node3D).global_position, 2, 2.5, 0.08, 0.8)
+				g.queue_free())
 
 
 # HUNDIR
@@ -148,12 +203,54 @@ func _tierra_g_1_1(f):
 # FIRMEZA
 func _tierra_g_1_2(f):
 	sx_set(f, "firm", 5.0)
+	# los pies quedan anclados: rocas que suben y abrazan los tobillos
+	brote(sety(f.position, 0), 0.8, 4)
+	var g := Node3D.new()
+	f.add_child(g)
+	for i in 6:
+		var a := TAU * i / 6.0 + randf() * 0.4
+		var m := piedra_m(g_roca_irreg(0.13 + randf() * 0.07), false)
+		g.add_child(m)
+		m.position = Vector3(sin(a) * 0.3, 0.05, cos(a) * 0.26)
+	fx_t(5.0, func(u, _dt):
+		if is_instance_valid(g):
+			g.position.y = -0.3 * (1.0 - minf(1.0, u * 5.0 / 0.2))
+			if not sx_on(f, "firm") and u > 0.1:
+				g.queue_free(),
+		func():
+			if is_instance_valid(g):
+				trozos(f.position, 5, 2.5, 0.09, 0.8)
+				g.queue_free())
 
 
 # ARMA DE PIEDRA
 func _tierra_g_1_3(f):
 	sx_set(f, "stoneW", 6.0)
-	emit(manoP(f), GC["tierra"], 20, 3, 0.4, 0.25)
+	trozos(manoP(f), 6, 3.0, 0.08, 0.8)
+	# la hoja se cubre de roca: astillas a lo largo de la espada
+	var g := Node3D.new()
+	f.m.hold.add_child(g)
+	var pt := puntaLocal(f)
+	var ms := []
+	for i in 6:
+		var u0 := 0.22 + i * 0.13
+		var m := piedra_m(g_roca_irreg(0.075 + randf() * 0.04), false)
+		g.add_child(m)
+		m.position = pt * u0 + Vector3((randf() - 0.5) * 0.03, (randf() - 0.5) * 0.03, (randf() - 0.5) * 0.03)
+		m.scale = Vector3.ONE * 0.01
+		ms.append(m)
+	fx_t(6.0, func(u, _dt):
+		if not is_instance_valid(g):
+			return
+		for i in ms.size():
+			var k: float = clampf(u * 6.0 / 0.25 - i * 0.12, 0.0, 1.0)
+			(ms[i] as Node3D).scale = Vector3.ONE * maxf(0.01, k)
+		if not sx_on(f, "stoneW") and u > 0.1:
+			g.queue_free(),
+		func():
+			if is_instance_valid(g):
+				trozos(tip(f), 5, 2.5, 0.07, 0.8)
+				g.queue_free())
 
 
 # ROCA LANZADA (v:E)
@@ -174,20 +271,8 @@ func _tierra_v_E(f):
 				humoN(p["pos"], 0x8a7a64, 1, {"s": 0.4, "T": 0.6}),
 		"fin": func(p):
 			quitar(r)
-			for i in 7:
-				var k := piedra(0.12 + randf() * 0.15)
-				k.global_position = p["pos"]
-				var st := {"v": Vector3((randf() - 0.5) * 8, 3 + randf() * 4, (randf() - 0.5) * 8)}
-				fx_t(1.0, func(_u, dt):
-					if not is_instance_valid(k):
-						return
-					var v: Vector3 = st["v"]
-					v.y -= 18 * dt
-					k.global_position += v * dt
-					if k.global_position.y < 0.1:
-						k.global_position.y = 0.1
-						v = Vector3.ZERO
-					st["v"] = v, func(): quitar(k))
+			trozos(sety(p["pos"], maxf(0.3, p["pos"].y)), 12, 6.5, 0.17, 1.6)
+			grietas_suelo(sety(p["pos"], 0), 1.4, 2.0, 6)
 			humoN(p["pos"], 0x8a7a64, 10, {"sp": 3})
 			C.shake(0.3),
 		"golpe": func(x): danio(f, x, 16.0, {"emp": 12.0, "fuerte": true})})

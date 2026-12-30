@@ -105,7 +105,7 @@ func _tierra_g_2_0(f):
 			x.paral = 0.0
 			x.play("TR_v_doblado", 0.1, 1, true))
 		una(u, "g", 3.85, func():
-			var pil := solida(g_cyl(0.7, 1.1, 4, 7), _mat_tierra())
+			var pil := piedra_m(g_bloque(1.7, 4.0, 1.7, 0.16, 3))
 			pil.global_position = sety(xp, -2.2)
 			TERR.append(pil)
 			S["pil"] = pil
@@ -323,7 +323,7 @@ func _tierra_g_2_2(f):
 	var N := 11
 	var M := []
 	for i in N:
-		var m := solida(g_box(1.15, 3.6, 0.55), _mat_tierra())
+		var m := piedra_m(g_bloque(1.15, 3.6, 0.6, 0.12, 2))
 		m.visible = false
 		TERR.append(m)
 		M.append({"m": m, "a": i / float(N) * 6.28, "j": (randf() - 0.5) * 0.2})
