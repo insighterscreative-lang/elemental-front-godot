@@ -148,8 +148,36 @@ func _mocap_pasos() -> void:
 			a.track_set_interpolation_type(nt, src.track_get_interpolation_type(t))
 			for k in src.track_get_key_count(t):
 				a.track_insert_key(nt, src.track_get_key_time(t, k), src.track_get_key_value(t, k))
+			_cerrar_ciclo(a, nt)
 		a.length = src.length
 		a.loop_mode = Animation.LOOP_LINEAR
+
+
+## Que el final del ciclo empalme con el inicio: la diferencia se reparte a lo largo de todo el ciclo
+func _cerrar_ciclo(a: Animation, t: int) -> void:
+	var n := a.track_get_key_count(t)
+	if n < 4:
+		return
+	var L := a.track_get_key_time(t, n - 1)
+	if L <= 0.0:
+		return
+	var v0 = a.track_get_key_value(t, 0)
+	var vU = a.track_get_key_value(t, n - 1)
+	var vP = a.track_get_key_value(t, n - 2)
+	if v0 is Quaternion:
+		# donde estaria el siguiente cuadro si siguiera igual
+		var paso: Quaternion = (vP as Quaternion).inverse() * (vU as Quaternion)
+		var sig: Quaternion = (vU as Quaternion) * paso
+		var dif: Quaternion = sig.inverse() * (v0 as Quaternion)
+		for k in n:
+			var f := a.track_get_key_time(t, k) / (L + (L / float(n - 1)))
+			a.track_set_key_value(t, k, (a.track_get_key_value(t, k) as Quaternion) * Quaternion.IDENTITY.slerp(dif, f))
+	elif v0 is Vector3:
+		var sig3: Vector3 = vU + (vU - vP)
+		var dif3: Vector3 = v0 - sig3
+		for k in n:
+			var f3 := a.track_get_key_time(t, k) / (L + (L / float(n - 1)))
+			a.track_set_key_value(t, k, a.track_get_key_value(t, k) + dif3 * f3)
 
 
 func _pasos_guardia() -> void:
