@@ -1619,48 +1619,75 @@ func quitar_armadura(piezas: Array) -> void:
 			(ba as Node).queue_free()
 
 
-## grietas oscuras en el suelo que se abren desde un punto y se borran
+## grietas en el suelo: patron de piedra partida (celdas irregulares) que oscurece el piso, se abre desde el centro y se borra
+const SH_GRIETA := """
+shader_type spatial;
+render_mode unshaded, blend_mul, cull_disabled, depth_draw_never, shadows_disabled;
+uniform float prog = 1.0;
+uniform float alpha = 1.0;
+uniform float semilla = 0.0;
+varying vec2 lp;
+void vertex() { lp = VERTEX.xz; }
+vec2 h2(vec2 p) { p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return fract(sin(p + semilla) * 43758.5453); }
+float hn(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	float a = h2(i).x; float b = h2(i + vec2(1, 0)).x; float c = h2(i + vec2(0, 1)).x; float d = h2(i + vec2(1, 1)).x;
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }
+// distancia al borde de la celda mas cercana (Voronoi)
+vec2 borde(vec2 x) {
+	vec2 n = floor(x); vec2 f = fract(x); vec2 mg = vec2(0.0); vec2 mr = vec2(0.0); float md = 8.0;
+	for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+		vec2 g = vec2(float(i), float(j)); vec2 o = h2(n + g); vec2 r = g + o - f; float d = dot(r, r);
+		if (d < md) { md = d; mr = r; mg = g; } }
+	md = 8.0;
+	for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) {
+		vec2 g = mg + vec2(float(i), float(j)); vec2 o = h2(n + g); vec2 r = g + o - f;
+		if (dot(mr - r, mr - r) > 0.00001) md = min(md, dot(0.5 * (mr + r), normalize(r - mr))); }
+	return vec2(md, h2(n + mg).y);
+}
+void fragment() {
+	vec2 p = lp;
+	float d = length(p);
+	vec2 q = p * 3.0 + vec2(hn(p * 4.0), hn(p * 4.0 + 7.3)) * 0.6 + vec2(hn(p * 13.0), hn(p * 13.0 + 2.1)) * 0.12;
+	vec2 b = borde(q);
+	// las grietas son mas anchas cerca del golpe y se afinan hacia afuera; algunas celdas no se parten
+	float w = mix(0.04, 0.008, smoothstep(0.0, 1.0, d));
+	float corte = pow(1.0 - smoothstep(0.0, w, b.x), 1.6);
+	corte *= step(0.18 + d * 0.45, hn(q * 0.9 + b.y * 9.0) + 0.35);
+	// grietas finas secundarias dentro de las celdas, solo cerca del centro
+	vec2 b2 = borde(q * 2.6 + 3.1);
+	float fina = (1.0 - smoothstep(0.004, 0.012, b2.x)) * (1.0 - smoothstep(0.15, 0.6, d)) * 0.7;
+	// mancha de tierra removida en el centro
+	float mancha = (1.0 - smoothstep(0.0, 0.42, d)) * 0.28 * (0.7 + 0.3 * hn(p * 9.0));
+	float borde_r = 1.0 - smoothstep(0.62, 1.0, d);
+	float crece = 1.0 - smoothstep(prog - 0.18, prog, d);
+	float k = clamp(max(max(corte, fina), mancha) * borde_r * crece * alpha, 0.0, 1.0);
+	vec3 oscuro = vec3(0.22, 0.17, 0.13);
+	ALBEDO = mix(vec3(1.0), oscuro, k);
+}
+"""
+
+
 func grietas_suelo(p: Vector3, r: float, T := 2.4, ramas := 7) -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for k in ramas:
-		var ang := TAU * k / ramas + randf() * 0.5
-		var pos := Vector2.ZERO
-		var dir := Vector2(cos(ang), sin(ang))
-		var largo := r * (0.55 + randf() * 0.5)
-		var pasos := 6
-		var ancho := 0.045 + randf() * 0.035
-		for i in pasos:
-			dir = dir.rotated((randf() - 0.5) * 0.9)
-			var sig := pos + dir * (largo / pasos)
-			var w0 := ancho * (1.0 - float(i) / pasos)
-			var w1 := ancho * (1.0 - float(i + 1) / pasos)
-			var nrm := Vector2(-dir.y, dir.x)
-			var a := pos + nrm * w0
-			var b := pos - nrm * w0
-			var c := sig - nrm * w1
-			var d := sig + nrm * w1
-			for q in [a, c, b, a, d, c]:
-				st.set_normal(Vector3.UP)
-				st.add_vertex(Vector3(q.x, 0.0, q.y))
-			pos = sig
 	var m := MeshInstance3D.new()
-	m.mesh = st.commit()
-	var mt := StandardMaterial3D.new()
-	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mt.albedo_color = Color(0.17, 0.13, 0.1, 0.7)
-	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mt.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(2, 2)
+	m.mesh = pm
+	var mt := ShaderMaterial.new()
+	mt.shader = shader("grieta", SH_GRIETA)
+	mt.set_shader_parameter("semilla", randf() * 100.0 + ramas)
+	mt.set_shader_parameter("prog", 0.0)
+	mt.set_shader_parameter("alpha", 1.0)
 	m.material_override = mt
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	C.add_child(m)
-	m.global_position = Vector3(p.x, 0.025, p.z)
-	m.scale = Vector3.ONE * 0.2
+	m.global_position = Vector3(p.x, 0.02 + randf() * 0.01, p.z)
+	m.rotation.y = randf() * TAU
+	m.scale = Vector3(r, 1.0, r)
 	fx_t(T, func(u, _dt):
 		if not is_instance_valid(m):
 			return
-		m.scale = Vector3.ONE * minf(1.0, 0.2 + u * T * 8.0)
-		mt.albedo_color.a = 0.7 * (1.0 if u < 0.7 else (1.0 - u) / 0.3),
+		mt.set_shader_parameter("prog", minf(1.25, u * T * 7.0))
+		mt.set_shader_parameter("alpha", 1.0 if u < 0.7 else (1.0 - u) / 0.3),
 		func(): quitar(m))
 
 
