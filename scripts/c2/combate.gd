@@ -1424,6 +1424,46 @@ func control_jugador(dt: float) -> void:
 
 
 # ---------------- IA (mismas capacidades que el jugador) ----------------
+## Hay algo (muro, bloque, pared de tierra) en la linea entre a y b
+func linea_tapada(a: Vector3, b: Vector3) -> bool:
+	var a2 := Vector2(a.x, a.z)
+	var ab := Vector2(b.x, b.z) - a2
+	var L2 := ab.length_squared()
+	if L2 < 0.0001:
+		return false
+	var lista: Array = []
+	for o in obst:
+		lista.append([Vector2(o["p"].x, o["p"].z), float(o["r"]) + 0.25, float(o.get("h", 2.7))])
+	var cols: Array = game.map.colliders if game and game.get("map") != null and game.map.get("colliders") != null else []
+	for c in cols:
+		lista.append([Vector2(float(c["x"]), float(c["z"])), float(c["r"]) + 0.45, float(c.get("h", 99.0))])
+	for it in lista:
+		var f: Vector2 = a2 - it[0]
+		var r: float = it[1]
+		if f.length() < r:
+			continue
+		var bq := 2.0 * f.dot(ab)
+		var disc := bq * bq - 4.0 * L2 * (f.dot(f) - r * r)
+		if disc < 0.0:
+			continue
+		var t := (-bq - sqrt(disc)) / (2.0 * L2)
+		if t >= 0.0 and t <= 1.0 and lerpf(a.y, b.y, t) < float(it[2]) + 0.25:
+			return true
+	if Vector2(b.x, b.z).length() > arena_r + 1.6:
+		return true
+	return false
+
+
+## El bot no esquiva todo el tiempo, y sus esquives van casi a ras del suelo (sin saltos altos que flotan)
+func _ia_dash(e: C2Luchador, dir: Vector3, agacha := false) -> void:
+	if t_now - float(e.ai.get("ult_dash", -9.0)) < 1.3 + randf() * 0.9:
+		return
+	dashear(e, dir, agacha)
+	if e.dash != null:
+		e.ai["ult_dash"] = t_now
+		e.dash["bajo"] = true
+
+
 func ia(e: C2Luchador, dt: float, T: C2Luchador) -> void:
 	if e.dead or T.dead or e.pasivo:
 		return
@@ -1498,10 +1538,10 @@ func ia(e: C2Luchador, dt: float, T: C2Luchador) -> void:
 		var falta: float = (T.atk["hits"][0] if not (T.atk["hits"] as Array).is_empty() else 0.0) - T.atk["t"]
 		if ai.get("plan", null) != null and ai["plan"] != "falla" and falta <= ai["lead"]:
 			if ai["plan"] == "esquiva" and not multitud and e.est > 0.3 and randf() < 0.35:
-				dashear(e, dir_p, true)
+				_ia_dash(e, dir_p, true)
 				ai["plan"] = "hecho"
 			elif ai["plan"] == "esquiva" and not multitud and e.est > 0.3:
-				dashear(e, (lat - dir_p * 0.3).normalized())
+				_ia_dash(e, (lat - dir_p * 0.3).normalized())
 				ai["golpe"] = 0.35
 			elif not e.guard:
 				poner_guardia(e, true)
@@ -1511,10 +1551,10 @@ func ia(e: C2Luchador, dt: float, T: C2Luchador) -> void:
 		var rr := randf()
 		if T.ult_win != null and not T.ult_win["hit"]:
 			if rr < 0.45 and e.est > 0.2:
-				_luego(0.15 + randf() * 0.3, func(): if alive(e) and not ultis.activo(): dashear(e, lat))
+				_luego(0.15 + randf() * 0.3, func(): if alive(e) and not ultis.activo(): _ia_dash(e, lat))
 			return
 		if rr < 0.35 and e.est > 0.3 and dist < 9.0:
-			dashear(e, lat)
+			_ia_dash(e, lat)
 		elif rr < 0.6 and dist < 9.0:
 			poner_guardia(e, true)
 	elif T.atk == null and e.guard and randf() < dt * 2.5:
@@ -1533,7 +1573,7 @@ func ia(e: C2Luchador, dt: float, T: C2Luchador) -> void:
 				if atacar(e):
 					ai["next_atk"] = 0.45
 			elif e.est > 0.2:
-				dashear(e, dir_p)
+				_ia_dash(e, dir_p)
 				_luego(0.06, func(): if alive(e): atacar(e, true))
 				ai["next_atk"] = 0.55
 			return
@@ -1550,7 +1590,7 @@ func ia(e: C2Luchador, dt: float, T: C2Luchador) -> void:
 			if atacar(e):
 				ai["next_atk"] = 0.5
 		elif dist < 9.0 and e.est > 0.25:
-			dashear(e, dir_p)
+			_ia_dash(e, dir_p)
 			ai["golpe"] = 0.1
 		else:
 			e.mov = dir_p * 5.2
@@ -1702,7 +1742,7 @@ func ia(e: C2Luchador, dt: float, T: C2Luchador) -> void:
 		ai["entrar"] = false
 		if e.guard:
 			poner_guardia(e, false)
-		dashear(e, (dir_p + lat * 0.25).normalized())
+		_ia_dash(e, (dir_p + lat * 0.25).normalized())
 		_luego(0.06, func(): if alive(e): atacar(e, true))
 		ai["next_atk"] = 0.6
 	elif op == "patada":
@@ -1848,7 +1888,7 @@ func actualizar(f: C2Luchador, dt: float) -> void:
 		var u := minf(1.0, ds["t"] / D["t"])
 		f.position = ds["from"] + ds["dir"] * (D["d"] * (1.0 - (1.0 - u) * (1.0 - u)))
 		if D.has("h"):
-			f.position.y = ds["from"].y + sin(u * PI) * D["h"] * (0.4 if ds["from"].y > 0.05 else 1.0)
+			f.position.y = ds["from"].y + sin(u * PI) * D["h"] * (0.4 if ds["from"].y > 0.05 else 1.0) * (0.3 if ds.get("bajo", false) else 1.0)
 		if LK() == null or not f.jug:
 			if ds.get("clip", "") == "Arrancada":
 				f.yaw = lerp_ang(f.yaw, atan2(ds["dir"].x, ds["dir"].z), 0.3)
@@ -2175,8 +2215,8 @@ func camara(dt: float) -> void:
 	if p.y < 0.35:
 		p.y = 0.35
 	# si hay algo entre el personaje y la camara (muros, bloques, paredes de tierra), la camara se acerca por delante
-	if not (forc != null and P in forc["p"]):
-		var ori: Vector3 = demo_vista[1] if demo_vista != null else piv
+	if demo_vista == null and not (forc != null and P in forc["p"]):
+		var ori: Vector3 = piv
 		var t_min := 1.0
 		var a2 := Vector2(ori.x, ori.z)
 		var b2 := Vector2(p.x, p.z)

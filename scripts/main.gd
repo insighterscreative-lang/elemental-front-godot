@@ -716,6 +716,13 @@ func _cam_lateral(dt: float) -> void:
 		lado = -lado
 	var dist := clampf(3.4 + v.length() * 0.75, 4.2, 11.0)
 	var cp: Vector3 = mid + lado * dist + Vector3(0, 0.9, 0)
+	# si de este lado hay un muro, la camara se pasa al otro lado; si los dos estan tapados, sube
+	if c2.linea_tapada(mid, cp):
+		var otro: Vector3 = mid - lado * dist + Vector3(0, 0.9, 0)
+		if not c2.linea_tapada(mid, otro):
+			cp = otro
+		else:
+			cp = mid + lado * dist * 0.6 + Vector3(0, 5.5, 0)
 	_pd_cam = cp if _pd_cam == Vector3.ZERO else _pd_cam.lerp(cp, minf(1.0, dt * 2.5))
 	c2.demo_vista = [_pd_cam, mid]
 
