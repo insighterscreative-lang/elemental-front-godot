@@ -728,11 +728,11 @@ func _ultis_demo(dt: float) -> void:
 	c2.P.bot = false
 	if c2.cuenta > 0.0:
 		return
-	if c2.ultis.activo():
+	if c2.ultis.activo() or c2.P.st == "cast" or c2.habs.U != null:
 		_ul_t = 0.0
 		return
 	_ul_t += dt
-	if _ul_t > 2.2:
+	if _ul_t > 2.5:
 		if _ul_j >= 4:
 			get_tree().quit()
 			return
@@ -748,7 +748,12 @@ func _ultis_demo(dt: float) -> void:
 		c2.fijo = true
 		c2.cerca = true
 		print("ULTI ", _ul_j, " ", c2.ultis.nombre(Game.sel_el, "g:2:%d" % _ul_j))
-		c2.ultis.empezar(c2.P, R, _ul_j)
+		# como en el juego: la tecla R con esa definitiva equipada
+		c2.P.kit["R"] = "g:2:%d" % _ul_j
+		c2.P.cds["R"] = 0.0
+		c2.P.st = "idle"
+		c2.P.atk = null
+		c2.ultis.ulti(c2.P)
 		_ul_j += 1
 		_ul_t = 0.0
 
