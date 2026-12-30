@@ -1803,6 +1803,7 @@ func rm_off(name: String, t: float):
 
 
 func actualizar(f: C2Luchador, dt: float) -> void:
+	var p_ini := f.position
 	f.inv = maxf(0.0, f.inv - dt)
 	f.rec = maxf(0.0, f.rec - dt)
 	if f.buf_salto > 0.0 and t_now < f.buf_salto and puede_cancelar(f):
@@ -1928,6 +1929,33 @@ func actualizar(f: C2Luchador, dt: float) -> void:
 	if r > arena_r:
 		f.position.x *= arena_r / r
 		f.position.z *= arena_r / r
+	# barrido: si en este cuadro el movimiento cruza un muro (esquive rapido, empujon), se queda antes de el
+	if f.position.y < 2.2:
+		var a2 := Vector2(p_ini.x, p_ini.z)
+		var ab := Vector2(f.position.x, f.position.z) - a2
+		var L2 := ab.length_squared()
+		if L2 > 0.0001:
+			var t_min := 1.0
+			for k in obst:
+				var c2v := Vector2(k["p"].x, k["p"].z)
+				var rr: float = k["r"]
+				var fo := a2 - c2v
+				if fo.length() < rr:
+					continue
+				var bq := 2.0 * fo.dot(ab)
+				var disc := bq * bq - 4.0 * L2 * (fo.dot(fo) - rr * rr)
+				if disc < 0.0:
+					continue
+				var tt := (-bq - sqrt(disc)) / (2.0 * L2)
+				if tt >= 0.0 and tt < t_min:
+					t_min = tt
+			if t_min < 1.0:
+				if OS.get_environment("MUROSDBG") != "":
+					printerr("MURO frenado ", f.el)
+				var q := a2 + ab * maxf(0.0, t_min - 0.02)
+				f.position.x = q.x
+				f.position.z = q.y
+				f.vel = Vector3(0, f.vel.y, 0)
 	for k in obst:
 		var dd := flat(f.position - k["p"])
 		var l := dd.length()
