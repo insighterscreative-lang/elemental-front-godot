@@ -1346,16 +1346,28 @@ const TONOS_PIEDRA := [[Color(0.30, 0.26, 0.22), Color(0.50, 0.44, 0.36)], [Colo
 static var _mats_piedra: Array = []
 
 
-static func mat_piedra(oscura := false) -> ShaderMaterial:
+static func mat_piedra(oscura := false) -> Material:
+	# roca real (Poly Haven rock_face_03): color, relieve y rugosidad, proyectada desde los tres ejes para que no se estire
 	if _mats_piedra.is_empty():
+		var tc: Texture2D = load("res://assets/tex/tierra_roca_c.jpg")
+		var tn: Texture2D = load("res://assets/tex/tierra_roca_n.jpg")
+		var tr: Texture2D = load("res://assets/tex/tierra_roca_r.jpg")
+		var tintes := [Color(1, 1, 1), Color(0.93, 0.9, 0.86), Color(1.04, 0.98, 0.92)]
 		for i in 6:
-			var m := ShaderMaterial.new()
-			m.shader = shader("piedra", SH_PIEDRA)
-			var t: Array = TONOS_PIEDRA[i % 3]
-			var k := 0.72 if i >= 3 else 1.0
-			m.set_shader_parameter("c1", Vector3(t[0].r, t[0].g, t[0].b) * k)
-			m.set_shader_parameter("c2", Vector3(t[1].r, t[1].g, t[1].b) * k)
-			m.set_shader_parameter("semilla", float(i) * 3.7)
+			var m := StandardMaterial3D.new()
+			m.albedo_texture = tc
+			m.albedo_color = tintes[i % 3] * (0.72 if i >= 3 else 1.0)
+			m.normal_enabled = true
+			m.normal_texture = tn
+			m.normal_scale = 1.4
+			m.roughness_texture = tr
+			m.roughness = 1.0
+			m.metallic_specular = 0.25
+			m.uv1_triplanar = true
+			m.uv1_world_triplanar = false
+			m.uv1_triplanar_sharpness = 4.0
+			m.uv1_scale = Vector3.ONE * (0.9 + 0.15 * (i % 3))
+			m.uv1_offset = Vector3(0.37 * i, 0.21 * i, 0.13 * i)
 			_mats_piedra.append(m)
 	return _mats_piedra[(randi() % 3) + (3 if oscura else 0)]
 
