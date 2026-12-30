@@ -14,7 +14,11 @@ func _ready():
 	var fmt := StandardMaterial3D.new(); fmt.albedo_color = Color(0.3, 0.32, 0.3); fl.material_override = fmt; add_child(fl)
 	printerr("A"); m = C2Modelo.new(); add_child(m); printerr("B"); m.setup("rayo"); printerr("C")
 	var c := Camera3D.new(); add_child(c); c.current = true; c.fov = 32.0
-	c.position = Vector3(3.2, 2.0, 4.6); c.look_at(Vector3(0, 1.0, 0))
+	c.position = Vector3(3.2, 2.0, 4.6)
+	if OS.get_environment("CAMP") != "":
+		var v := OS.get_environment("CAMP").split(",")
+		c.position = Vector3(float(v[0]), float(v[1]), float(v[2]))
+	c.look_at(Vector3(0, 1.0, 0))
 func _process(_dt):
 	if ci >= CL.size():
 		get_tree().quit(); return
