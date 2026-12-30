@@ -2155,8 +2155,8 @@ func camara(dt: float) -> void:
 		cam_piv = piv_obj
 	cam_piv = (cam_piv as Vector3).lerp(piv_obj, 1.0 - exp(-dt * 18.0))
 	var piv: Vector3 = cam_piv
-	var D := 2.2
-	var off := der * 0.4
+	var D := 2.9
+	var off := der * 0.45
 	var p := piv - dir * D + off
 	var mira := piv + dir * 30.0 + off
 	if demo_vista != null:
@@ -2174,21 +2174,54 @@ func camara(dt: float) -> void:
 	# no meterse en el piso ni en los objetos del mapa (columnas, casas, arboles)
 	if p.y < 0.35:
 		p.y = 0.35
-	var cols: Array = game.cam.colliders if game and game.get("cam") != null and game.cam.get("colliders") != null else []
-	for k in 12:
-		var dentro := false
-		for c in cols:
-			if Vector2(p.x - float(c["x"]), p.z - float(c["z"])).length() < float(c["r"]) + 0.35 and p.y < float(c.get("h", 99.0)) + 0.4:
-				dentro = true
-				break
-		if not dentro:
+	# si hay algo entre el personaje y la camara (muros, bloques, paredes de tierra), la camara se acerca por delante
+	if not (forc != null and P in forc["p"]):
+		var ori: Vector3 = demo_vista[1] if demo_vista != null else piv
+		var t_min := 1.0
+		var a2 := Vector2(ori.x, ori.z)
+		var b2 := Vector2(p.x, p.z)
+		var ab := b2 - a2
+		var L2 := ab.length_squared()
+		if L2 > 0.0001:
+			var lista: Array = []
 			for o in obst:
-				if hd(o["p"], p) < float(o["r"]):
-					dentro = true
-					break
-		if not dentro:
-			break
-		p = p.lerp(piv, 0.15)
+				lista.append([Vector2(o["p"].x, o["p"].z), float(o["r"]) + 0.25, float(o.get("h", 2.7))])
+			var cols: Array = game.map.colliders if game and game.get("map") != null and game.map.get("colliders") != null else []
+			for c in cols:
+				lista.append([Vector2(float(c["x"]), float(c["z"])), float(c["r"]) + 0.45, float(c.get("h", 99.0))])
+			for it in lista:
+				var c2v: Vector2 = it[0]
+				var r: float = it[1]
+				if c2v.distance_to(a2) < r:
+					continue
+				var f := a2 - c2v
+				var bq := 2.0 * f.dot(ab)
+				var cq := f.dot(f) - r * r
+				var disc := bq * bq - 4.0 * L2 * cq
+				if disc < 0.0:
+					continue
+				var t := (-bq - sqrt(disc)) / (2.0 * L2)
+				if t < 0.0 or t >= t_min:
+					continue
+				if lerpf(ori.y, p.y, t) > float(it[2]) + 0.25:
+					continue
+				t_min = t
+			# borde de la arena (murallas)
+			var lim := arena_r + 1.6
+			if Vector2(p.x, p.z).length() > lim and a2.length() < lim:
+				var lo := 0.0
+				var hi := 1.0
+				for _i in 10:
+					var md := (lo + hi) * 0.5
+					if (a2 + ab * md).length() > lim:
+						hi = md
+					else:
+						lo = md
+				t_min = minf(t_min, lo + 0.05)
+			if t_min < 1.0:
+				var tt := maxf(0.0, t_min - 0.05)
+				p = ori.lerp(p, tt)
+				p.y = maxf(p.y, ori.y - 0.1)
 	_tapar(dt)
 	cam.global_position = p
 	cam_mira = mira

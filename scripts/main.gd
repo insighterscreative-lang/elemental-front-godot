@@ -738,7 +738,14 @@ func _bots_demo(dt: float) -> void:
 		_ad_t = 0.0
 		return
 	if _ad_st == 1:
-		_cam_lateral(dt)
+		if OS.get_environment("CAMJ") != "":
+			if c2 and c2.P and not c2.EN.is_empty():
+				c2.demo_vista = null
+				c2.lock = c2.EN[0]
+				c2.fijo = true
+				c2.cerca = true
+		else:
+			_cam_lateral(dt)
 		if c2 and c2.hud:
 			c2.hud.visible = false
 		if hud:
