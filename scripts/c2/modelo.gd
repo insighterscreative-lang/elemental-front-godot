@@ -148,7 +148,9 @@ func _mocap_pasos() -> void:
 			a.track_set_interpolation_type(nt, src.track_get_interpolation_type(t))
 			for k in src.track_get_key_count(t):
 				a.track_insert_key(nt, src.track_get_key_time(t, k), src.track_get_key_value(t, k))
-			_cerrar_ciclo(a, nt)
+			# los pies no: su giro cambia rapido al despegar y el reparto los deja de puntas
+			if not (hueso.contains("Foot") or hueso.contains("Toe")):
+				_cerrar_ciclo(a, nt)
 		a.length = src.length
 		a.loop_mode = Animation.LOOP_LINEAR
 
