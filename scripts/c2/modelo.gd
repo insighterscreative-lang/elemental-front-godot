@@ -153,6 +153,41 @@ func _mocap_pasos() -> void:
 				_cerrar_ciclo(a, nt)
 		a.length = src.length
 		a.loop_mode = Animation.LOOP_LINEAR
+		_limitar_pies(a, pre)
+
+
+## El tobillo no se dobla mas de lo natural: al despegar, el pie quedaba de punta y torcido
+func _limitar_pies(a: Animation, pre: String) -> void:
+	for nb in ["LeftFoot", "RightFoot"]:
+		var i := skel.find_bone(_hueso(nb))
+		if i < 0:
+			continue
+		var t := a.find_track(NodePath(pre + ":" + skel.get_bone_name(i)), Animation.TYPE_ROTATION_3D)
+		if t < 0:
+			continue
+		var r0: Quaternion = skel.get_bone_rest(i).basis.get_rotation_quaternion()
+		var maxA := deg_to_rad(42.0)
+		for k in a.track_get_key_count(t):
+			var q: Quaternion = a.track_get_key_value(t, k)
+			var d: Quaternion = r0.inverse() * q
+			if d.w < 0.0:
+				d = -d
+			# giro sobre el eje del pie (se tuerce de lado) casi nada; doblez del tobillo hasta maxA
+			var tw := Quaternion(0.0, d.y, 0.0, d.w)
+			if tw.length() < 0.0001:
+				tw = Quaternion.IDENTITY
+			tw = tw.normalized()
+			var sw: Quaternion = d * tw.inverse()
+			var aT := tw.get_angle()
+			var maxT := deg_to_rad(10.0)
+			if aT > maxT:
+				tw = Quaternion.IDENTITY.slerp(tw, maxT / aT)
+			var aS := sw.get_angle()
+			if aS > maxA:
+				sw = Quaternion.IDENTITY.slerp(sw, maxA / aS)
+			if OS.get_environment("PIESDBG") != "":
+				printerr("PIE ", a.resource_name, " ", nb, " ", k, " tw ", snappedf(rad_to_deg(aT), 1), " sw ", snappedf(rad_to_deg(aS), 1))
+			a.track_set_key_value(t, k, r0 * (sw * tw))
 
 
 ## Que el final del ciclo empalme con el inicio: la diferencia se reparte a lo largo de todo el ciclo
