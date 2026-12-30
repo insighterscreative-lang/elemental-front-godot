@@ -640,6 +640,9 @@ func _adapta_demo(dt: float) -> void:
 	if OS.get_environment("BOTS") != "":
 		_bots_demo(dt)
 		return
+	if OS.get_environment("ULTIS") != "":
+		_ultis_demo(dt)
+		return
 	if _ad_st == 0 and _ad_t > 7.0:
 		Game.sel_mode = "oleadas"
 		Game.sel_fac = "horda"
@@ -694,6 +697,60 @@ func _adapta_demo(dt: float) -> void:
 		_vigila(dt)
 		if _ad_t > float(OS.get_environment("AD_T") if OS.get_environment("AD_T") != "" else "18"):
 			get_tree().quit()
+
+
+## Prueba grabada: las 4 definitivas de un elemento en un duelo real (arena, camara del juego e interfaz)
+var _ul_j := 0
+var _ul_t := 0.0
+func _ultis_demo(dt: float) -> void:
+	if _ad_st == 0 and _ad_t > 5.0:
+		Game.sel_mode = "duelo"
+		Game.sel_wp = "espada"
+		Game.sel_el = OS.get_environment("ULTIS")
+		if menu:
+			menu.opts["view"] = 0
+			menu.opts["size"] = 1
+			menu.opts["blue_sel"] = [[Game.sel_el, "espada"]]
+			menu.opts["riv_sel"] = [["fuego", "espada"]]
+		if nickp:
+			nickp.visible = false
+		start_game()
+		_ad_st = 1
+		_ad_t = 0.0
+		return
+	if nickp:
+		nickp.visible = false
+	if _ad_st != 1 or c2 == null or c2.P == null or c2.EN.is_empty():
+		return
+	var R = c2.EN[0]
+	R.pasivo = true
+	R.bot = false
+	c2.P.bot = false
+	if c2.cuenta > 0.0:
+		return
+	if c2.ultis.activo():
+		_ul_t = 0.0
+		return
+	_ul_t += dt
+	if _ul_t > 2.2:
+		if _ul_j >= 4:
+			get_tree().quit()
+			return
+		c2.P.hp = c2.P.hp_max
+		R.hp = R.hp_max
+		R.st = "idle"
+		R.vel = Vector3.ZERO
+		var d: Vector3 = R.position - c2.P.position
+		d.y = 0.0
+		if d.length() > 6.0 or d.length() < 3.0:
+			R.position = c2.P.position + (d.normalized() if d.length() > 0.1 else Vector3(0, 0, -1)) * 4.5
+		c2.lock = R
+		c2.fijo = true
+		c2.cerca = true
+		print("ULTI ", _ul_j, " ", c2.ultis.nombre(Game.sel_el, "g:2:%d" % _ul_j))
+		c2.ultis.empezar(c2.P, R, _ul_j)
+		_ul_j += 1
+		_ul_t = 0.0
 
 
 ## Observar: camara de lado, cerca de los dos luchadores

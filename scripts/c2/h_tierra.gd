@@ -6,26 +6,62 @@ const TIE_C := Color("d8c0a8")
 
 
 func hundir(x, t: float) -> void:
-	# cráter: el suelo se rompe y unas rocas se cierran alrededor de las piernas
+	# el suelo se abre en un hoyo y el rival se hunde hasta las rodillas; al final sale
 	var c: Vector3 = sety(x.position, 0)
-	grietas_suelo(c, 2.2, t + 0.6, 8)
-	trozos(c, 8, 4.5, 0.14)
-	humoN(x.position, 0x8a7a64, 6)
+	grietas_suelo(c, 2.4, t + 0.6, 9)
+	trozos(c, 7, 3.0, 0.1, 1.0)
+	humoN(x.position, 0x8a7a64, 7, {"s": 0.9})
+	C.shake(0.15)
 	var g := Node3D.new()
 	C.add_child(g)
-	g.global_position = c
-	for i in 7:
-		var a := TAU * i / 7.0 + randf() * 0.3
-		var m := piedra_m(g_pico_roca(0.26 + randf() * 0.1, 0.9 + randf() * 0.4), false)
+	g.global_position = Vector3(c.x, 0.02, c.z)
+	# hoyo oscuro de borde irregular
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 18
+	var radios := []
+	for i in n:
+		radios.append(0.85 + randf() * 0.25)
+	for i in n:
+		var a0 := TAU * i / n
+		var a1 := TAU * (i + 1) / n
+		var r0: float = radios[i]
+		var r1: float = radios[(i + 1) % n]
+		for q in [Vector3.ZERO, Vector3(cos(a1) * r1, 0, sin(a1) * r1), Vector3(cos(a0) * r0, 0, sin(a0) * r0)]:
+			st.set_normal(Vector3.UP)
+			st.add_vertex(q)
+	var hoyo := MeshInstance3D.new()
+	hoyo.mesh = st.commit()
+	var mt := StandardMaterial3D.new()
+	mt.albedo_color = Color(0.06, 0.045, 0.035)
+	mt.roughness = 1.0
+	mt.cull_mode = BaseMaterial3D.CULL_DISABLED
+	hoyo.material_override = mt
+	hoyo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	g.add_child(hoyo)
+	# placas del suelo partidas, inclinadas hacia el hoyo
+	var mat := mat_piedra()
+	for i in 11:
+		var a := TAU * i / 11.0 + randf() * 0.2
+		var rr: float = radios[int(float(i) / 11.0 * n) % n] + 0.12
+		var m := piedra_m(g_bloque(0.42 + randf() * 0.2, 0.12, 0.32 + randf() * 0.12, 0.2, 2), false, false, mat)
 		g.add_child(m)
-		m.position = Vector3(cos(a), 0, sin(a)) * (0.75 + randf() * 0.15)
-		m.rotation = Vector3(-sin(a) * 0.55, randf() * TAU, cos(a) * 0.55)
+		m.position = Vector3(cos(a) * rr, 0.0, sin(a) * rr)
+		m.rotation = Vector3(0, -a + PI / 2, 0)
+		m.rotate_object_local(Vector3.RIGHT, 0.35 + randf() * 0.2)
+	g.scale = Vector3.ONE * 0.2
 	fx_t(t, func(u, _dt):
+		var tt: float = u * t
 		if is_instance_valid(g):
-			var k: float = minf(1.0, u * t / 0.15) if u < 0.85 else (1.0 - u) / 0.15
-			g.position.y = -0.9 * (1.0 - k),
+			g.scale = Vector3.ONE * minf(1.0, 0.2 + tt * 6.0)
+		if C.alive(x) and is_instance_valid(x.m):
+			var k: float = minf(1.0, tt / 0.25) if tt < t - 0.3 else maxf(0.0, (t - tt) / 0.3)
+			x.m.position.y = -0.62 * k,
 		func():
-			trozos(c, 6, 3.0, 0.12)
+			if is_instance_valid(x) and is_instance_valid(x.m):
+				x.m.position.y = 0.0
+			trozos(c, 6, 3.5, 0.1, 1.0)
+			humoN(c, 0x8a7a64, 4)
 			quitar(g))
 
 
@@ -177,6 +213,25 @@ func _tierra_g_1_0(f):
 			quitar_armadura(piezas)
 			piezas.clear(),
 		func(): quitar_armadura(piezas))
+
+
+# HUNDIR
+func _tierra_g_1_1(f):
+	var x = tgt(f, 11.0)
+	if x == null:
+		return whiff(f)
+	face(f, x.position)
+	var p: Vector3 = sety(x.position, 0)
+	raiz(x, 2.2)
+	herir(f, x, 24.0)
+	hundir(x, 2.2)
+	for o in alrededor(f, x, p, 2.4):
+		raiz(o, 1.2)
+		herir(f, o, 14.0)
+	C.tag(x, "HUNDIDO", TIE_C)
+	later(1.8, func():
+		if C.alive(x):
+			lento(x, 1.5, 0.6))
 
 
 # FIRMEZA
