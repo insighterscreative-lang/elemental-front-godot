@@ -60,6 +60,9 @@ func setup(element: String, tinte := false) -> void:
 	_mocap_pasos()
 	_relajar_izq("Aire_M_Reposo")
 	_brazos_paso("Aire_M_Caminar")
+	for cl in MOCAP:
+		if cl != "Aire_M_Caminar":
+			_brazos_paso(cl)
 	up = AnimationPlayer.new()
 	up.name = "Arriba"
 	ap.get_parent().add_child(up)
@@ -260,8 +263,10 @@ func _brazos_paso(clip: String) -> void:
 	var gp := func(i: int) -> Transform3D:
 		return skel.get_bone_global_pose(i)
 	var mc := a.has_meta("mocap")
-	if not mc:
-		_enderezar(a, pre, pose, gp, 0.7)
+	# en los clips de captura real: torso menos encorvado y cabeza firme; brazo libre con vaiven propio
+	var corre := clip.contains("Correr") or clip.contains("CJ_")
+	var amp := 1.9 if corre else 1.0
+	_enderezar(a, pre, pose, gp, 0.7 if not mc else (0.6 if corre else 0.5))
 	var ejes := func() -> Array:
 		var lado: Vector3 = (gp.call(B["LeftUpLeg"]) as Transform3D).origin - (gp.call(B["RightUpLeg"]) as Transform3D).origin
 		lado.y = 0.0
@@ -290,7 +295,7 @@ func _brazos_paso(clip: String) -> void:
 			var dd := Vector3.ZERO
 			match nb:
 				"LeftArm":
-					dd = (-Vector3.UP * 0.95 + lado * 0.12 + fw * (0.02 - sw * 0.3)).normalized()
+					dd = (-Vector3.UP * 0.95 + lado * 0.12 + fw * (0.02 - sw * 0.3 * amp)).normalized()
 				"RightArm":
 					dd = (-Vector3.UP * 0.95 - lado * 0.22 + fw * (0.1 + sw * 0.32)).normalized()
 				"LeftForeArm":
@@ -310,15 +315,13 @@ func _brazos_paso(clip: String) -> void:
 				# el antebrazo se dobla respecto al brazo: la direccion base es la del brazo
 				var ga: Transform3D = gp.call(B[nb.replace("ForeArm", "Arm")])
 				var up3: Vector3 = (g.origin - ga.origin).normalized()
-				var ag3 := deg_to_rad(38.0 + maxf(0.0, -sw) * 22.0) if nb.begins_with("Left") else deg_to_rad(38.0 + maxf(0.0, sw) * 12.0)
+				var ag3 := deg_to_rad((72.0 if corre else 38.0) + maxf(0.0, -sw) * 22.0) if nb.begins_with("Left") else deg_to_rad(38.0 + maxf(0.0, sw) * 12.0)
 				dd = (up3 * cos(ag3) + fw * sin(ag3)).normalized()
 			else:
 				cur = (gc.origin - g.origin).normalized()
 			var nbas := Basis(Quaternion(cur, dd)) * g.basis.orthonormalized()
 			an.track_set_key_value(t, k, (par.basis.orthonormalized().inverse() * nbas).get_rotation_quaternion())
-	if mc:
-		pass
-	elif not _izq_mocap(a, pre, B, pose, gp, ejes):
+	if mc or not _izq_mocap(a, pre, B, pose, gp, ejes):
 		apuntar.call(a, "LeftArm", "LeftForeArm", Vector3.ZERO)
 		apuntar.call(a, "LeftForeArm", "", Vector3.ZERO)
 	# brazo derecho: la misma postura del reposo respecto al pecho (espada firme, muñeca recta),
@@ -338,7 +341,7 @@ func _brazos_paso(clip: String) -> void:
 	var iMid := skel.find_bone(_hueso("LeftHandMiddle1"))
 	var iIdx := skel.find_bone(_hueso("LeftHandIndex1"))
 	var iMen := skel.find_bone(_hueso("LeftHandPinky1"))
-	if tHL >= 0 and iMid >= 0 and not mc:
+	if tHL >= 0 and iMid >= 0:
 		for k in a.track_get_key_count(tHL):
 			pose.call(a.track_get_key_time(tHL, k))
 			var gFL: Transform3D = gp.call(B["LeftForeArm"])

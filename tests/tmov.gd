@@ -19,6 +19,8 @@ func _process(_dt):
 	if ci >= CL.size():
 		get_tree().quit(); return
 	var n: String = CL[ci][0]
+	if nf == 0 and OS.get_environment("SOLO") != "" and not (n in OS.get_environment("SOLO").split(",")):
+		ci += 1; return
 	if nf == 0:
 		if not m.has(n):
 			ci += 1; return
