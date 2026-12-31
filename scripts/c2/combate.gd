@@ -410,6 +410,38 @@ func ganar_en(f: C2Luchador, v: float) -> void:
 		f.en = minf(EN_MAX, f.en + v)
 
 
+## Opciones del modo Entrenamiento (las del menu): recarga, definitiva, rival, habilidades y guardia
+var tr := {"ult": true, "tr_atk": false, "tr_blk": false, "tr_ab": true, "tr_cd": true, "tr_gd": false}
+
+
+func aplicar_entreno(o: Dictionary) -> void:
+	for k in tr:
+		if o.has(k):
+			tr[k] = o[k]
+	for e in EN:
+		e.pasivo = not bool(tr["tr_atk"])
+		e.inmortal = true
+		e.set_meta("sin_hab", bool(tr["tr_blk"]))
+
+
+func _tick_entreno() -> void:
+	if not bool(tr["tr_cd"]):
+		for k in P.cds:
+			if k != "R":
+				P.cds[k] = 0.0
+		P.c_hits = C_GOLPES
+		if P.ult_c < ULT_MAX and not ultis.activo() and habs.U == null:
+			fijar_ult(P, ULT_MAX)
+	if not bool(tr["ult"]):
+		P.cds["R"] = 99.0
+	if not bool(tr["tr_ab"]):
+		for k in ["Q", "E", "F", "C"]:
+			if P.cds.has(k):
+				P.cds[k] = 99.0
+	if bool(tr["tr_gd"]):
+		P.post = 0.0
+
+
 func sumar_c(f: C2Luchador) -> void:
 	if f == null or f.dead or f.modo_c != "":
 		return
@@ -1753,11 +1785,15 @@ func ia(e: C2Luchador, dt: float, T: C2Luchador) -> void:
 	elif op == "cubrir":
 		poner_guardia(e, true)
 	elif op == "R":
+		if e.get_meta("sin_hab", false):
+			return
 		if e.guard:
 			poner_guardia(e, false)
 		ultis.ulti(e)
 		ai["calma"] = 0.0
 	elif op.begins_with("mant"):
+		if e.get_meta("sin_hab", false):
+			return
 		if e.guard:
 			poner_guardia(e, false)
 		habs.iniciar_manten(e)
@@ -1765,6 +1801,8 @@ func ia(e: C2Luchador, dt: float, T: C2Luchador) -> void:
 			ai["mant_plan"] = {"mantAcercar": "acercar", "mantHuir": "huir", "mantRodear": "rodear"}[op]
 			ai["mant_t"] = 0.9 + randf() * 0.9 if ai["mant_plan"] == "rodear" else 1.2 + randf() * 1.4
 	elif op == "cargar":
+		if e.get_meta("sin_hab", false):
+			return
 		habs.activar_c(e)
 	elif op == "distC":
 		if e.guard:
@@ -1772,6 +1810,8 @@ func ia(e: C2Luchador, dt: float, T: C2Luchador) -> void:
 		atacar(e)
 		ai["next_atk"] = 0.4
 	elif op in ["Q", "E", "F"]:
+		if e.get_meta("sin_hab", false):
+			return
 		if e.guard:
 			poner_guardia(e, false)
 		if habs.habilidad(e, op) and habs.tipo(e.el, e.kit[op]) != "DEF":
@@ -2409,6 +2449,7 @@ func tick(dt0: float) -> void:
 		P.en = EN_MAX
 		if P.dash == null:
 			P.est = 1.0
+		_tick_entreno()
 	if turno != null and (not alive(turno) or ocupado(turno)):
 		turno = null
 	habs.tick(dt)

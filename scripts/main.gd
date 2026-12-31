@@ -3011,6 +3011,8 @@ func _c2_start(riv: String) -> void:
 				continue
 			alis.append(str(duel_load_a[i][0]))
 	c2.start(self, mi_el, riv, md, difs[clampi(int(Game.cfg.get("dif", 1)), 0, 2)], rivs, alis)
+	if md == "practica" and menu:
+		c2.aplicar_entreno(menu.opts)
 	if duel_spect and md == "duelo":
 		c2.P.bot = true
 	wave_state = "c2"
