@@ -1247,10 +1247,40 @@ func dash_fx_ini(f: C2Luchador, dir: Vector3, D: Dictionary) -> void:
 		"aire":
 			var mano: Array = f.dash.get("mano", ["LeftHand"])
 			var hp := habs.wp(f, mano[0])
-			# onda de aire que sale de la palma y levanta polvo en el piso
-			_onda_aire(hp - dir * 0.15, -dir)
-			_aro_suelo(p0, 0.5, 2.2, 0.35)
-			habs.polvo(p0, 7, {"r": 0.45, "dir": -dir, "sp": 3.0, "s": 0.7, "T": 0.55, "op": 0.22, "up": 0.15})
+			var sd := Vector3.UP.cross(dir).normalized()
+			var pecho := p0 + Vector3(0, 1.0, 0)
+			# 1) empujon de la palma: rafagas que salen hacia atras y terminan en rizos
+			habs.distorsion(hp - dir * 0.2, 0.1, 0.8, 0.28, 1.0)
+			for i in 7:
+				var d := (-dir).rotated(Vector3.UP, (randf() - 0.5) * 0.9)
+				d.y += (randf() - 0.5) * 0.35
+				var nor := Vector3.UP if i % 2 == 0 else sd
+				var L := 1.5 + randf() * 0.9
+				habs.cinta(habs.curvaRizo(hp - dir * 0.1 + Vector3(0, (randf() - 0.5) * 0.25, 0), d, L, nor, {"r": L * (0.12 + randf() * 0.06)}),
+					{"w": 0.09 + randf() * 0.06, "T": 0.34 + randf() * 0.12, "del": randf() * 0.05, "len": 0.65, "op": 0.7 + randf() * 0.2})
+			# 2) envoltura: corrientes que pasan por los costados del cuerpo hacia atras, en espiral suave
+			for i in 4:
+				var lado := 1.0 if i % 2 == 0 else -1.0
+				var pts := []
+				var y0 := 0.35 + 0.42 * i
+				var ph := randf() * TAU
+				for k in 24:
+					var t := k / 23.0
+					var rr := 0.45 + 0.25 * t
+					var an := ph + lado * t * 2.6
+					pts.append(pecho + Vector3(0, y0 - 1.0, 0) + dir * (1.2 - 2.8 * t) + sd * cos(an) * rr * lado + Vector3.UP * sin(an) * rr * 0.35)
+				habs.cinta(pts, {"w": 0.075, "T": float(D["t"]) + 0.15, "del": 0.03 * i, "len": 0.55, "op": 0.6})
+			# 3) remolino a los pies que levanta el polvo
+			for i in 4:
+				var pts2 := []
+				var a0 := randf() * TAU
+				for k in 20:
+					var t := k / 19.0
+					var an2 := a0 + t * 3.6
+					var rr2 := 0.35 + 0.55 * t
+					pts2.append(p0 + Vector3(cos(an2) * rr2, 0.08 + 0.18 * t + 0.05 * i, sin(an2) * rr2))
+				habs.cinta(pts2, {"w": 0.06, "T": 0.4, "del": 0.04 * i, "len": 0.55, "op": 0.55})
+			habs.polvo(p0, 9, {"r": 0.5, "dir": -dir, "sp": 3.2, "s": 0.75, "T": 0.6, "op": 0.24, "up": 0.2})
 		"luz":
 			habs.destello(p0 + Vector3(0, 0.8, 0), habs.COLS["luz"], 2.0, 0.3)
 			habs.luz(p0 + Vector3(0, 0.8, 0), habs.COLS["luz"], 3.0, 0.3)
@@ -1283,11 +1313,13 @@ func dash_fx_tick(f: C2Luchador, ds: Dictionary, u: float, dt: float) -> void:
 			if randf() < dt * 40.0:
 				habs.spr(f.position + Vector3((randf() - 0.5) * 0.4, 0.3 + randf() * 1.4, (randf() - 0.5) * 0.4), habs.COLS["rayo"], 0.35, {"T": 0.18, "s1": 0.05})
 		"aire":
-			# deja siluetas de aire que se desvanecen detras
-			var ult: float = ds.get("sil_t", -1.0)
-			if ds["t"] - ult >= 0.045:
-				ds["sil_t"] = ds["t"]
-				_silueta(f, Color(0.78, 0.95, 1.0), 0.32)
+			# pequenos rizos que se desprenden del cuerpo mientras avanza
+			var ult: float = ds.get("riz_t", -1.0)
+			if ds["t"] - ult >= 0.07:
+				ds["riz_t"] = ds["t"]
+				var q := f.position + Vector3((randf() - 0.5) * 0.3, 0.4 + randf() * 1.2, (randf() - 0.5) * 0.3)
+				var nr := Vector3.UP if randf() < 0.5 else Vector3.UP.cross(dir).normalized()
+				habs.cinta(habs.curvaRizo(q, -dir, 0.9 + randf() * 0.4, nr, {"r": 0.13}), {"w": 0.06, "T": 0.3, "len": 0.6, "op": 0.6})
 		"luz":
 			# voltereta en el piso: el cuerpo hecho bolita rueda hacia donde va
 			var dl := (f.global_transform.basis.inverse() * dir)

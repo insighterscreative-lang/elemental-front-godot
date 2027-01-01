@@ -2353,3 +2353,146 @@ func fx_limpiar() -> void:
 		S["l"].clear()
 	_fu.clear()
 	_fh.clear()
+
+
+# ---------- aire control: cintas de viento planas con rizos en la punta ----------
+const SH_CINTA := """shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+uniform vec3 uCol = vec3(0.92, 0.97, 1.0);
+uniform float uOp = 0.6;
+uniform float uHead = 0.0;
+uniform float uLen = 0.5;
+uniform float uT = 0.0;
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float n2(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y);
+}
+void fragment() {
+	float s = UV.x;
+	float tail = uHead - uLen;
+	// la cinta aparece en la cabeza y se borra por la cola
+	float a = smoothstep(tail, tail + uLen * 0.7, s) * (1.0 - smoothstep(uHead - 0.04, uHead, s));
+	float across = 1.0 - abs(UV.y * 2.0 - 1.0);
+	float borde = smoothstep(0.0, 0.75, across);
+	// hebras finas a lo largo, como trazos de pincel
+	float hb = n2(vec2(s * 4.0 - uT * 3.0, UV.y * 11.0));
+	float hb2 = n2(vec2(s * 9.0 - uT * 5.0, UV.y * 23.0 + 7.0));
+	float trazo = 0.35 + 0.65 * smoothstep(0.25, 0.75, hb * 0.6 + hb2 * 0.4);
+	ALBEDO = uCol;
+	ALPHA = uOp * a * borde * trazo;
+}"""
+
+const SH_DISTORSION := """shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_back, shadows_disabled, fog_disabled;
+uniform sampler2D scr : hint_screen_texture, filter_linear_mipmap;
+uniform float uK = 0.0;
+void fragment() {
+	float fr = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	float anillo = clamp(fr * (1.0 - fr) * 4.0, 0.0, 1.0);
+	vec2 off = NORMAL.xy * anillo * uK * 0.025;
+	ALBEDO = texture(scr, SCREEN_UV - off).rgb + vec3(0.85, 0.95, 1.0) * anillo * uK * 0.04;
+	ALPHA = 1.0;
+}"""
+
+
+## cinta plana a lo largo de una curva, siempre de cara a la camara
+func cinta(pts: Array, o := {}) -> MeshInstance3D:
+	var cam: Camera3D = C.get_viewport().get_camera_3d() if C and C.is_inside_tree() else null
+	var W := float(o.get("w", 0.08))
+	var n := pts.size()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var L := 0.0
+	var acc := [0.0]
+	for i in range(1, n):
+		L += (pts[i] - pts[i - 1]).length()
+		acc.append(L)
+	var prev_l := Vector3.ZERO
+	var prev_r := Vector3.ZERO
+	for i in n:
+		var p: Vector3 = pts[i]
+		var tg: Vector3 = (pts[mini(i + 1, n - 1)] - pts[maxi(i - 1, 0)]).normalized()
+		var vd: Vector3 = (cam.global_position - p).normalized() if cam else Vector3.UP
+		var sd := tg.cross(vd)
+		if sd.length_squared() < 1e-4:
+			sd = tg.cross(Vector3.UP)
+		sd = sd.normalized()
+		var s: float = acc[i] / maxf(L, 1e-3)
+		# ancha en el medio, fina en el inicio y muy fina en el rizo final
+		var w := W * pow(sin(clampf(s, 0.0, 1.0) * PI), 0.55) * (1.0 - 0.55 * s) + W * 0.05
+		var pl := p - sd * w
+		var pr := p + sd * w
+		if i > 0:
+			var s0: float = acc[i - 1] / maxf(L, 1e-3)
+			st.set_uv(Vector2(s0, 0)); st.add_vertex(prev_l)
+			st.set_uv(Vector2(s0, 1)); st.add_vertex(prev_r)
+			st.set_uv(Vector2(s, 1)); st.add_vertex(pr)
+			st.set_uv(Vector2(s0, 0)); st.add_vertex(prev_l)
+			st.set_uv(Vector2(s, 1)); st.add_vertex(pr)
+			st.set_uv(Vector2(s, 0)); st.add_vertex(pl)
+		prev_l = pl
+		prev_r = pr
+	var Lc := float(o.get("len", 0.55))
+	var m := shader_malla(st.commit(), "cinta", SH_CINTA, {"uHead": -0.01, "uLen": Lc, "uOp": float(o.get("op", 0.6)), "uT": randf() * 5, "uCol": cc(o.get("col", 0xeef8ff))})
+	var T := float(o.get("T", 0.45))
+	var dl := float(o.get("del", 0.0))
+	var vt := {"t": 0.0}
+	fx_t(T + dl, func(u, dt):
+		if not is_instance_valid(m):
+			return
+		var tt = u * (T + dl) - dl
+		vt["t"] += dt
+		var mt: ShaderMaterial = m.material_override
+		mt.set_shader_parameter("uT", vt["t"])
+		# avanza rapido al inicio y frena (como una rafaga)
+		var k := clampf(tt / T, 0.0, 1.0)
+		k = 1.0 - pow(1.0 - k, 2.2)
+		mt.set_shader_parameter("uHead", -0.01 if tt < 0 else k * (1.0 + Lc)),
+		func(): quitar(m))
+	return m
+
+
+## trazo de rafaga: una linea que sale en una direccion y termina enrollandose (el rizo del aire control)
+func curvaRizo(a: Vector3, dir: Vector3, L: float, normal: Vector3, o := {}) -> Array:
+	dir = dir.normalized()
+	var perp := normal.cross(dir).normalized()
+	var sg := float(o.get("sentido", 1.0 if randf() < 0.5 else -1.0))
+	var recto := float(o.get("recto", 0.6))
+	var curva := float(o.get("curva", 0.25)) * (randf() - 0.5)
+	var pts := []
+	var n1 := 14
+	for i in n1:
+		var t := i / float(n1 - 1)
+		pts.append(a + dir * (L * recto * t) + perp * (sin(t * PI) * curva * L))
+	var e: Vector3 = pts[n1 - 1]
+	var R := float(o.get("r", L * 0.16))
+	var vueltas := float(o.get("vueltas", 1.15))
+	var c := e + perp * R * sg
+	var n2 := 22
+	for i in range(1, n2):
+		var t := i / float(n2 - 1)
+		var an := -sg * t * vueltas * TAU
+		var rr := R * (1.0 - 0.6 * t)
+		var v := (e - c).normalized()
+		var vr := v.rotated(normal, an)
+		pts.append(c + vr * rr)
+	return pts
+
+
+## onda de distorsion del aire (como el calor de un motor): esfera que se abre y deforma lo que hay detras
+func distorsion(p: Vector3, r0: float, r1: float, T: float, k := 1.0) -> void:
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = 32
+	sm.rings = 16
+	var m := shader_malla(sm, "distorsion", SH_DISTORSION, {"uK": 0.0})
+	m.global_position = p
+	fx_t(T, func(u, _dt):
+		if not is_instance_valid(m):
+			return
+		var e := 1.0 - pow(1.0 - u, 2.5)
+		m.scale = Vector3.ONE * lerpf(r0, r1, e)
+		(m.material_override as ShaderMaterial).set_shader_parameter("uK", k * (1.0 - u) * minf(1.0, u * 10.0)),
+		func(): quitar(m))
