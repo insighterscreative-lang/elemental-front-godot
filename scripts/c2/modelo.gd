@@ -1056,16 +1056,25 @@ func _dashes() -> void:
 		if a != null:
 			lib.add_animation(n, a)
 			_brazos_guardia(n)
+	for n in DASHES:
+		var ln: String = n.replace("Dash_", "DashL_")
+		var l := _crear_dash("Aire_M_Guardia", DASHES[n][1], 27.0, 0.0, 0.22, 0.0, 0.17)
+		if l != null:
+			lib.add_animation(ln, l)
+			_brazos_guardia(ln)
 	# por elemento: rayo corre a pasos rapidisimos, fuego se impulsa con los puños, aire con un empujon de la palma
 	for n in DASHES:
 		var dm: Vector3 = DASHES[n][1]
 		var rn: String = n.replace("Dash_", "DashR_")
-		var r := _crear_dash(DASHES[n][0], dm, maxf(DASHES[n][2], 0.0) * 1.35 + 6.0, 0.03, 0.0, 2.6)
+		# rayo: corre casi derecho, solo un poco inclinado hacia adelante (sin doblarse al costado)
+		var lr := 10.0 if dm.z > 0.5 else (-4.0 if dm.z < -0.5 else 5.0)
+		var r := _crear_dash(DASHES[n][0], dm, lr, 0.03, 0.0, 2.6)
 		if r != null:
 			lib.add_animation(rn, r)
 			_brazos_guardia(rn)
 		var fn: String = n.replace("Dash_", "DashF_")
-		var f := _crear_dash("Aire_M_Guardia", dm, DASHES_S[n.replace("Dash_", "DashS_")][2], 0.0, 0.3)
+		# fuego: se desliza por el piso con los pies apoyados, agachado, empujado por el fuego de las manos
+		var f := _crear_dash("Aire_M_Guardia", dm, 8.0 if dm.z > -0.5 else -5.0, 0.0, 0.0, 0.0, 0.13)
 		if f != null:
 			lib.add_animation(fn, f)
 			_brazos_guardia(fn)
@@ -1084,7 +1093,7 @@ func _dashes() -> void:
 			_brazos_empuje(an, dm, ["Right"] if -dm.x < -0.3 else ["Left"], 0.02, 0.42)
 
 
-func _crear_dash(base_n: String, dirm: Vector3, lean_max: float, salto: float, recoge := 0.0, ciclos := 1.3) -> Animation:
+func _crear_dash(base_n: String, dirm: Vector3, lean_max: float, salto: float, recoge := 0.0, ciclos := 1.3, agacha := 0.0) -> Animation:
 	if not ap.has_animation(base_n):
 		return null
 	var base := ap.get_animation(base_n)
@@ -1134,16 +1143,23 @@ func _crear_dash(base_n: String, dirm: Vector3, lean_max: float, salto: float, r
 		var rodR: Vector3 = (gm.call(B["RightLeg"]) as Transform3D).origin
 		# impulso: se agacha y carga, empuja inclinado hacia donde va, y al final frena echando el peso atras
 		var baja := 0.075 * smoothstep(0.0, 0.16, u) * (1.0 - smoothstep(0.62, 1.0, u))
-		if recoge > 0.0:
+		if agacha > 0.0:
+			baja = agacha * smoothstep(0.0, 0.18, u) * (1.0 - smoothstep(0.72, 1.0, u))
+		if recoge > 0.0 and agacha == 0.0:
 			# carga antes de saltar y amortigua al caer
 			baja = 0.11 * sin(clampf(u / 0.2, 0.0, 1.0) * PI) + 0.12 * sin(clampf((u - 0.78) / 0.22, 0.0, 1.0) * PI)
 			var aire := sin(clampf((u - 0.18) / 0.62, 0.0, 1.0) * PI)
 			# en el aire recoge las piernas: los pies suben hacia la cadera, el de atras un poco mas
 			pieL.origin.y += recoge * aire * (1.0 if pieL.origin.dot(dirm) < pieR.origin.dot(dirm) else 0.75)
 			pieR.origin.y += recoge * aire * (1.0 if pieR.origin.dot(dirm) < pieL.origin.dot(dirm) else 0.75)
+		if recoge > 0.0 and agacha > 0.0:
+			var bola := smoothstep(0.08, 0.25, u) * (1.0 - smoothstep(0.75, 0.95, u))
+			pieL.origin.y += recoge * bola
+			pieR.origin.y += recoge * bola
 		var carga := sin(clampf(u / 0.16, 0.0, 1.0) * PI) * -4.0
 		var lean := lean_max * smoothstep(0.1, 0.32, u) * (1.0 - smoothstep(0.6, 0.86, u)) + carga
-		lean -= lean_max * 0.45 * sin(clampf((u - 0.66) / 0.34, 0.0, 1.0) * PI)
+		if agacha == 0.0:
+			lean -= lean_max * 0.45 * sin(clampf((u - 0.66) / 0.34, 0.0, 1.0) * PI)
 		# un saltito en el medio: los pies se despegan del piso
 		var sube := salto * sin(clampf((u - 0.18) / 0.5, 0.0, 1.0) * PI)
 		pieL.origin.y += sube * 0.85

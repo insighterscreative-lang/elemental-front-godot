@@ -28,8 +28,8 @@ const DIF := {
 	"dificil": {"perf": 0.13, "rep": 0.25, "bloq": 0.42, "esq": 0.24, "hab": [2.0, 3.0], "lead": -0.04},
 }
 const DASH := {
-	"rayo": {"d": 6.0, "t": 0.22, "c": 0.22}, "fuego": {"d": 6.0, "t": 0.45, "c": 0.26, "h": 1.4}, "tierra": {"d": 6.5, "t": 0.5, "c": 0.3, "h": 1.8},
-	"aire": {"d": 5.2, "t": 0.3, "c": 0.22, "h": 0.5}, "luz": {"d": 2.4, "t": 0.22, "c": 0.15}, "oscuridad": {"d": 5.6, "t": 0.42, "c": 0.3, "sombra": true},
+	"rayo": {"d": 6.0, "t": 0.22, "c": 0.22}, "fuego": {"d": 6.0, "t": 0.45, "c": 0.26}, "tierra": {"d": 6.5, "t": 0.5, "c": 0.3, "h": 1.8},
+	"aire": {"d": 5.2, "t": 0.3, "c": 0.22, "h": 0.5}, "luz": {"d": 3.2, "t": 0.42, "c": 0.15}, "oscuridad": {"d": 5.6, "t": 0.42, "c": 0.3, "sombra": true},
 }
 const MEL := {"fuego": 1.26, "rayo": 1.32, "tierra": 1.12, "aire": 1.0, "luz": 0.78, "oscuridad": 0.9}
 const MANT := {"fuego": 12.5, "rayo": 13.0, "oscuridad": 9.0, "aire": 10.5, "tierra": 7.5, "luz": 0.0}
@@ -1117,7 +1117,7 @@ func dashear(f: C2Luchador, dir: Vector3, agacha := false) -> void:
 		var gd: String = {"SaltoAtras": "gw/GD_Atras", "EsquiveDer": "gw/GD_Der", "EsquiveIzq": "gw/GD_Izq"}.get(c, "")
 		# dash propio de cada elemento: rayo pasos veloces, fuego puños de fuego, aire empujon, tierra salto de la piedra
 		var dn: String = {"Arrancada": "Dash_Ade", "SaltoAtras": "Dash_Atr", "EsquiveDer": "Dash_Der", "EsquiveIzq": "Dash_Izq"}[c]
-		var pre_el: String = {"rayo": "DashR_", "fuego": "DashF_", "aire": "DashA_", "tierra": "DashS_"}.get(f.el, "Dash_")
+		var pre_el: String = {"rayo": "DashR_", "fuego": "DashF_", "aire": "DashA_", "tierra": "DashS_", "luz": "DashL_"}.get(f.el, "Dash_")
 		if float(D.get("h", 0.0)) >= 1.0 and pre_el == "Dash_":
 			pre_el = "DashS_"
 		dn = dn.replace("Dash_", pre_el)
@@ -1176,15 +1176,14 @@ func dash_fx_ini(f: C2Luchador, dir: Vector3, D: Dictionary) -> void:
 		"aire":
 			var mano: Array = f.dash.get("mano", ["LeftHand"])
 			var hp := habs.wp(f, mano[0])
-			habs.rafagaCono(hp, -dir, 4.2, 0.35, {"n": 36, "r": 0.35, "h": 0.7, "T": 0.5, "op": 0.9, "w": 0.03})
-			# golpe de aire que sale de la palma
-			habs.esfera(hp - dir * 0.3, 0xd8f6ff, 0.2, 1.1, 0.22, 0.12)
-			habs.remolino(p0 + Vector3(0, 1.0, 0), 0.7, 0.45)
-			habs.polvo(p0, 6, {"r": 0.4, "dir": -dir, "sp": 3.0, "s": 0.6, "T": 0.6, "op": 0.25, "up": 0.2})
+			# un tubo de viento en espiral sale de la palma hacia atras (lo que lo empuja)
+			habs.vientoTubo(hp, hp - dir * 3.2 + Vector3(0, -0.2, 0), {"n": 6, "r": 0.35, "turns": 1.6, "taper": -0.8, "T": 0.4, "w": 0.018, "op": 0.6, "esc": 0.1})
+			# y el viento lo envuelve a lo largo de todo el recorrido
+			habs.vientoTubo(p0 + Vector3(0, 0.9, 0) - dir * 0.5, fin + Vector3(0, 0.9, 0), {"n": 5, "r": 0.55, "turns": 2.2, "taper": 0.3, "T": float(D["t"]) + 0.2, "w": 0.014, "op": 0.45, "largo": 0.35})
+			habs.polvo(p0, 5, {"r": 0.4, "dir": -dir, "sp": 2.5, "s": 0.6, "T": 0.6, "op": 0.2, "up": 0.15})
 		"luz":
-			habs.destello(p0 + Vector3(0, 1.1, 0), habs.COLS["luz"], 2.4, 0.3)
-			habs.luz(p0 + Vector3(0, 1.1, 0), habs.COLS["luz"], 3.0, 0.3)
-			f.set_meta("giro", [t_now, 1.0 if randf() < 0.5 else -1.0])
+			habs.destello(p0 + Vector3(0, 0.8, 0), habs.COLS["luz"], 2.0, 0.3)
+			habs.luz(p0 + Vector3(0, 0.8, 0), habs.COLS["luz"], 3.0, 0.3)
 		"oscuridad":
 			habs.humoN(p0 + Vector3(0, 0.9, 0), 0x0a0612, 16, {"r": 0.45, "ry": 0.7, "s": 1.0, "T": 1.1, "op": 0.75})
 		_:
@@ -1207,23 +1206,40 @@ func dash_fx_tick(f: C2Luchador, ds: Dictionary, u: float, dt: float) -> void:
 					for i in n:
 						habs.fuego(prev.lerp(hp, float(i) / n), 1, {"r": 0.05, "v": -dir * 4.5 + Vector3(0, 0.3, 0), "sp": 0.6, "s": 0.5, "s1": 1.7, "T": 0.3, "up": 0.8, "dr": 2.0})
 					ds["prev_" + m] = hp
+				# los pies rozan el piso al deslizarse
+				if randf() < 0.7:
+					habs.fuego(Vector3(f.position.x, 0.08, f.position.z), 2, {"r": 0.2, "v": -dir * 2.0 + Vector3(0, 1.0, 0), "sp": 0.8, "s": 0.3, "T": 0.3})
 		"rayo":
 			if randf() < dt * 40.0:
 				habs.spr(f.position + Vector3((randf() - 0.5) * 0.4, 0.3 + randf() * 1.4, (randf() - 0.5) * 0.4), habs.COLS["rayo"], 0.35, {"T": 0.18, "s1": 0.05})
 		"aire":
-			if randf() < dt * 30.0:
-				habs.spr(f.position + Vector3((randf() - 0.5) * 0.6, 0.2 + randf() * 1.5, (randf() - 0.5) * 0.6), 0xe8fff6, 0.5, {"v": -dir * 3.0, "T": 0.35, "s1": 0.1, "op": 0.45, "normal": true})
+			pass
 		"luz":
-			for i in 4:
-				habs.spr(habs.wp(f, "Spine2") + Vector3((randf() - 0.5) * 0.6, (randf() - 0.5) * 1.3, (randf() - 0.5) * 0.6), habs.COLS["luz"], 0.35, {"T": 0.55, "s1": 0.05, "op": 0.95})
+			# voltereta en el piso: el cuerpo hecho bolita rueda hacia donde va
+			var dl := (f.global_transform.basis.inverse() * dir)
+			dl = Vector3(dl.x, 0, dl.z).normalized()
+			var eje := Vector3.UP.cross(dl).normalized()
+			var ang := TAU * smoothstep(0.12, 0.86, u)
+			var piv := Vector3(0, 0.5, 0)
+			var R := Basis(eje, ang)
+			f.m.transform = Transform3D(R, piv - R * piv)
+			for i in 3:
+				habs.spr(habs.wp(f, "Spine2") + Vector3((randf() - 0.5) * 0.5, (randf() - 0.5) * 0.6, (randf() - 0.5) * 0.5), habs.COLS["luz"], 0.3, {"T": 0.5, "s1": 0.04, "op": 0.9})
 		"oscuridad":
-			if randf() < dt * 45.0:
-				habs.humoN(Vector3(f.position.x, 0.6 + randf() * 0.8, f.position.z), 0x0a0612, 1, {"r": 0.3, "s": 0.8, "T": 0.9, "op": 0.65, "sp": 0.4})
+			# nube negra continua: se reparte entre la posicion anterior y la actual, sin huecos
+			var pa: Vector3 = ds.get("prev_pos", f.position)
+			var nn := maxi(2, int(pa.distance_to(f.position) / 0.12))
+			for i in nn:
+				var q := pa.lerp(f.position, float(i) / nn)
+				habs.humoN(Vector3(q.x, 0.3 + randf() * 1.3, q.z), 0x0a0612, 1, {"r": 0.35, "s": 1.0, "T": 1.3, "op": 0.8, "sp": 0.3})
+			ds["prev_pos"] = f.position
 
 
 func dash_fx_fin(f: C2Luchador, ds: Dictionary) -> void:
 	var p1 := Vector3(f.position.x, 0.05, f.position.z)
 	var dir: Vector3 = ds["dir"]
+	if f.el == "luz":
+		f.m.transform = Transform3D.IDENTITY
 	match f.el:
 		"tierra":
 			habs.polvo(p1, 8, {"r": 0.5, "sp": 2.5, "s": 0.8, "T": 0.8, "op": 0.32})
