@@ -1206,14 +1206,15 @@ func _onda_aire(p: Vector3, dir: Vector3) -> void:
 
 ## aro de viento a ras del piso que se abre
 func _aro_suelo(p: Vector3, r0: float, r1: float, T: float) -> void:
-	var m := habs.malla(habs.g_torus(1.0, 0.03, 6, 48), 0xeefaff, {"op": 0})
+	# el tubo se hace mas fino a medida que el aro crece (la escala tambien lo engorda)
+	var m := habs.malla(habs.g_torus(1.0, 0.008, 6, 48), 0xeefaff, {"op": 0})
 	m.global_position = Vector3(p.x, 0.08, p.z)
 	habs.fx_t(T, func(uu, _dt):
 		if not is_instance_valid(m):
 			return
 		var r := lerpf(r0, r1, 1.0 - (1.0 - uu) * (1.0 - uu))
 		m.scale = Vector3(r, 1.0, r)
-		habs.op(m, 0.4 * (1.0 - uu)),
+		habs.op(m, 0.22 * (1.0 - uu)),
 		func(): habs.quitar(m))
 
 
