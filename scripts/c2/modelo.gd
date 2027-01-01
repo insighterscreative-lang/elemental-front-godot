@@ -98,6 +98,7 @@ func setup(element: String, tinte := false) -> void:
 	sw = _sw[el].instantiate()
 	hold.add_child(sw)
 	_guardia_combate()
+	_dashes()
 	play("Aire_M_Guardia")
 
 static var _gw: AnimationLibrary
@@ -1031,6 +1032,234 @@ func _brazos_guardia(clip: String) -> void:
 			datos[n].append([t, skel.get_bone_pose_rotation(B[n])])
 	for n in B:
 		_pista_rot(a, pre, skel.get_bone_name(B[n]), datos[n])
+
+
+## ---------- Dashes ----------
+## Se arman a partir de los pasos en guardia (pies reales y la guardia nueva) con impulso, inclinacion hacia donde va,
+## frenado al final y los pies fijos en el piso. [base, direccion en el modelo, inclinacion, saltito]
+const DASHES := {"Dash_Ade": ["Aire_M_Adelante", Vector3(0, 0, 1), 20.0, 0.05], "Dash_Atr": ["Aire_M_Atras", Vector3(0, 0, -1), -8.0, 0.15], "Dash_Izq": ["Aire_M_Izq", Vector3(1, 0, 0), 30.0, 0.11], "Dash_Der": ["Aire_M_Der", Vector3(-1, 0, 0), 26.0, 0.11]}
+## dashes con salto alto (tierra y fuego): agacha, recoge las piernas en el aire y cae amortiguando
+const DASHES_S := {"DashS_Ade": ["Aire_M_Guardia", Vector3(0, 0, 1), 14.0], "DashS_Atr": ["Aire_M_Guardia", Vector3(0, 0, -1), -8.0], "DashS_Izq": ["Aire_M_Guardia", Vector3(1, 0, 0), 16.0], "DashS_Der": ["Aire_M_Guardia", Vector3(-1, 0, 0), 16.0]}
+
+func _dashes() -> void:
+	if ap.has_animation("Dash_Ade"):
+		return
+	var lib: AnimationLibrary = ap.get_animation_library("")
+	for n in DASHES:
+		var a := _crear_dash(DASHES[n][0], DASHES[n][1], DASHES[n][2], DASHES[n][3])
+		if a != null:
+			lib.add_animation(n, a)
+			# al inclinarse, la espada no debe caerse: se rehace el agarre de guardia sobre el dash
+			_brazos_guardia(n)
+	for n in DASHES_S:
+		var a := _crear_dash(DASHES_S[n][0], DASHES_S[n][1], DASHES_S[n][2], 0.0, 0.32)
+		if a != null:
+			lib.add_animation(n, a)
+			_brazos_guardia(n)
+	# por elemento: rayo corre a pasos rapidisimos, fuego se impulsa con los puños, aire con un empujon de la palma
+	for n in DASHES:
+		var dm: Vector3 = DASHES[n][1]
+		var rn: String = n.replace("Dash_", "DashR_")
+		var r := _crear_dash(DASHES[n][0], dm, maxf(DASHES[n][2], 0.0) * 1.35 + 6.0, 0.03, 0.0, 2.6)
+		if r != null:
+			lib.add_animation(rn, r)
+			_brazos_guardia(rn)
+		var fn: String = n.replace("Dash_", "DashF_")
+		var f := _crear_dash("Aire_M_Guardia", dm, DASHES_S[n.replace("Dash_", "DashS_")][2], 0.0, 0.3)
+		if f != null:
+			lib.add_animation(fn, f)
+			_brazos_guardia(fn)
+			# empuja con la mano del lado hacia donde lanza el fuego (sin cruzar el brazo por delante de la cara)
+			var mf: Array = ["Left", "Right"]
+			if -dm.x > 0.3:
+				mf = ["Left"]
+			elif -dm.x < -0.3:
+				mf = ["Right"]
+			_brazos_empuje(fn, dm, mf, 0.06, 0.62)
+		var an: String = n.replace("Dash_", "DashA_")
+		var a2 := _crear_dash(DASHES[n][0], dm, DASHES[n][2] * 0.6, DASHES[n][3] * 0.6)
+		if a2 != null:
+			lib.add_animation(an, a2)
+			_brazos_guardia(an)
+			_brazos_empuje(an, dm, ["Right"] if -dm.x < -0.3 else ["Left"], 0.02, 0.42)
+
+
+func _crear_dash(base_n: String, dirm: Vector3, lean_max: float, salto: float, recoge := 0.0, ciclos := 1.3) -> Animation:
+	if not ap.has_animation(base_n):
+		return null
+	var base := ap.get_animation(base_n)
+	var pre := str(base.track_get_path(0)).get_slice(":", 0)
+	var B := {}
+	for n in ["Hips", "Spine", "Spine1", "LeftUpLeg", "LeftLeg", "LeftFoot", "RightUpLeg", "RightLeg", "RightFoot"]:
+		var i := skel.find_bone(_hueso(n))
+		if i < 0:
+			return null
+		B[n] = i
+	var SK := _xf_modelo(skel)
+	var gm := func(i: int) -> Transform3D:
+		return SK * _fk(i) if i >= 0 else SK
+	var girar := func(i: int, R: Basis) -> void:
+		var g: Transform3D = gm.call(i)
+		var par: Transform3D = gm.call(skel.get_bone_parent(i))
+		skel.set_bone_pose_rotation(i, (par.basis.orthonormalized().inverse() * (R * g.basis.orthonormalized())).get_rotation_quaternion())
+		skel.force_update_all_bone_transforms()
+	var apuntar := func(i: int, hijo: int, hacia: Vector3) -> void:
+		var g: Transform3D = gm.call(i)
+		var d0: Vector3 = ((gm.call(hijo) as Transform3D).origin - g.origin).normalized()
+		var d1 := (hacia - g.origin).normalized()
+		var ax := d0.cross(d1)
+		if ax.length() > 0.0001:
+			girar.call(i, Basis(ax.normalized(), d0.angle_to(d1)))
+	var L := 0.5
+	var nk := 16
+	var eje := Vector3.UP.cross(dirm).normalized()
+	var huesos := []
+	for t in base.get_track_count():
+		if base.track_get_type(t) == Animation.TYPE_ROTATION_3D:
+			var i := skel.find_bone(str(base.track_get_path(t)).get_slice(":", 1))
+			if i >= 0:
+				huesos.append(i)
+	var rot := {}
+	for i in huesos:
+		rot[i] = []
+	var hpos := []
+	var hips_i: int = B["Hips"]
+	for k in nk + 1:
+		var u := float(k) / nk
+		var tt := u * L
+		_poner_pose(base, fmod(u * base.length * ciclos, base.length) if recoge == 0.0 else 0.0)
+		var pieL: Transform3D = gm.call(B["LeftFoot"])
+		var pieR: Transform3D = gm.call(B["RightFoot"])
+		var rodL: Vector3 = (gm.call(B["LeftLeg"]) as Transform3D).origin
+		var rodR: Vector3 = (gm.call(B["RightLeg"]) as Transform3D).origin
+		# impulso: se agacha y carga, empuja inclinado hacia donde va, y al final frena echando el peso atras
+		var baja := 0.075 * smoothstep(0.0, 0.16, u) * (1.0 - smoothstep(0.62, 1.0, u))
+		if recoge > 0.0:
+			# carga antes de saltar y amortigua al caer
+			baja = 0.11 * sin(clampf(u / 0.2, 0.0, 1.0) * PI) + 0.12 * sin(clampf((u - 0.78) / 0.22, 0.0, 1.0) * PI)
+			var aire := sin(clampf((u - 0.18) / 0.62, 0.0, 1.0) * PI)
+			# en el aire recoge las piernas: los pies suben hacia la cadera, el de atras un poco mas
+			pieL.origin.y += recoge * aire * (1.0 if pieL.origin.dot(dirm) < pieR.origin.dot(dirm) else 0.75)
+			pieR.origin.y += recoge * aire * (1.0 if pieR.origin.dot(dirm) < pieL.origin.dot(dirm) else 0.75)
+		var carga := sin(clampf(u / 0.16, 0.0, 1.0) * PI) * -4.0
+		var lean := lean_max * smoothstep(0.1, 0.32, u) * (1.0 - smoothstep(0.6, 0.86, u)) + carga
+		lean -= lean_max * 0.45 * sin(clampf((u - 0.66) / 0.34, 0.0, 1.0) * PI)
+		# un saltito en el medio: los pies se despegan del piso
+		var sube := salto * sin(clampf((u - 0.18) / 0.5, 0.0, 1.0) * PI)
+		pieL.origin.y += sube * 0.85
+		pieR.origin.y += sube * 0.85
+		var parH: Transform3D = gm.call(skel.get_bone_parent(hips_i))
+		var off := Vector3(0, sube - baja, 0) - dirm * 0.04 * sin(clampf((u - 0.7) / 0.3, 0.0, 1.0) * PI)
+		skel.set_bone_pose_position(hips_i, skel.get_bone_pose_position(hips_i) + parH.basis.inverse() * off)
+		skel.force_update_all_bone_transforms()
+		girar.call(hips_i, Basis(eje, deg_to_rad(lean * 0.3)))
+		girar.call(B["Spine"], Basis(eje, deg_to_rad(lean * 0.35)))
+		girar.call(B["Spine1"], Basis(eje, deg_to_rad(lean * 0.35)))
+		# piernas: los pies se quedan donde estaban (sin patinar ni hundirse)
+		for lado in [["Left", pieL, rodL], ["Right", pieR, rodR]]:
+			var up_i: int = B[lado[0] + "UpLeg"]
+			var lg_i: int = B[lado[0] + "Leg"]
+			var ft_i: int = B[lado[0] + "Foot"]
+			var S: Vector3 = (gm.call(up_i) as Transform3D).origin
+			var K: Vector3 = (gm.call(lg_i) as Transform3D).origin
+			var F: Vector3 = (gm.call(ft_i) as Transform3D).origin
+			var T: Vector3 = (lado[1] as Transform3D).origin
+			var polo: Vector3 = ((lado[2] as Vector3) - (S + T) * 0.5)
+			if polo.length() < 0.01:
+				polo = Vector3(0, 0, 1)
+			var E := _codo(S, T, (K - S).length(), (F - K).length(), polo.normalized())
+			apuntar.call(up_i, lg_i, E)
+			apuntar.call(lg_i, ft_i, T)
+			var pf: Transform3D = gm.call(skel.get_bone_parent(ft_i))
+			skel.set_bone_pose_rotation(ft_i, (pf.basis.orthonormalized().inverse() * (lado[1] as Transform3D).basis.orthonormalized()).get_rotation_quaternion())
+			skel.force_update_all_bone_transforms()
+		for i in huesos:
+			rot[i].append([tt, skel.get_bone_pose_rotation(i)])
+		hpos.append([tt, skel.get_bone_pose_position(hips_i)])
+	var a := Animation.new()
+	a.length = L
+	a.loop_mode = Animation.LOOP_NONE
+	for i in huesos:
+		var tr := a.add_track(Animation.TYPE_ROTATION_3D)
+		a.track_set_path(tr, NodePath(pre + ":" + skel.get_bone_name(i)))
+		for d in rot[i]:
+			a.rotation_track_insert_key(tr, d[0], d[1])
+	var tp := a.add_track(Animation.TYPE_POSITION_3D)
+	a.track_set_path(tp, NodePath(pre + ":" + skel.get_bone_name(hips_i)))
+	for d in hpos:
+		a.position_track_insert_key(tp, d[0], d[1])
+	return a
+
+
+## Empuje con las manos hacia el lado contrario del dash (los puños de fuego, la palma de aire).
+## Las manos se estiran hacia atras de la direccion del dash entre 'desde' y 'hasta' y luego vuelven a la guardia.
+func _brazos_empuje(clip: String, dirm: Vector3, manos: Array, desde: float, hasta: float) -> void:
+	var a := ap.get_animation(clip)
+	var pre := str(a.track_get_path(0)).get_slice(":", 0)
+	var SK := _xf_modelo(skel)
+	var gm := func(i: int) -> Transform3D:
+		return SK * _fk(i) if i >= 0 else SK
+	var B := {}
+	for m in manos:
+		for h in ["Arm", "ForeArm", "Hand"]:
+			var i := skel.find_bone(_hueso(m + h))
+			if i < 0:
+				return
+			B[m + h] = i
+	var poner := func(i: int, hijo_o: Vector3, hacia_desde: Vector3, hacia: Vector3) -> void:
+		var g: Transform3D = gm.call(i)
+		var d0 := (hijo_o - g.origin).normalized()
+		var d1 := (hacia - hacia_desde).normalized()
+		var ax := d0.cross(d1)
+		var gb := g.basis.orthonormalized()
+		if ax.length() > 0.0001:
+			gb = Basis(ax.normalized(), d0.angle_to(d1)) * gb
+		var par: Transform3D = gm.call(skel.get_bone_parent(i))
+		skel.set_bone_pose_rotation(i, (par.basis.orthonormalized().inverse() * gb).get_rotation_quaternion())
+		skel.force_update_all_bone_transforms()
+	var atras := -dirm
+	var n_k := int(ceil(a.length * 20.0)) + 1
+	var datos := {}
+	for k in B:
+		datos[k] = []
+	for k in n_k:
+		var t := minf(a.length, float(k) / 20.0)
+		var u := t / a.length
+		_poner_pose(a, t)
+		var w := smoothstep(desde, desde + 0.1, u) * (1.0 - smoothstep(hasta - 0.12, hasta, u))
+		for m in manos:
+			var S: Vector3 = (gm.call(B[m + "Arm"]) as Transform3D).origin
+			var E0: Vector3 = (gm.call(B[m + "ForeArm"]) as Transform3D).origin
+			var H0: Vector3 = (gm.call(B[m + "Hand"]) as Transform3D).origin
+			var L1 := (E0 - S).length()
+			var L2 := (H0 - E0).length()
+			var lado := Vector3(1, 0, 0) if m == "Left" else Vector3(-1, 0, 0)
+			# hacia atras del cuerpo el hombro no se estira tanto: la mano va mas baja
+			var baja := 0.25 + 0.45 * maxf(0.0, atras.dot(Vector3(0, 0, -1)))
+			var dirp := (atras + Vector3(0, -baja, 0) + lado * 0.25).normalized()
+			var HP := S + dirp * (L1 + L2) * 0.92
+			var H := H0.lerp(HP, w)
+			var polo := (Vector3.DOWN * 0.7 + lado * 0.6 + dirm * 0.2).normalized()
+			var E := _codo(S, H, L1, L2, polo)
+			poner.call(B[m + "Arm"], E0, S, E)
+			var E1: Vector3 = (gm.call(B[m + "ForeArm"]) as Transform3D).origin
+			poner.call(B[m + "ForeArm"], (gm.call(B[m + "Hand"]) as Transform3D).origin, E1, H)
+			# muñeca recta: la mano sigue al antebrazo, con la palma (o el puño) hacia atras
+			if w > 0.01:
+				var gh: Transform3D = gm.call(B[m + "Hand"])
+				var hb := gh.basis.orthonormalized()
+				var d0 := hb.y.normalized()
+				var d1 := d0.lerp(dirp, w).normalized()
+				var ax := d0.cross(d1)
+				if ax.length() > 0.0001:
+					hb = Basis(ax.normalized(), d0.angle_to(d1)) * hb
+				var par: Transform3D = gm.call(skel.get_bone_parent(B[m + "Hand"]))
+				skel.set_bone_pose_rotation(B[m + "Hand"], (par.basis.orthonormalized().inverse() * hb).get_rotation_quaternion())
+				skel.force_update_all_bone_transforms()
+		for kb in B:
+			datos[kb].append([t, skel.get_bone_pose_rotation(B[kb])])
+	for kb in datos:
+		_pista_rot(a, pre, skel.get_bone_name(B[kb]), datos[kb])
 
 
 func _hueso(n: String) -> String:

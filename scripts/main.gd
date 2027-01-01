@@ -765,6 +765,12 @@ func _cam_lateral(dt: float) -> void:
 	if c2.forc != null:
 		c2.demo_vista = c2.cam_forcejeo(c2.forc["p"][0])
 		return
+	if OS.get_environment("DASHD") != "":
+		# prueba de dashes: camara cerca, siguiendo al jugador con retraso
+		var Pv: Vector3 = c2.P.position
+		_dash_cam = _dash_cam.lerp(Vector3(Pv.x, 0, Pv.z), minf(1.0, dt * 3.5))
+		c2.demo_vista = [_dash_vista(Pv), _dash_cam + Vector3(0, 0.95, 0)]
+		return
 	var R = null
 	var bd := 1e9
 	for e in c2.EN:
@@ -794,6 +800,19 @@ func _cam_lateral(dt: float) -> void:
 
 ## Prueba grabada: duelo de dos bots con espada, camara cerca
 var _choq_t := 0.0
+var _dash_t := 0.0
+var _dash_i := 0
+var _dash_fw := Vector3(0, 0, 1)
+var _dash_cam := Vector3.ZERO
+var _dash_home := Vector3.ZERO
+
+## camara de la prueba de dashes: de costado y atras, nunca encima del personaje
+func _dash_vista(Pv: Vector3) -> Vector3:
+	var cpos := _dash_cam + Vector3(3.2, 1.6, -3.2)
+	var dh := Vector3(cpos.x - Pv.x, 0, cpos.z - Pv.z)
+	if dh.length() < 3.2:
+		cpos = Vector3(Pv.x, cpos.y, Pv.z) + dh.normalized() * 3.2
+	return cpos
 func _bots_demo(dt: float) -> void:
 	if _ad_st == 0 and _ad_t > 5.0:
 		Game.sel_mode = "duelo"
@@ -815,6 +834,37 @@ func _bots_demo(dt: float) -> void:
 			# prueba: pelea solo con espada, sin habilidades
 			c2.P.set_meta("sin_hab", true)
 			c2.EN[0].set_meta("sin_hab", true)
+		if OS.get_environment("DASHD") != "" and c2 and c2.P and not c2.EN.is_empty():
+			# prueba: el jugador hace dashes en las cuatro direcciones desde un punto fijo; el rival no ataca
+			_dash_t += dt
+			c2.EN[0].set_meta("demo_quieto", true)
+			c2.P.set_meta("demo_quieto", true)
+			c2.P.t_combate = c2.t_now
+			if OS.get_environment("SLOW") != "":
+				# camara lenta (con --fixed-fps cada cuadro avanza menos tiempo de juego)
+				Engine.time_scale = float(OS.get_environment("SLOW"))
+			var Pp = c2.P
+			Pp.yaw = atan2(_dash_fw.x, _dash_fw.z)
+			c2.EN[0].position = _dash_home + _dash_fw * 9.0
+			if _dash_t > 1.5 and Pp.dash == null and Pp.atk == null:
+				_dash_t = 0.0
+				var fw: Vector3 = _dash_fw
+				var rt := Vector3(-fw.z, 0, fw.x)
+				var dirs := [fw, -rt, -fw, rt]
+				var dd: Vector3 = dirs[_dash_i % 4]
+				var D: Dictionary = c2.DASH[Pp.el]
+				# cada dash empieza de un punto fijo para que quede centrado en la camara
+				Pp.position = _dash_home - dd * float(D["d"]) * 0.5
+				Pp.position.y = 0.0
+				_dash_cam = _dash_home
+				# la camara se ubica ya mismo (si no, por un cuadro queda pegada al personaje recien movido)
+				var cp := _dash_vista(Pp.position)
+				c2.demo_vista = [cp, _dash_cam + Vector3(0, 0.95, 0)]
+				c2.cam.global_position = cp
+				c2.cam.look_at(_dash_cam + Vector3(0, 0.95, 0))
+				Pp.est = 1.0
+				c2.dashear(Pp, dd)
+				_dash_i += 1
 		if OS.get_environment("CHOQ") != "" and c2 and c2.P and not c2.EN.is_empty():
 			# prueba: fuerza un choque de espadas cada cierto tiempo
 			_choq_t += dt

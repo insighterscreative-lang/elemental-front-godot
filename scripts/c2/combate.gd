@@ -1107,7 +1107,7 @@ func dashear(f: C2Luchador, dir: Vector3, agacha := false) -> void:
 	var a := dir.dot(fw)
 	var b := dir.dot(rt)
 	var c := ("Arrancada" if a >= 0.0 else "SaltoAtras") if absf(a) >= absf(b) else ("EsquiveDer" if b > 0.0 else "EsquiveIzq")
-	if f.el == "fuego":
+	if f.el == "fuego" and not f.m.has("DashF_Ade"):
 		f.dash["clip"] = "Arrancada"
 		f.yaw = atan2(dir.x, dir.z)
 		f.play("L_Impulso", 0.05, 1.0, true)
@@ -1115,7 +1115,17 @@ func dashear(f: C2Luchador, dir: Vector3, agacha := false) -> void:
 		f.dash["clip"] = c
 		# esquivas propias en guardia (atrás y a los lados)
 		var gd: String = {"SaltoAtras": "gw/GD_Atras", "EsquiveDer": "gw/GD_Der", "EsquiveIzq": "gw/GD_Izq"}.get(c, "")
-		if gd != "" and f.m.has(gd):
+		# dash propio de cada elemento: rayo pasos veloces, fuego puños de fuego, aire empujon, tierra salto de la piedra
+		var dn: String = {"Arrancada": "Dash_Ade", "SaltoAtras": "Dash_Atr", "EsquiveDer": "Dash_Der", "EsquiveIzq": "Dash_Izq"}[c]
+		var pre_el: String = {"rayo": "DashR_", "fuego": "DashF_", "aire": "DashA_", "tierra": "DashS_"}.get(f.el, "Dash_")
+		if float(D.get("h", 0.0)) >= 1.0 and pre_el == "Dash_":
+			pre_el = "DashS_"
+		dn = dn.replace("Dash_", pre_el)
+		if f.m.has(dn):
+			f.play(dn, 0.05, clampf(0.5 / (D["t"] + 0.2), 0.9, 2.2), true)
+			f.dash["mano"] = _mano_empuje(f, dir)
+			dash_fx_ini(f, dir, D)
+		elif gd != "" and f.m.has(gd):
 			f.play(gd, 0.04, clampf(0.42 / (D["t"] + 0.08), 0.8, 2.2), true)
 		else:
 			f.play("Aire_M_" + c, 0.04, clampf((0.36 if c == "Arrancada" else 0.37) / (D["t"] + 0.06), 0.8, 2.2), true)
@@ -1124,6 +1134,109 @@ func dashear(f: C2Luchador, dir: Vector3, agacha := false) -> void:
 	if f.el == "rayo" or pies:
 		habs.v_electro(f, D["t"] + 0.2)
 	Sfx.play("dash")
+
+
+## ---- Efectos del dash de cada elemento ----
+## mano(s) que empujan hacia atras del dash (las mismas que eligen las animaciones de fuego y aire)
+func _mano_empuje(f: C2Luchador, dir: Vector3) -> Array:
+	var fw := f.fwd()
+	var izq := Vector3(fw.z, 0, -fw.x)
+	var x := (-dir).dot(izq)
+	if f.el == "fuego":
+		return ["LeftHand"] if x > 0.3 else (["RightHand"] if x < -0.3 else ["LeftHand", "RightHand"])
+	return ["RightHand"] if x < -0.3 else ["LeftHand"]
+
+
+func dash_fx_ini(f: C2Luchador, dir: Vector3, D: Dictionary) -> void:
+	var p0 := Vector3(f.position.x, 0.05, f.position.z)
+	var fin := p0 + dir * float(D["d"])
+	match f.el:
+		"rayo":
+			# un relampago une la salida con la llegada y deja chispas por el piso
+			habs.rayo(p0 + Vector3(0, 1.0, 0), fin + Vector3(0, 1.0, 0), habs.COLS["rayo"], 0.25, 0.022, 2)
+			habs.arcoSuelo(p0, dir, float(D["d"]))
+		"fuego":
+			habs.fuego(p0 + Vector3(0, 0.2, 0), 26, {"r": 0.35, "v": Vector3(0, 2.0, 0) - dir * 3.0, "sp": 1.6, "s": 0.7, "T": 0.45, "up": 2.0})
+		"tierra":
+			# un bloque grueso de piedra sube de golpe bajo sus pies, inclinado hacia donde lo lanza, y luego se hunde
+			var col := habs.piedra_m(habs.g_bloque(0.7, 1.0, 0.7, 0.12, 2))
+			col.global_position = p0 - dir * 0.15 + Vector3(0, -0.6, 0)
+			col.quaternion = Quaternion(Vector3.UP, (Vector3.UP + dir * 0.35).normalized())
+			var y0 := -0.6
+			habs.fx_t(1.1, func(uu, _dt):
+				if not is_instance_valid(col):
+					return
+				var k := minf(1.0, uu / 0.1) * (1.0 - smoothstep(0.55, 1.0, uu))
+				col.global_position.y = y0 + 0.68 * k,
+				func():
+					if is_instance_valid(col):
+						col.queue_free())
+			habs.trozos(p0, 7, 4.5, 0.12, 1.2)
+			habs.grietas_suelo(p0, 1.3, 1.8, 6)
+		"aire":
+			var mano: Array = f.dash.get("mano", ["LeftHand"])
+			var hp := habs.wp(f, mano[0])
+			habs.rafagaCono(hp, -dir, 4.2, 0.35, {"n": 36, "r": 0.35, "h": 0.7, "T": 0.5, "op": 0.9, "w": 0.03})
+			# golpe de aire que sale de la palma
+			habs.esfera(hp - dir * 0.3, 0xd8f6ff, 0.2, 1.1, 0.22, 0.12)
+			habs.remolino(p0 + Vector3(0, 1.0, 0), 0.7, 0.45)
+			habs.polvo(p0, 6, {"r": 0.4, "dir": -dir, "sp": 3.0, "s": 0.6, "T": 0.6, "op": 0.25, "up": 0.2})
+		"luz":
+			habs.destello(p0 + Vector3(0, 1.1, 0), habs.COLS["luz"], 2.4, 0.3)
+			habs.luz(p0 + Vector3(0, 1.1, 0), habs.COLS["luz"], 3.0, 0.3)
+			f.set_meta("giro", [t_now, 1.0 if randf() < 0.5 else -1.0])
+		"oscuridad":
+			habs.humoN(p0 + Vector3(0, 0.9, 0), 0x0a0612, 16, {"r": 0.45, "ry": 0.7, "s": 1.0, "T": 1.1, "op": 0.75})
+		_:
+			habs.polvo(p0, 4, {"r": 0.2, "dir": -dir, "sp": 1.6, "s": 0.55, "T": 0.6, "op": 0.28, "up": 0.3})
+
+
+func dash_fx_tick(f: C2Luchador, ds: Dictionary, u: float, dt: float) -> void:
+	var dir: Vector3 = ds["dir"]
+	if dir == Vector3.ZERO:
+		return
+	match f.el:
+		"fuego":
+			# fuego que sale de los puños hacia atras: es lo que lo empuja
+			if u > 0.04 and u < 0.62:
+				for m in ds.get("mano", []):
+					var hp := habs.wp(f, m)
+					# se reparte entre la posicion anterior y la actual de la mano para que el chorro sea continuo
+					var prev: Vector3 = ds.get("prev_" + m, hp)
+					var n := 6
+					for i in n:
+						habs.fuego(prev.lerp(hp, float(i) / n), 1, {"r": 0.05, "v": -dir * 4.5 + Vector3(0, 0.3, 0), "sp": 0.6, "s": 0.5, "s1": 1.7, "T": 0.3, "up": 0.8, "dr": 2.0})
+					ds["prev_" + m] = hp
+		"rayo":
+			if randf() < dt * 40.0:
+				habs.spr(f.position + Vector3((randf() - 0.5) * 0.4, 0.3 + randf() * 1.4, (randf() - 0.5) * 0.4), habs.COLS["rayo"], 0.35, {"T": 0.18, "s1": 0.05})
+		"aire":
+			if randf() < dt * 30.0:
+				habs.spr(f.position + Vector3((randf() - 0.5) * 0.6, 0.2 + randf() * 1.5, (randf() - 0.5) * 0.6), 0xe8fff6, 0.5, {"v": -dir * 3.0, "T": 0.35, "s1": 0.1, "op": 0.45, "normal": true})
+		"luz":
+			for i in 4:
+				habs.spr(habs.wp(f, "Spine2") + Vector3((randf() - 0.5) * 0.6, (randf() - 0.5) * 1.3, (randf() - 0.5) * 0.6), habs.COLS["luz"], 0.35, {"T": 0.55, "s1": 0.05, "op": 0.95})
+		"oscuridad":
+			if randf() < dt * 45.0:
+				habs.humoN(Vector3(f.position.x, 0.6 + randf() * 0.8, f.position.z), 0x0a0612, 1, {"r": 0.3, "s": 0.8, "T": 0.9, "op": 0.65, "sp": 0.4})
+
+
+func dash_fx_fin(f: C2Luchador, ds: Dictionary) -> void:
+	var p1 := Vector3(f.position.x, 0.05, f.position.z)
+	var dir: Vector3 = ds["dir"]
+	match f.el:
+		"tierra":
+			habs.polvo(p1, 8, {"r": 0.5, "sp": 2.5, "s": 0.8, "T": 0.8, "op": 0.32})
+			habs.trozos(p1, 4, 3.0, 0.08, 1.0)
+		"fuego":
+			habs.fuego(p1 + Vector3(0, 0.1, 0), 12, {"r": 0.35, "v": Vector3(0, 1.0, 0), "sp": 1.2, "s": 0.5, "T": 0.35})
+		"luz":
+			habs.destello(p1 + Vector3(0, 1.1, 0), habs.COLS["luz"], 1.3, 0.22)
+		"oscuridad":
+			habs.humoN(p1 + Vector3(0, 0.9, 0), 0x0a0612, 14, {"r": 0.45, "ry": 0.7, "s": 1.0, "T": 1.0, "op": 0.75})
+		"rayo":
+			if dir != Vector3.ZERO:
+				habs.spr(p1 + Vector3(0, 1.0, 0), habs.COLS["rayo"], 1.2, {"T": 0.15, "s1": 0.2})
 
 
 func romper_si_hace(o: C2Luchador) -> void:
@@ -1680,6 +1793,9 @@ func _ia_dash(e: C2Luchador, dir: Vector3, agacha := false) -> void:
 
 
 func ia(e: C2Luchador, dt: float, T: C2Luchador) -> void:
+	if e.has_meta("demo_quieto"):
+		e.yaw = lerp_ang(e.yaw, atan2(T.position.x - e.position.x, T.position.z - e.position.z), 0.1)
+		return
 	if e.dead or T.dead or e.pasivo:
 		return
 	if habs.sx_on(e, "fear"):
@@ -2105,6 +2221,17 @@ func actualizar(f: C2Luchador, dt: float) -> void:
 				turno = null
 			if not f.jug:
 				f.ai["next_atk"] = maxf(f.ai.get("next_atk", 0.0), 0.4)
+	if f.has_meta("giro"):
+		# vuelta completa del dash de luz (dura un poco mas que el dash para que se alcance a ver)
+		var gv: Array = f.get_meta("giro")
+		var ug := (t_now - float(gv[0])) / 0.45
+		if ug >= 1.0:
+			f.m.rotation.y = 0.0
+			f.remove_meta("giro")
+		else:
+			f.m.rotation.y = float(gv[1]) * TAU * smoothstep(0.0, 1.0, ug)
+			if randf() < 0.6:
+				habs.spr(habs.wp(f, "Spine2") + Vector3((randf() - 0.5) * 0.6, (randf() - 0.5) * 1.3, (randf() - 0.5) * 0.6), habs.COLS["luz"], 0.3, {"T": 0.5, "s1": 0.05, "op": 0.9})
 	if f.dash != null:
 		var ds: Dictionary = f.dash
 		var D: Dictionary = ds["D"]
@@ -2117,7 +2244,9 @@ func actualizar(f: C2Luchador, dt: float) -> void:
 			if ds.get("clip", "") == "Arrancada":
 				f.yaw = lerp_ang(f.yaw, atan2(ds["dir"].x, ds["dir"].z), 0.3)
 		f.m.visible = not (D.get("sombra", false) and u < 0.95)
+		dash_fx_tick(f, ds, u, dt)
 		if u >= 1.0:
+			dash_fx_fin(f, ds)
 			f.dash = null
 			f.dash_fin = t_now
 			if ds["from"].y > 0.05:
