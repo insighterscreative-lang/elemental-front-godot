@@ -1622,7 +1622,7 @@ func quitar_armadura(piezas: Array) -> void:
 ## grietas en el suelo: patron de piedra partida (celdas irregulares) que oscurece el piso, se abre desde el centro y se borra
 const SH_GRIETA := """
 shader_type spatial;
-render_mode unshaded, blend_mul, cull_disabled, depth_draw_never, shadows_disabled;
+render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 uniform float prog = 1.0;
 uniform float alpha = 1.0;
 uniform float semilla = 0.0;
@@ -1661,8 +1661,9 @@ void fragment() {
 	float borde_r = 1.0 - smoothstep(0.62, 1.0, d);
 	float crece = 1.0 - smoothstep(prog - 0.18, prog, d);
 	float k = clamp(max(max(corte, fina), mancha) * borde_r * crece * alpha, 0.0, 1.0);
-	vec3 oscuro = vec3(0.22, 0.17, 0.13);
-	ALBEDO = mix(vec3(1.0), oscuro, k);
+	// se mezcla con transparencia (no multiplicando), asi no salen cuadros negros con la niebla de la arena
+	ALBEDO = vec3(0.1, 0.075, 0.055);
+	ALPHA = k * 0.85;
 }
 """
 

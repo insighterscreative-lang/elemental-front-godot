@@ -807,6 +807,10 @@ func _bots_demo(dt: float) -> void:
 		_ad_t = 0.0
 		return
 	if _ad_st == 1:
+		if OS.get_environment("NOHAB") != "" and c2 and c2.P and not c2.EN.is_empty():
+			# prueba: pelea solo con espada, sin habilidades
+			c2.P.set_meta("sin_hab", true)
+			c2.EN[0].set_meta("sin_hab", true)
 		if OS.get_environment("CAMJ") != "":
 			if c2 and c2.P and not c2.EN.is_empty():
 				c2.demo_vista = null
