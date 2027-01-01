@@ -1177,9 +1177,9 @@ func dash_fx_ini(f: C2Luchador, dir: Vector3, D: Dictionary) -> void:
 			var mano: Array = f.dash.get("mano", ["LeftHand"])
 			var hp := habs.wp(f, mano[0])
 			# un tubo de viento en espiral sale de la palma hacia atras (lo que lo empuja)
-			habs.vientoTubo(hp, hp - dir * 3.2 + Vector3(0, -0.2, 0), {"n": 6, "r": 0.35, "turns": 1.6, "taper": -0.8, "T": 0.4, "w": 0.018, "op": 0.6, "esc": 0.1})
+			habs.vientoTubo(hp, hp - dir * 3.2 + Vector3(0, -0.2, 0), {"n": 7, "r": 0.3, "turns": 1.4, "taper": -0.9, "T": 0.32, "w": 0.008, "op": 0.32, "esc": 0.06, "largo": 0.5})
 			# y el viento lo envuelve a lo largo de todo el recorrido
-			habs.vientoTubo(p0 + Vector3(0, 0.9, 0) - dir * 0.5, fin + Vector3(0, 0.9, 0), {"n": 5, "r": 0.55, "turns": 2.2, "taper": 0.3, "T": float(D["t"]) + 0.2, "w": 0.014, "op": 0.45, "largo": 0.35})
+			habs.vientoTubo(p0 + Vector3(0, 0.9, 0) - dir * 0.5, fin + Vector3(0, 0.9, 0), {"n": 4, "r": 0.5, "turns": 2.0, "taper": 0.2, "T": float(D["t"]), "w": 0.007, "op": 0.28, "largo": 0.25})
 			habs.polvo(p0, 5, {"r": 0.4, "dir": -dir, "sp": 2.5, "s": 0.6, "T": 0.6, "op": 0.2, "up": 0.15})
 		"luz":
 			habs.destello(p0 + Vector3(0, 0.8, 0), habs.COLS["luz"], 2.0, 0.3)
