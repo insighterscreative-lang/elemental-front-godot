@@ -580,6 +580,9 @@ func estela(f) -> void:
 		var pa: Vector3 = hold.global_transform * pl
 		var pb: Vector3 = hold.global_transform * (pl * 0.25)
 		var dv := pa - pb
+		# si la espada salto de golpe (cambio de pose, forcejeo), la estela empieza de nuevo
+		if pts.size() > 0 and ((pts[0][0] as Vector3).distance_to(pb + dv * 1.3) > 1.1):
+			pts.clear()
 		pts.push_front([pb + dv * 1.3, pb + dv * 0.05])
 		if pts.size() > NT:
 			pts.resize(NT)

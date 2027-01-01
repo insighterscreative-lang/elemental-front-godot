@@ -504,6 +504,162 @@ func chispa(p: Vector3, c: Color, s := 1.0) -> void:
 		g.add_child(l)
 
 
+## Chispas de metal contra metal: destello en estrella, chorro de chispas que caen con gravedad y brasas.
+var _mt_chis: StandardMaterial3D
+var _mt_flash: StandardMaterial3D
+var _rampa_chis: Gradient
+
+func _prep_chispas() -> void:
+	if _mt_chis != null:
+		return
+	_mt_chis = StandardMaterial3D.new()
+	_mt_chis.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_mt_chis.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_mt_chis.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_mt_chis.vertex_color_use_as_albedo = true
+	_rampa_chis = Gradient.new()
+	_rampa_chis.offsets = PackedFloat32Array([0.0, 0.18, 0.5, 1.0])
+	_rampa_chis.colors = PackedColorArray([Color(1, 1, 0.92, 1), Color(1, 0.86, 0.45, 1), Color(1, 0.45, 0.08, 0.85), Color(0.55, 0.08, 0.0, 0.0)])
+	var n := 128
+	var im := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var u := (x - n * 0.5 + 0.5) / (n * 0.5)
+			var v := (y - n * 0.5 + 0.5) / (n * 0.5)
+			var r := sqrt(u * u + v * v)
+			var a := exp(-r * 7.0) * 1.3 + exp(-r * 2.6) * 0.25
+			a += exp(-absf(v) * 70.0) * maxf(0.0, 1.0 - absf(u)) * 0.9
+			a += exp(-absf(u) * 70.0) * maxf(0.0, 1.0 - absf(v)) * 0.55
+			var dg := absf(u - v) * 0.7071
+			var dg2 := absf(u + v) * 0.7071
+			a += (exp(-dg * 90.0) + exp(-dg2 * 90.0)) * maxf(0.0, 1.0 - r * 1.3) * 0.35
+			im.set_pixel(x, y, Color(1, 1, 1, clampf(a, 0.0, 1.0)))
+	_mt_flash = StandardMaterial3D.new()
+	_mt_flash.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_mt_flash.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_mt_flash.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_mt_flash.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	_mt_flash.albedo_texture = ImageTexture.create_from_image(im)
+
+
+func _chorro(g: Node3D, dir: Vector3, n: int, vmin: float, vmax: float, vida: float, largo: float, ancho: float, abre: float, grav: float) -> void:
+	var pt := CPUParticles3D.new()
+	pt.one_shot = true
+	pt.explosiveness = 0.92
+	pt.amount = maxi(2, n)
+	pt.lifetime = vida
+	pt.randomness = 0.6
+	pt.lifetime_randomness = 0.5
+	pt.local_coords = false
+	var bm := BoxMesh.new()
+	bm.size = Vector3(ancho, largo, ancho)
+	pt.mesh = bm
+	pt.material_override = _mt_chis
+	pt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pt.particle_flag_align_y = true
+	pt.direction = dir
+	pt.spread = abre
+	pt.initial_velocity_min = vmin
+	pt.initial_velocity_max = vmax
+	pt.gravity = Vector3(0, -grav, 0)
+	pt.damping_min = 1.0
+	pt.damping_max = 3.0
+	pt.color_ramp = _rampa_chis
+	var cv := Curve.new()
+	cv.add_point(Vector2(0, 1))
+	cv.add_point(Vector2(1, 0.25))
+	pt.scale_amount_curve = cv
+	g.add_child(pt)
+	pt.emitting = true
+
+
+func chispas_metal(p: Vector3, dir: Vector3, s := 1.0) -> void:
+	_prep_chispas()
+	var g := Node3D.new()
+	add_child(g)
+	g.global_position = p
+	var d := dir.normalized() if dir.length() > 0.01 else Vector3.UP
+	_chorro(g, d, int(34.0 * s), 3.0 * s, 9.0 * s, 0.5, 0.15 * minf(1.4, s), 0.012, 70.0, 9.8)
+	_chorro(g, -d + Vector3.UP * 0.4, int(14.0 * s), 2.0 * s, 6.0 * s, 0.4, 0.11, 0.01, 60.0, 9.8)
+	_chorro(g, Vector3.UP, int(8.0 * s) + 2, 0.8, 2.6, 1.1, 0.03, 0.022, 180.0, 5.0)
+	var fl := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2.ONE * 1.1 * s
+	fl.mesh = qm
+	var mf: StandardMaterial3D = _mt_flash.duplicate()
+	mf.albedo_color = Color(1, 0.93, 0.75, 1)
+	fl.material_override = mf
+	fl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fl.rotation.z = randf() * TAU
+	g.add_child(fl)
+	var l := OmniLight3D.new()
+	l.light_color = Color(1, 0.8, 0.5)
+	l.light_energy = 2.6 * s
+	l.omni_range = 4.5
+	g.add_child(l)
+	_fx.append({"n": g, "t": 0.0, "T": 1.2, "k": "metal", "fl": fl, "mt": mf, "l": l, "s": s})
+
+
+## Donde se cruzan las dos espadas (el punto mas cercano entre las dos hojas)
+func cruce(a: C2Luchador, b: C2Luchador) -> Vector3:
+	if a.m == null or b.m == null or a.m.hold == null or b.m.hold == null:
+		return (a.position + b.position) * 0.5 + Vector3(0, 1.3, 0)
+	var p1: Vector3 = a.m.hold.global_position
+	var q1: Vector3 = habs.tip(a)
+	var p2: Vector3 = b.m.hold.global_position
+	var q2: Vector3 = habs.tip(b)
+	var d1 := q1 - p1
+	var d2 := q2 - p2
+	var r := p1 - p2
+	var A := d1.dot(d1)
+	var E := d2.dot(d2)
+	var F := d2.dot(r)
+	var C := d1.dot(r)
+	var B := d1.dot(d2)
+	var den := A * E - B * B
+	var sa := clampf((B * F - C * E) / den, 0.0, 1.0) if absf(den) > 1e-6 else 0.5
+	var tb := clampf((B * sa + F) / E, 0.0, 1.0) if E > 1e-6 else 0.5
+	sa = clampf((B * tb - C) / A, 0.0, 1.0) if A > 1e-6 else 0.5
+	return ((p1 + d1 * sa) + (p2 + d2 * tb)) * 0.5
+
+
+## Camara del forcejeo: primero un plano cerrado y bajo de las espadas cruzadas,
+## luego gira despacio alrededor de los dos y se acerca cuando uno va ganando.
+func cam_forcejeo(quien) -> Array:
+	var Fc: Dictionary = forc
+	var d: Vector3 = Fc["d"]
+	var t: float = Fc["t"]
+	var cx: Vector3 = Fc.get("cruce", Fc["c"] + Vector3(0, 1.3, 0))
+	var mm: Vector3 = Fc["c"] + d * (Fc["vis"] * 0.75)
+	mm.y = 1.15
+	var lado := Vector3(-d.z, 0, d.x) * float(Fc.get("lado", 1.0))
+	var sg := -1.0 if quien == Fc["p"][1] else 1.0
+	var p: Vector3
+	var mira: Vector3
+	if t < 0.5:
+		var u := t / 0.5
+		p = cx + lado * (1.05 + 0.35 * u) - d * sg * 0.3 + Vector3(0, -0.32 + 0.1 * u, 0)
+		mira = cx
+	else:
+		var u := smoothstep(0.0, 1.0, (t - 0.5) / 1.7)
+		var ang := lerpf(0.25, 0.95, u)
+		var dist := 2.5 - absf(Fc["vis"]) * 0.45
+		var dc := lado * cos(ang) - d * sg * sin(ang)
+		p = mm + dc * dist + Vector3(0, 0.35 - 0.15 * u, 0)
+		mira = cx.lerp(mm, 0.45)
+	# si un muro o bloque tapa, la camara se pasa al otro lado; si los dos lados estan tapados, sube
+	if linea_tapada(mira, p):
+		var lp := p - mira
+		var ln := lado.normalized()
+		var otro := mira + lp - ln * 2.0 * lp.dot(ln)
+		if not linea_tapada(mira, otro):
+			Fc["lado"] = -float(Fc.get("lado", 1.0))
+			p = otro
+		else:
+			p = mira + (p - mira) * 0.7 + Vector3(0, 2.6, 0)
+	return [p, mira]
+
+
 func _tick_fx(dt: float) -> void:
 	for i in range(_fx.size() - 1, -1, -1):
 		var x: Dictionary = _fx[i]
@@ -514,6 +670,12 @@ func _tick_fx(dt: float) -> void:
 				x["n"].queue_free()
 			_fx.remove_at(i)
 			continue
+		if x["k"] == "metal":
+			var tt: float = x["t"]
+			var fl: MeshInstance3D = x["fl"]
+			fl.scale = Vector3.ONE * (0.35 + minf(1.0, tt / 0.05) * 0.9 + tt * 1.5)
+			(x["mt"] as StandardMaterial3D).albedo_color.a = clampf(1.0 - (tt - 0.04) / 0.16, 0.0, 1.0)
+			(x["l"] as OmniLight3D).light_energy = 2.6 * float(x["s"]) * exp(-tt * 14.0)
 		if x["k"] == "chispa":
 			(x["n"] as Node3D).scale = Vector3.ONE * (0.6 + u * 0.9)
 			(x["mt"] as StandardMaterial3D).albedo_color.a = 1.0 - u
@@ -712,12 +874,21 @@ func tick_forc(dt: float) -> void:
 	var obj := clampf((F["n"][0] - F["n"][1]) / maxf(5.0, tot * 0.6), -1.0, 1.0)
 	F["vis"] += (obj - F["vis"]) * minf(1.0, dt * 5.0)
 	var sh: float = F["vis"] * 0.75
-	a.position = F["c"] + d * (-0.6 + sh)
-	b.position = F["c"] + d * (0.6 + sh)
+	# al chocar rebotan un poco hacia atras y vuelven a cargar contra la otra espada
+	var tc: float = F["t"]
+	var reb := 0.22 * sin(minf(1.0, tc / 0.4) * PI) * (1.0 if tc < 0.4 else 0.0)
+	# tiemblan por la fuerza, mas cuanto mas parejo esta
+	var fuerza := 1.0 - absf(F["vis"]) * 0.5
+	var tre := sin(tc * 41.0) * 0.012 * fuerza + sin(tc * 2.7) * 0.03
+	a.position = F["c"] + d * (-0.6 + sh - reb + tre)
+	b.position = F["c"] + d * (0.6 + sh + reb + tre)
 	forc_pose(a, F["vis"])
 	forc_pose(b, -F["vis"])
-	if randf() < dt * (6.0 + absf(F["vis"]) * 10.0):
-		chispa(mpt, Color("fff2c0"), 0.5 + absf(F["vis"]))
+	mpt = cruce(a, b)
+	F["cruce"] = mpt
+	if tc > 0.35 and randf() < dt * (5.0 + absf(F["vis"]) * 8.0):
+		var lt := Vector3(-d.z, 0, d.x) * (1.0 if randf() < 0.5 else -1.0)
+		chispas_metal(mpt, lt + Vector3.UP * 0.5, 0.35 + absf(F["vis"]) * 0.3)
 	var ji := 0 if a == P else 1 if b == P else -1
 	if ji >= 0:
 		hud.forc(true, F["vis"] if ji == 0 else -F["vis"])
@@ -752,7 +923,7 @@ func tick_forc(dt: float) -> void:
 	l.vel += flat(l.position - g.position).normalized() * 6.0
 	parar(0.12)
 	shake(0.3)
-	chispa(mpt, Color.WHITE, 2.0)
+	chispas_metal(mpt, flat(l.position - g.position).normalized() + Vector3.UP * 0.6, 1.5)
 	if g.jug or l.jug:
 		evento("¡GANAS EL FORCEJEO! · CONTRAATACA" if g.jug else "PIERDES EL FORCEJEO", Color("9ff3df") if g.jug else Color("f2453a"), 0.9)
 
@@ -805,15 +976,19 @@ func choque(f: C2Luchador, o: C2Luchador) -> void:
 		x.st = "parried"
 		x.st_t = 2.4
 		x.vel = Vector3.ZERO
+		if x.has_meta("trail"):
+			(x.get_meta("trail")["pts"] as Array).clear()
 		forc_pose(x, 0.0, true)
 	var d := flat(o.position - f.position).normalized()
 	var mid := flat((f.position + o.position) * 0.5)
 	f.position = mid - d * 0.6
 	o.position = mid + d * 0.6
-	forc = {"p": [f, o], "n": [0, 0], "t": 0.0, "c": mid, "d": d, "vis": 0.0}
-	var mpt := (f.position + o.position) * 0.5 + Vector3(0, 1.3, 0)
-	chispa(mpt, Color.WHITE, 2.4)
-	parar(0.14)
+	forc = {"p": [f, o], "n": [0, 0], "t": 0.0, "c": mid, "d": d, "vis": 0.0, "lado": 1.0 if randf() < 0.5 else -1.0}
+	var mpt := cruce(f, o)
+	chispas_metal(mpt, Vector3.UP * 0.7 + Vector3(-d.z, 0, d.x) * (randf() - 0.5), 1.8)
+	# al chocar: un instante en camara lenta
+	parar(0.1)
+	lento = maxf(lento, 0.3)
 	shake(0.35)
 	cam_punch = -7.0
 	Sfx.play("block")
@@ -1189,7 +1364,7 @@ func _resolver_golpe(f: C2Luchador) -> void:
 				shake(0.25)
 				o.counter = 1.0
 				ganar_en(o, 15)
-				chispa(pc, Color("bff5ff"), 1.6)
+				chispas_metal(pc + Vector3(0, 0.15, 0), flat(f.position - o.position).normalized() + Vector3.UP * 0.6, 1.4)
 				Sfx.play("block")
 				evento("PARADA · CONTRAATACA" if EN.size() > 1 and o.jug else "PARADA PERFECTA", Color("9ff3df"))
 				revisar_postura(f)
@@ -1206,7 +1381,7 @@ func _resolver_golpe(f: C2Luchador) -> void:
 				habs.quemar(f, 3.0, 8.0)
 			o.g_hp -= gk
 			o.post = minf(100.0, o.post + 7.0 * k)
-			chispa(pc, Color.WHITE, 0.9)
+			chispas_metal(pc + Vector3(0, 0.15, 0), flat(f.position - o.position).normalized() + Vector3.UP * 0.5, 0.8)
 			Sfx.play("block")
 			o.vel += flat(o.position - f.position).normalized() * 2.6 * k
 			parar(0.04)
@@ -1217,7 +1392,11 @@ func _resolver_golpe(f: C2Luchador) -> void:
 			revisar_postura(o)
 		elif ajeno_par(f, o):
 			# se ve y se oye el golpe; la vida y lo que le pasa los decide su dueno
-			Sfx.hit(a["crit"] or a["cont"], "espada")
+			# golpe al cuerpo: suena a corte; con la coraza de piedra suena a roca (el metal queda para el choque de espadas)
+			if habs.sx_on(o, "coraza"):
+				Sfx.play("rock")
+			else:
+				Sfx.hit(a["crit"] or a["cont"], "corte")
 			chispa(pc, C2Modelo.COL[f.el] if f.charge > 0.0 else Color("ffd9a0"), 2.0 if a["crit"] else 1.2)
 			golpeado(o, f, f.charge > 0.0 or a["dashAtk"] or a["crit"] or a["cont"] or a["fin"], a)
 			if not ajeno(f):
@@ -1262,7 +1441,11 @@ func _resolver_golpe(f: C2Luchador) -> void:
 			carga_impacto(f, o, dmg)
 			ganar_en(f, 4)
 			sumar_c(f)
-			Sfx.hit(a["crit"] or a["cont"], "espada")
+			# golpe al cuerpo: suena a corte; con la coraza de piedra suena a roca (el metal queda para el choque de espadas)
+			if habs.sx_on(o, "coraza"):
+				Sfx.play("rock")
+			else:
+				Sfx.hit(a["crit"] or a["cont"], "corte")
 			chispa(pc, C2Modelo.COL[f.el] if f.charge > 0.0 else Color("ffd9a0"), 2.0 if a["crit"] else 1.2)
 			var fuerte: bool = f.charge > 0.0 or a["dashAtk"] or a["crit"] or a["cont"] or a["fin"]
 			golpeado(o, f, fuerte, a)
@@ -2271,14 +2454,9 @@ func camara(dt: float) -> void:
 		p = demo_vista[0]
 		mira = demo_vista[1]
 	if forc != null and P in forc["p"]:
-		var Fc: Dictionary = forc
-		var mm: Vector3 = Fc["c"] + Fc["d"] * (Fc["vis"] * 0.75)
-		mm.y = 1.25
-		var lado := Vector3(-Fc["d"].z, 0, Fc["d"].x)
-		var sg := 1.0 if Fc["p"][0] == P else -1.0
-		p = mm + lado * (2.6 * cam_lado) - Fc["d"] * (0.9 * sg)
-		p.y = 1.45
-		mira = mm
+		var vc := cam_forcejeo(P)
+		p = vc[0]
+		mira = vc[1]
 	# no meterse en el piso ni en los objetos del mapa (columnas, casas, arboles)
 	if p.y < 0.35:
 		p.y = 0.35

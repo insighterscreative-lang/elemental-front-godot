@@ -762,6 +762,9 @@ func _ultis_demo(dt: float) -> void:
 func _cam_lateral(dt: float) -> void:
 	if c2 == null or c2.P == null or c2.EN.is_empty():
 		return
+	if c2.forc != null:
+		c2.demo_vista = c2.cam_forcejeo(c2.forc["p"][0])
+		return
 	var R = null
 	var bd := 1e9
 	for e in c2.EN:
@@ -790,6 +793,7 @@ func _cam_lateral(dt: float) -> void:
 
 
 ## Prueba grabada: duelo de dos bots con espada, camara cerca
+var _choq_t := 0.0
 func _bots_demo(dt: float) -> void:
 	if _ad_st == 0 and _ad_t > 5.0:
 		Game.sel_mode = "duelo"
@@ -811,6 +815,13 @@ func _bots_demo(dt: float) -> void:
 			# prueba: pelea solo con espada, sin habilidades
 			c2.P.set_meta("sin_hab", true)
 			c2.EN[0].set_meta("sin_hab", true)
+		if OS.get_environment("CHOQ") != "" and c2 and c2.P and not c2.EN.is_empty():
+			# prueba: fuerza un choque de espadas cada cierto tiempo
+			_choq_t += dt
+			var R = c2.EN[0]
+			if _choq_t > 6.5 and c2.forc == null and not c2.P.dead and not R.dead:
+				_choq_t = 0.0
+				c2.choque(c2.P, R)
 		if OS.get_environment("CAMJ") != "":
 			if c2 and c2.P and not c2.EN.is_empty():
 				c2.demo_vista = null
