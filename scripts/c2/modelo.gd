@@ -1058,7 +1058,7 @@ func _dashes() -> void:
 			_brazos_guardia(n)
 	for n in DASHES:
 		var ln: String = n.replace("Dash_", "DashL_")
-		var l := _crear_dash("Aire_M_Guardia", DASHES[n][1], 27.0, 0.0, 0.22, 0.0, 0.17)
+		var l := _crear_dash("Aire_M_Guardia", DASHES[n][1], 26.0 if DASHES[n][1].z > 0.5 else 30.0, 0.0, 0.3, 0.0, 0.22)
 		if l != null:
 			lib.add_animation(ln, l)
 			_brazos_guardia(ln)

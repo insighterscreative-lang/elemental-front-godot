@@ -1147,6 +1147,76 @@ func _mano_empuje(f: C2Luchador, dir: Vector3) -> Array:
 	return ["RightHand"] if x < -0.3 else ["LeftHand"]
 
 
+## silueta del cuerpo congelada en la pose actual, transparente, que se desvanece
+var _mt_sil: ShaderMaterial
+func _silueta(f: C2Luchador, col: Color, T: float) -> void:
+	if _mt_sil == null:
+		var sh := Shader.new()
+		sh.code = """shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_back, shadows_disabled;
+uniform vec4 col : source_color = vec4(0.8, 0.95, 1.0, 1.0);
+uniform float op = 0.5;
+void fragment() {
+	// borde brillante (fresnel) y centro casi transparente
+	float fr = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
+	ALBEDO = col.rgb;
+	ALPHA = op * (0.12 + 0.88 * fr);
+}"""
+		_mt_sil = ShaderMaterial.new()
+		_mt_sil.shader = sh
+	for mi in f.m.find_children("*", "MeshInstance3D", true, false):
+		var m3 := mi as MeshInstance3D
+		if m3.skin == null or not m3.visible:
+			continue
+		var am := m3.bake_mesh_from_current_skeleton_pose()
+		if am == null:
+			continue
+		var g := MeshInstance3D.new()
+		g.mesh = am
+		var mt: ShaderMaterial = _mt_sil.duplicate()
+		mt.set_shader_parameter("col", col)
+		g.material_override = mt
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(g)
+		g.global_transform = m3.global_transform
+		habs.fx_t(T, func(u, _dt):
+			if is_instance_valid(g):
+				mt.set_shader_parameter("op", 0.55 * (1.0 - u)),
+			func():
+				if is_instance_valid(g):
+					g.queue_free())
+
+
+## onda de aire: un anillo transparente que sale de la palma y se abre
+func _onda_aire(p: Vector3, dir: Vector3) -> void:
+	for i in 3:
+		var m := habs.malla(habs.g_torus(0.16, 0.025, 6, 32), 0xe6fbff, {"op": 0})
+		m.global_position = p
+		m.quaternion = Quaternion(Vector3.UP, dir.normalized())
+		var d0 := 0.06 * i
+		habs.fx_t(0.42 + d0, func(uu, _dt):
+			if not is_instance_valid(m):
+				return
+			var k := clampf((uu * (0.42 + d0) - d0) / 0.42, 0.0, 1.0)
+			m.global_position = p + dir.normalized() * (0.2 + 1.6 * k)
+			m.scale = Vector3.ONE * (1.0 + 4.0 * k)
+			habs.op(m, 0.45 * (1.0 - k) * minf(1.0, k * 8.0)),
+			func(): habs.quitar(m))
+
+
+## aro de viento a ras del piso que se abre
+func _aro_suelo(p: Vector3, r0: float, r1: float, T: float) -> void:
+	var m := habs.malla(habs.g_torus(1.0, 0.03, 6, 48), 0xeefaff, {"op": 0})
+	m.global_position = Vector3(p.x, 0.08, p.z)
+	habs.fx_t(T, func(uu, _dt):
+		if not is_instance_valid(m):
+			return
+		var r := lerpf(r0, r1, 1.0 - (1.0 - uu) * (1.0 - uu))
+		m.scale = Vector3(r, 1.0, r)
+		habs.op(m, 0.4 * (1.0 - uu)),
+		func(): habs.quitar(m))
+
+
 func dash_fx_ini(f: C2Luchador, dir: Vector3, D: Dictionary) -> void:
 	var p0 := Vector3(f.position.x, 0.05, f.position.z)
 	var fin := p0 + dir * float(D["d"])
@@ -1156,7 +1226,7 @@ func dash_fx_ini(f: C2Luchador, dir: Vector3, D: Dictionary) -> void:
 			habs.rayo(p0 + Vector3(0, 1.0, 0), fin + Vector3(0, 1.0, 0), habs.COLS["rayo"], 0.25, 0.022, 2)
 			habs.arcoSuelo(p0, dir, float(D["d"]))
 		"fuego":
-			habs.fuego(p0 + Vector3(0, 0.2, 0), 26, {"r": 0.35, "v": Vector3(0, 2.0, 0) - dir * 3.0, "sp": 1.6, "s": 0.7, "T": 0.45, "up": 2.0})
+			habs.fuego(p0 + Vector3(0, 0.15, 0), 12, {"r": 0.25, "v": Vector3(0, 1.2, 0) - dir * 2.0, "sp": 1.0, "s": 0.35, "T": 0.35, "up": 1.2})
 		"tierra":
 			# un bloque grueso de piedra sube de golpe bajo sus pies, inclinado hacia donde lo lanza, y luego se hunde
 			var col := habs.piedra_m(habs.g_bloque(0.7, 1.0, 0.7, 0.12, 2))
@@ -1176,16 +1246,15 @@ func dash_fx_ini(f: C2Luchador, dir: Vector3, D: Dictionary) -> void:
 		"aire":
 			var mano: Array = f.dash.get("mano", ["LeftHand"])
 			var hp := habs.wp(f, mano[0])
-			# un tubo de viento en espiral sale de la palma hacia atras (lo que lo empuja)
-			habs.vientoTubo(hp, hp - dir * 3.2 + Vector3(0, -0.2, 0), {"n": 7, "r": 0.3, "turns": 1.4, "taper": -0.9, "T": 0.32, "w": 0.008, "op": 0.32, "esc": 0.06, "largo": 0.5})
-			# y el viento lo envuelve a lo largo de todo el recorrido
-			habs.vientoTubo(p0 + Vector3(0, 0.9, 0) - dir * 0.5, fin + Vector3(0, 0.9, 0), {"n": 4, "r": 0.5, "turns": 2.0, "taper": 0.2, "T": float(D["t"]), "w": 0.007, "op": 0.28, "largo": 0.25})
-			habs.polvo(p0, 5, {"r": 0.4, "dir": -dir, "sp": 2.5, "s": 0.6, "T": 0.6, "op": 0.2, "up": 0.15})
+			# onda de aire que sale de la palma y levanta polvo en el piso
+			_onda_aire(hp - dir * 0.15, -dir)
+			_aro_suelo(p0, 0.5, 2.2, 0.35)
+			habs.polvo(p0, 7, {"r": 0.45, "dir": -dir, "sp": 3.0, "s": 0.7, "T": 0.55, "op": 0.22, "up": 0.15})
 		"luz":
 			habs.destello(p0 + Vector3(0, 0.8, 0), habs.COLS["luz"], 2.0, 0.3)
 			habs.luz(p0 + Vector3(0, 0.8, 0), habs.COLS["luz"], 3.0, 0.3)
 		"oscuridad":
-			habs.humoN(p0 + Vector3(0, 0.9, 0), 0x0a0612, 16, {"r": 0.45, "ry": 0.7, "s": 1.0, "T": 1.1, "op": 0.75})
+			habs.humoN(p0 + Vector3(0, 0.9, 0), 0x0a0612, 16, {"r": 0.45, "ry": 0.7, "s": 1.0, "T": 0.55, "op": 0.75})
 		_:
 			habs.polvo(p0, 4, {"r": 0.2, "dir": -dir, "sp": 1.6, "s": 0.55, "T": 0.6, "op": 0.28, "up": 0.3})
 
@@ -1204,25 +1273,32 @@ func dash_fx_tick(f: C2Luchador, ds: Dictionary, u: float, dt: float) -> void:
 					var prev: Vector3 = ds.get("prev_" + m, hp)
 					var n := 6
 					for i in n:
-						habs.fuego(prev.lerp(hp, float(i) / n), 1, {"r": 0.05, "v": -dir * 4.5 + Vector3(0, 0.3, 0), "sp": 0.6, "s": 0.5, "s1": 1.7, "T": 0.3, "up": 0.8, "dr": 2.0})
+						habs.fuego(prev.lerp(hp, float(i) / n), 1, {"r": 0.03, "v": -dir * 4.0 + Vector3(0, 0.2, 0), "sp": 0.4, "s": 0.2, "s1": 0.9, "T": 0.24, "up": 0.5, "dr": 2.0})
 					ds["prev_" + m] = hp
 				# los pies rozan el piso al deslizarse
 				if randf() < 0.7:
-					habs.fuego(Vector3(f.position.x, 0.08, f.position.z), 2, {"r": 0.2, "v": -dir * 2.0 + Vector3(0, 1.0, 0), "sp": 0.8, "s": 0.3, "T": 0.3})
+					habs.fuego(Vector3(f.position.x, 0.06, f.position.z), 1, {"r": 0.15, "v": -dir * 1.5 + Vector3(0, 0.6, 0), "sp": 0.5, "s": 0.16, "T": 0.22})
 		"rayo":
 			if randf() < dt * 40.0:
 				habs.spr(f.position + Vector3((randf() - 0.5) * 0.4, 0.3 + randf() * 1.4, (randf() - 0.5) * 0.4), habs.COLS["rayo"], 0.35, {"T": 0.18, "s1": 0.05})
 		"aire":
-			pass
+			# deja siluetas de aire que se desvanecen detras
+			var ult: float = ds.get("sil_t", -1.0)
+			if ds["t"] - ult >= 0.045:
+				ds["sil_t"] = ds["t"]
+				_silueta(f, Color(0.78, 0.95, 1.0), 0.32)
 		"luz":
 			# voltereta en el piso: el cuerpo hecho bolita rueda hacia donde va
 			var dl := (f.global_transform.basis.inverse() * dir)
 			dl = Vector3(dl.x, 0, dl.z).normalized()
 			var eje := Vector3.UP.cross(dl).normalized()
-			var ang := TAU * smoothstep(0.12, 0.86, u)
-			var piv := Vector3(0, 0.5, 0)
+			# el giro va al ritmo del avance; en el medio el cuerpo baja para rodar pegado al piso
+			var ug := clampf((u - 0.1) / 0.78, 0.0, 1.0)
+			var ang := TAU * (ug * ug * (3.0 - 2.0 * ug))
+			var piv := Vector3(0, 0.42, 0)
 			var R := Basis(eje, ang)
-			f.m.transform = Transform3D(R, piv - R * piv)
+			var bajo := -0.12 * sin(ug * PI)
+			f.m.transform = Transform3D(R, piv - R * piv + Vector3(0, bajo, 0))
 			for i in 3:
 				habs.spr(habs.wp(f, "Spine2") + Vector3((randf() - 0.5) * 0.5, (randf() - 0.5) * 0.6, (randf() - 0.5) * 0.5), habs.COLS["luz"], 0.3, {"T": 0.5, "s1": 0.04, "op": 0.9})
 		"oscuridad":
@@ -1231,7 +1307,7 @@ func dash_fx_tick(f: C2Luchador, ds: Dictionary, u: float, dt: float) -> void:
 			var nn := maxi(2, int(pa.distance_to(f.position) / 0.12))
 			for i in nn:
 				var q := pa.lerp(f.position, float(i) / nn)
-				habs.humoN(Vector3(q.x, 0.3 + randf() * 1.3, q.z), 0x0a0612, 1, {"r": 0.35, "s": 1.0, "T": 1.3, "op": 0.8, "sp": 0.3})
+				habs.humoN(Vector3(q.x, 0.3 + randf() * 1.3, q.z), 0x0a0612, 1, {"r": 0.35, "s": 1.0, "T": 0.5, "op": 0.8, "sp": 0.3})
 			ds["prev_pos"] = f.position
 
 
@@ -1245,11 +1321,11 @@ func dash_fx_fin(f: C2Luchador, ds: Dictionary) -> void:
 			habs.polvo(p1, 8, {"r": 0.5, "sp": 2.5, "s": 0.8, "T": 0.8, "op": 0.32})
 			habs.trozos(p1, 4, 3.0, 0.08, 1.0)
 		"fuego":
-			habs.fuego(p1 + Vector3(0, 0.1, 0), 12, {"r": 0.35, "v": Vector3(0, 1.0, 0), "sp": 1.2, "s": 0.5, "T": 0.35})
+			habs.fuego(p1 + Vector3(0, 0.1, 0), 6, {"r": 0.25, "v": Vector3(0, 0.8, 0), "sp": 0.8, "s": 0.25, "T": 0.3})
 		"luz":
 			habs.destello(p1 + Vector3(0, 1.1, 0), habs.COLS["luz"], 1.3, 0.22)
 		"oscuridad":
-			habs.humoN(p1 + Vector3(0, 0.9, 0), 0x0a0612, 14, {"r": 0.45, "ry": 0.7, "s": 1.0, "T": 1.0, "op": 0.75})
+			habs.humoN(p1 + Vector3(0, 0.9, 0), 0x0a0612, 14, {"r": 0.45, "ry": 0.7, "s": 1.0, "T": 0.55, "op": 0.75})
 		"rayo":
 			if dir != Vector3.ZERO:
 				habs.spr(p1 + Vector3(0, 1.0, 0), habs.COLS["rayo"], 1.2, {"T": 0.15, "s1": 0.2})

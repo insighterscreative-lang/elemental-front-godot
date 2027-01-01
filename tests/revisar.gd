@@ -36,7 +36,8 @@ func _init():
 			for s in ["Left", "Right"]:
 				var hip := g(s + "UpLeg"); var kn := g(s + "Leg"); var an := g(s + "Foot"); var toe := g(s + "ToeBase")
 				var fk := ang(hip, kn, an)
-				if fk > 145.0: F.append("rodilla %s doblada %d°" % [s, fk])
+				# una rodilla humana se dobla hasta unos 155° (sentado sobre los talones)
+				if fk > 155.0: F.append("rodilla %s doblada %d°" % [s, fk])
 				# la rodilla debe ir hacia donde apuntan los dedos o la pelvis (no al reves)
 				var pie_dir := Vector3(toe.x - an.x, 0, toe.z - an.z).normalized()
 				var kd := kn - (hip + an) * 0.5
