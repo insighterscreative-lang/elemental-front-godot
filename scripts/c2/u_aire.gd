@@ -44,7 +44,7 @@ func _aire_g_2_0(f):
 		if u["t"] < 1.3:
 			for k in 2:
 				humoN(f.position + Vector3((randf() - 0.5) * 14, 9 + randf() * 3, (randf() - 0.5) * 14), 0x2a2e36, 1, {"r": 2, "s": 3, "s1": 6, "T": 3, "sp": 0.4, "op": 0.55})
-			remolinoHebras(sety(xp, 0.1), 0.6 + u["t"], {"n": 2, "y0": 0, "alto": 1 + u["t"] * 2, "sube": 0.6, "arc": 2.5, "T": 0.5, "op": 0.55})
+			remolinoHebrasAire(sety(xp, 0.1), 0.6 + u["t"], {"n": 2, "y0": 0, "alto": 1 + u["t"] * 2, "sube": 0.6, "arc": 2.5, "T": 0.5, "op": 0.55})
 			polvo(sety(xp, 0.05), 1, {"r": 1.2, "sp": 2, "s": 0.9, "T": 1, "op": 0.3})
 		una(u, "b", 1.3, func():
 			cuadroImpacto(u)
@@ -57,11 +57,11 @@ func _aire_g_2_0(f):
 			x.position = u["x0"]
 			x.position.y = (1 - (1 - uu) * (1 - uu)) * 5
 			x.yaw += u["rdt"] * (3 + uu * 6) * u["k"]
-			remolinoHebras(x.position, 1.4, {"n": 2, "y0": -1, "alto": 3, "sube": 0.5, "arc": 3, "T": 0.4, "op": 0.55})
+			remolinoHebrasAire(x.position, 1.4, {"n": 2, "y0": -1, "alto": 3, "sube": 0.5, "arc": 3, "T": 0.4, "op": 0.55})
 			if randf() < 0.3:
 				var a := randf() * 6.28
 				var d := Vector3(cos(a), (randf() - 0.5) * 0.5, sin(a))
-				rafagaCono(ctr(x) + d * -3, d, 4.5, 0.1, {"n": 5, "op": 0.7, "T": 0.3})
+				rafagaConoAire(ctr(x) + d * -3, d, 4.5, 0.1, {"n": 5, "op": 0.7, "T": 0.3})
 				golpeUlt(f, x, 2)
 				x.play("TR_v_lado" if randf() < 0.5 else "TR_v_doblado", 0.06, 1, true)
 			var a2: float = (u["t"] - 1.3) * 0.7
@@ -77,7 +77,7 @@ func _aire_g_2_0(f):
 				var a := randf() * 6.28
 				var q: Vector3 = f.position + Vector3(cos(a) * 4, 6 + randf() * 3, sin(a) * 4)
 				var rh := wp(f, "RightHand")
-				hebra(curvaRafaga(q, (rh - q).normalized(), q.distance_to(rh) * 0.9, {"bend": 0.3}), {"w": 0.014, "T": 0.4, "len": 0.6, "op": 0.6})
+				hebraAire(curvaRafagaAire(q, (rh - q).normalized(), q.distance_to(rh) * 0.9, {"bend": 0.3}), {"w": 0.014, "T": 0.4, "len": 0.6, "op": 0.6})
 		una(u, "d", 4.5, func():
 			f.play("TR_e_lanza", 0.03, 1, true)
 			u["sk"] = 1.2
@@ -95,7 +95,7 @@ func _aire_g_2_0(f):
 			x.position.y = u["y0"] * (1 - uu * uu)
 			girar(x, -uu * PI * 0.5)
 			for i in 3:
-				rafagaCono(sety(ctr(x), x.position.y + 6), ABAJO, 7, 0.25, {"n": 8, "op": 0.75, "T": 0.3})
+				rafagaConoAire(sety(ctr(x), x.position.y + 6), ABAJO, 7, 0.25, {"n": 8, "op": 0.75, "T": 0.3})
 			u["cam"]["m"] = (u["cam"]["m"] as Vector3).lerp(ctr(x), u["rdt"] * 10)
 		una(u, "e", 4.85, func():
 			cuadroImpacto(u)
@@ -111,10 +111,10 @@ func _aire_g_2_0(f):
 			x.m.position = Vector3(0, 0.12, 0)
 			crater(xp, 2.6, 12, 0.35)
 			for i in 6:
-				rafagaCono(sety(xp, 6), ABAJO, 6.5, 0.45, {"n": 12, "op": 0.7, "T": 0.35})
+				rafagaConoAire(sety(xp, 6), ABAJO, 6.5, 0.45, {"n": 12, "op": 0.7, "T": 0.35})
 			for i in 20:
 				var a := i / 20.0 * 6.28
-				hebra(curvaRafaga(sety(xp, 0.2), Vector3(cos(a), 0.05, sin(a)), 4 + randf() * 2, {"bend": 0.1}), {"w": 0.02, "T": 0.45, "len": 0.7, "op": 0.7})
+				hebraAire(curvaRafagaAire(sety(xp, 0.2), Vector3(cos(a), 0.05, sin(a)), 4 + randf() * 2, {"bend": 0.1}), {"w": 0.02, "T": 0.45, "len": 0.7, "op": 0.7})
 			polvo(sety(xp, 0.05), 30, {"r": 1.5, "sp": 8, "s": 1.4, "T": 1.6, "op": 0.45})
 			cam(u, sety(xp + sd * 4 + dir * -1.2, 1), sety(xp, 0.3), true))
 		una(u, "f", 6, func():
@@ -160,14 +160,14 @@ func _aire_g_2_1(f):
 			crater(xp, 1.8, 10, 0.15))
 		if u["t"] > 0.7 and u["t"] < 4.4:
 			if randf() < 0.5:
-				rafagaCono(sety(xp, 5), ABAJO, 5, 0.35, {"n": 4, "op": 0.5, "T": 0.3})
+				rafagaConoAire(sety(xp, 5), ABAJO, 5, 0.35, {"n": 4, "op": 0.5, "T": 0.3})
 			if randf() < 0.4:
 				polvo(sety(xp, 0.05), 1, {"r": 1, "sp": 4, "s": 1, "T": 0.9, "op": 0.34})
 		una(u, "c", 1.5, func():
 			cam(u, sety(xp + sd * 7 + dir * -3, 2.2), sety(xp, 1), true)
 			for i in 6:
 				var a := i / 6.0 * 6.28 + 0.3
-				var m: MeshInstance3D = rocaM(0.45 + randf() * 0.25) if i % 2 == 1 else solida(g_box(0.5, 1.6, 0.5), 0x3a3430, {"rough": 0.9})
+				var m: MeshInstance3D = rocaM(0.4 + randf() * 0.3)
 				TERR.append(m)
 				var p := xp + Vector3(cos(a) * 9, 0.5, sin(a) * 9)
 				m.global_position = p
@@ -195,7 +195,7 @@ func _aire_g_2_1(f):
 				m.global_position.y = 0.5 + (u["t"] - (o["t0"] - 0.5)) * 2
 				m.rotation.x += rdt * 4
 				if randf() < 0.5:
-					hebra(curvaRafaga(m.global_position, (sety(xp, 1) - m.global_position).normalized(), 2.5, {"bend": 0.2}), {"w": 0.012, "T": 0.3, "len": 0.5, "op": 0.55})
+					hebraAire(curvaRafagaAire(m.global_position, (sety(xp, 1) - m.global_position).normalized(), 2.5, {"bend": 0.2}), {"w": 0.012, "T": 0.3, "len": 0.5, "op": 0.55})
 				continue
 			var uu := minf(1.0, (u["t"] - o["t0"]) / 0.25)
 			m.global_position = sety(o["p"], 1.5).lerp(ctr(x), uu)
@@ -219,7 +219,7 @@ func _aire_g_2_1(f):
 			f.play("TR_e_lanza", 0.1, 1, true)
 			var g := Node3D.new()
 			C.add_child(g)
-			var pl := malla(g_box(7, 0.25, 7), 0xd8f0ff, {"op": 0.14})
+			var pl := capaVientoAire(g_box(7, 0.25, 7), 0xf0f8ff, 0.8, 3.0)
 			C.remove_child(pl)
 			g.add_child(pl)
 			g.global_position = sety(xp, 10)
@@ -231,11 +231,11 @@ func _aire_g_2_1(f):
 			g.global_position.y = 10 - uu * uu * 9.4
 			for i in 10:
 				var q = g.global_position + Vector3((randf() - 0.5) * 7, 0, (randf() - 0.5) * 7)
-				hebra([sety(q, q.y + 1.4), q], {"w": 0.014, "T": 0.2, "len": 0.9, "op": 0.55})
+				hebraAire([sety(q, q.y + 1.4), q], {"w": 0.014, "T": 0.2, "len": 0.9, "op": 0.55})
 			for i in 4:
 				var a := randf() * 6.28
 				var q = g.global_position + Vector3(cos(a) * 3.6, 0, sin(a) * 3.6)
-				hebra(curvaRafaga(q, Vector3(cos(a), 0.3, sin(a)), 1.5, {"bend": 0.3}), {"w": 0.015, "T": 0.3, "len": 0.6, "op": 0.6})
+				hebraAire(curvaRafagaAire(q, Vector3(cos(a), 0.3, sin(a)), 1.5, {"bend": 0.3}), {"w": 0.015, "T": 0.3, "len": 0.6, "op": 0.6})
 			u["cam"]["m"] = (u["cam"]["m"] as Vector3).lerp(g.global_position.lerp(xp, 0.4), rdt * 6)
 		una(u, "e", 4.95, func():
 			cuadroImpacto(u)
@@ -254,7 +254,7 @@ func _aire_g_2_1(f):
 			crater(xp, 3.2, 14, 0.3)
 			for i in 28:
 				var a := i / 28.0 * 6.28
-				hebra(curvaRafaga(sety(xp, 0.2), Vector3(cos(a), 0.05, sin(a)), 5 + randf() * 3, {"bend": 0.1}), {"w": 0.022, "T": 0.5, "len": 0.7, "op": 0.75})
+				hebraAire(curvaRafagaAire(sety(xp, 0.2), Vector3(cos(a), 0.05, sin(a)), 5 + randf() * 3, {"bend": 0.1}), {"w": 0.022, "T": 0.5, "len": 0.7, "op": 0.75})
 			polvo(sety(xp, 0.05), 34, {"r": 2.2, "sp": 9, "s": 1.6, "T": 1.8, "op": 0.48})
 			escombros(xp, 18, {"sp": 7, "up": 4})
 			cam(u, sety(xp + sd * 5, 1.4), sety(xp, 0.3), true))
@@ -310,8 +310,8 @@ func _aire_g_2_2(f):
 			x.play("Aire_M_Guardia", 0.2))
 		if u["t"] < 1.3:
 			f.yaw += rdt * 10 * u["k"]
-			hebra(curvaRafaga(tip(f), -f.fwd(), 1.6, {"bend": 0.5}), {"w": 0.014, "T": 0.3, "len": 0.5, "op": 0.6})
-			remolinoHebras(sety(f.position, 0.2), 1 + u["t"] * 3, {"n": 2, "y0": 0, "alto": 2.4, "sube": 0.5, "arc": 3, "T": 0.5, "op": 0.55})
+			hebraAire(curvaRafagaAire(tip(f), -f.fwd(), 1.6, {"bend": 0.5}), {"w": 0.014, "T": 0.3, "len": 0.5, "op": 0.6})
+			remolinoHebrasAire(sety(f.position, 0.2), 1 + u["t"] * 3, {"n": 2, "y0": 0, "alto": 2.4, "sube": 0.5, "arc": 3, "T": 0.5, "op": 0.55})
 			var a: float = u["t"] * 2
 			cam(u, f.position + Vector3(cos(a) * 3.4, 0.9, sin(a) * 3.4), ctr(f))
 		una(u, "b", 1.3, func():
@@ -346,13 +346,13 @@ func _aire_g_2_2(f):
 				f.position = np
 				face(f, sety(x.position, np.y))
 				for k in 4:
-					hebra(curvaRafaga(sety(np, np.y + 0.8) + xd * -3, xd, 3, {"bend": 0.2}), {"w": 0.016, "T": 0.3, "len": 0.6, "op": 0.6})
+					hebraAire(curvaRafagaAire(sety(np, np.y + 0.8) + xd * -3, xd, 3, {"bend": 0.2}), {"w": 0.016, "T": 0.3, "len": 0.6, "op": 0.6})
 				f.play(pc[i], 0.03, 1, true)
 				x.play(px[i], 0.03, 1, true)
 				golpeUlt(f, x, 7)
 				u["hs"] = 0.08
 				u["sk"] = 0.7
-				rafagaCono(ctr(x), (x.position - np).normalized(), 3, 0.25, {"n": 8, "op": 0.6, "T": 0.25})
+				rafagaConoAire(ctr(x), (x.position - np).normalized(), 3, 0.25, {"n": 8, "op": 0.6, "T": 0.25})
 				later(0.12, func():
 					if U != null and not u["hechos"].has("c"):
 						f.m.visible = false)
@@ -381,7 +381,7 @@ func _aire_g_2_2(f):
 			for i in 4:
 				var a := randf() * 6.28
 				var q := cen + Vector3(cos(a) * 5, 12, sin(a) * 5)
-				rafagaCono(q, (sety(cen, x.position.y) - q).normalized(), 10, 0.3, {"n": 8, "op": 0.7, "T": 0.3})
+				rafagaConoAire(q, (sety(cen, x.position.y) - q).normalized(), 10, 0.3, {"n": 8, "op": 0.7, "T": 0.3})
 			u["cam"]["m"] = (u["cam"]["m"] as Vector3).lerp(ctr(x), rdt * 8)
 		una(u, "e", 5.25, func():
 			cuadroImpacto(u)
@@ -401,7 +401,7 @@ func _aire_g_2_2(f):
 			crater(cen, 3.4, 14, 0.35)
 			for i in 30:
 				var a := i / 30.0 * 6.28
-				hebra(curvaRafaga(sety(cen, 0.2), Vector3(cos(a), 0.05, sin(a)), 6 + randf() * 3, {"bend": 0.1}), {"w": 0.022, "T": 0.5, "len": 0.7, "op": 0.75})
+				hebraAire(curvaRafagaAire(sety(cen, 0.2), Vector3(cos(a), 0.05, sin(a)), 6 + randf() * 3, {"bend": 0.1}), {"w": 0.022, "T": 0.5, "len": 0.7, "op": 0.75})
 			polvo(sety(cen, 0.05), 40, {"r": 3, "sp": 9, "s": 1.8, "T": 2, "op": 0.48})
 			escombros(cen, 20, {"sp": 8, "up": 5})
 			cam(u, sety(cen + sd * 5 + dir * -1, 1.3), sety(cen, 0.3), true))
@@ -441,7 +441,7 @@ func _aire_g_2_3(f):
 	var y0: float = f.yaw
 	var HOJ := []
 	var cuchilla := func(desde: Vector3, k: float):
-		var m := malla(g_ring(0.9 * k, 1.05 * k, 18, 0, 2.2), 0xe8f8ff, {"op": 0.8})
+		var m := capaVientoAire(g_torus(0.95 * k, 0.09 * k, 8, 28, 2.2), 0xf4fbff, 0.95, 4.0)
 		m.global_position = desde
 		var v := (ctr(x) - desde).normalized()
 		m.look_at(desde + v, JY if absf(v.y) < 0.95 else Vector3(1, 0, 0), true)
@@ -460,7 +460,7 @@ func _aire_g_2_3(f):
 			una(u, "z%d" % fase, u["t"], func(): f.play(fases[fase % 6], 0.06, 1, true))
 			f.yaw = y0 + sin(u["t"] * 7) * (0.4 + u["t"] * 0.5)
 			u["sk"] = 0.2 + u["t"] * 0.4
-			remolinoHebras(sety(c0, 0.2), 0.8 + u["t"], {"n": 2, "y0": 0, "alto": 2.5, "sube": 0.6, "arc": 3, "T": 0.4, "op": 0.5})
+			remolinoHebrasAire(sety(c0, 0.2), 0.8 + u["t"], {"n": 2, "y0": 0, "alto": 2.5, "sube": 0.6, "arc": 3, "T": 0.4, "op": 0.5})
 			polvo(sety(c0, 0.05), 1, {"r": 1, "sp": 3, "s": 0.9, "T": 0.8, "op": 0.3})
 			if u["cam"] != null:
 				u["cam"]["m"] = wp(f, "Head")
@@ -477,7 +477,7 @@ func _aire_g_2_3(f):
 				var a: float = u["t"] * 0.7 + (i % 3) * 2.1 + (randf() - 0.5) * 0.8
 				var d := Vector3(cos(a), (randf() - 0.5) * 0.1, sin(a))
 				var q := xp + Vector3((randf() - 0.5) * 26, 0.3 + randf() * 4, (randf() - 0.5) * 26)
-				hebra(curvaRafaga(q, d, 3 + randf() * 4, {"bend": 0.25}), {"w": 0.012, "T": 0.45, "len": 0.5, "op": 0.45})
+				hebraAire(curvaRafagaAire(q, d, 3 + randf() * 4, {"bend": 0.25}), {"w": 0.012, "T": 0.45, "len": 0.5, "op": 0.45})
 				i += 1
 			if randf() < 0.6 * k:
 				polvo(xp + Vector3((randf() - 0.5) * 20, 0.05, (randf() - 0.5) * 20), 1, {"dir": Vector3(cos(u["t"]), 0, sin(u["t"])), "sp": 6, "s": 1.4, "T": 1.2, "op": 0.3})
@@ -532,9 +532,10 @@ func _aire_g_2_3(f):
 			u["k"] = 1.0
 			cuadroImpacto(u)
 			u["sk"] = 2.0
-			var m := malla(g_ring(5, 5.8, 40, PI * 0.6, PI * 0.8), 0xffffff, {"op": 0.9})
+			var m := capaVientoAire(g_torus(5.4, 0.45, 10, 48, PI * 0.8), 0xffffff, 1.0, 4.0)
 			m.global_position = sety(xp, 9)
 			m.look_at(m.global_position + sd, JY, true)
+			m.rotate_object_local(Vector3(0, 0, 1), PI * 0.6)
 			u["gc"] = m
 			cam(u, sety(xp + sd * 12, 2), sety(xp, 4), true))
 		if u["hechos"].has("e") and u.get("gc") != null and u["t"] < 6.35:
@@ -576,3 +577,4 @@ func _aire_g_2_3(f):
 				aturdir(x, 1.4)
 				x.st = "down"
 				x.st_t = 1.3)
+

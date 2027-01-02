@@ -1839,6 +1839,10 @@ func hebra(pts: Array, o := {}) -> MeshInstance3D:
 
 
 func curvaRafaga(a: Vector3, dir: Vector3, L: float, o := {}) -> Array:
+	return curvaRecta(a, dir, L, o)
+
+
+func curvaRecta(a: Vector3, dir: Vector3, L: float, o := {}) -> Array:
 	var side := JY.cross(dir)
 	if side.length_squared() < 0.01:
 		side = Vector3(1, 0, 0)
@@ -2496,3 +2500,76 @@ func distorsion(p: Vector3, r0: float, r1: float, T: float, k := 1.0) -> void:
 		m.scale = Vector3.ONE * lerpf(r0, r1, e)
 		(m.material_override as ShaderMaterial).set_shader_parameter("uK", k * (1.0 - u) * minf(1.0, u * 10.0)),
 		func(): quitar(m))
+
+
+# ---------- estilo aire control para las habilidades de aire ----------
+const SH_CAPA_AIRE := """shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_back, shadows_disabled, fog_disabled;
+uniform sampler2D scr : hint_screen_texture, filter_linear_mipmap;
+uniform float uT = 0.0;
+uniform float uOp = 0.5;
+uniform float uSp = 1.5;
+uniform vec3 uC : source_color = vec3(1.0);
+uniform sampler2D uN : filter_linear, repeat_enable;
+void fragment() {
+	float k = clamp(uOp, 0.0, 1.0);
+	float fr = 1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0);
+	// el aire deforma lo que hay detras, mas en los bordes
+	vec2 off = NORMAL.xy * (0.006 + 0.02 * fr) * k;
+	vec3 bg = texture(scr, SCREEN_UV - off).rgb;
+	// trazos blancos que giran, como pinceladas de viento
+	vec2 q = vec2(UV.x * 3.0 + uT * uSp + UV.y * 1.5, UV.y * 1.6);
+	float n = texture(uN, q).r * 0.6 + texture(uN, q * 2.1 + vec2(uT * 0.3, 0.0)).r * 0.4;
+	float trazo = smoothstep(0.56, 0.8, n) * sin(UV.y * 3.14159);
+	ALBEDO = mix(bg, uC, clamp(trazo * 0.8 * k + fr * fr * 0.1 * k, 0.0, 1.0));
+	ALPHA = 1.0;
+}"""
+
+
+## hebra de aire: cinta plana como pincelada (en lugar del tubo redondo)
+func hebraAire(pts: Array, o := {}) -> MeshInstance3D:
+	return cinta(pts, {"w": clampf(float(o.get("w", 0.012)) * 7.0, 0.06, 0.17), "T": float(o.get("T", 0.45)) * 1.1,
+		"del": o.get("del", 0.0), "len": clampf(float(o.get("len", 0.45)) + 0.15, 0.4, 0.9),
+		"op": clampf(float(o.get("op", 0.55)) * 1.2, 0.0, 0.9), "col": o.get("col", 0xf2faff)})
+
+
+## trazo de rafaga de aire: casi siempre termina en un rizo
+func curvaRafagaAire(a: Vector3, dir: Vector3, L: float, o := {}) -> Array:
+	if randf() < 0.3 or L < 0.8:
+		return curvaRecta(a, dir, L, o)
+	var d := dir.normalized()
+	var nor := JY.cross(d)
+	if nor.length_squared() < 0.01:
+		nor = Vector3(1, 0, 0)
+	nor = nor.normalized() if randf() < 0.5 else JY
+	return curvaRizo(a, d, L, nor, {"recto": 0.75, "r": L * (0.06 + randf() * 0.04), "vueltas": 0.7 + randf() * 0.25, "curva": float(o.get("bend", 0.4)) * 0.5})
+
+
+## capa de viento: el aire se ve como distorsion con trazos blancos, no como una esfera solida
+func capaVientoAire(mesh: Mesh, col, o2: float, sp := 1.5) -> MeshInstance3D:
+	return shader_malla(mesh, "capa_aire", SH_CAPA_AIRE, {"uT": randf() * 10, "uOp": o2, "uSp": sp, "uC": cc(col)})
+
+
+func rafagaConoAire(origen: Vector3, dir: Vector3, L: float, ang: float, o := {}) -> void:
+	for i in int(o.get("n", 24)):
+		var d := dir.rotated(JY, (randf() - 0.5) * 2 * ang)
+		d.y += (randf() - 0.5) * float(o.get("vert", 0.1))
+		d = d.normalized()
+		var a := origen + Vector3((randf() - 0.5) * float(o.get("r", 0.6)), (randf() - 0.3) * float(o.get("h", 1.4)), (randf() - 0.5) * float(o.get("r", 0.6)))
+		hebraAire(curvaRafagaAire(a, d, L * (0.55 + randf() * 0.5), {"bend": o.get("bend", 0.6)}), {"w": float(o.get("w", 0.012)) * (0.6 + randf() * 1.2), "T": float(o.get("T", 0.35)) * (0.8 + randf() * 0.4), "del": randf() * float(o.get("esc", 0.12)), "len": 0.3 + randf() * 0.25, "op": float(o.get("op", 0.5)) * (0.6 + randf() * 0.6)})
+
+
+func remolinoHebrasAire(c: Vector3, r: float, o := {}) -> void:
+	var sg := float(o.get("sentido", 1))
+	for i in int(o.get("n", 12)):
+		var a0 := randf() * 6.28
+		var arc := float(o.get("arc", 3.5)) * (0.7 + randf() * 0.6)
+		var y0 := float(o.get("y0", -0.6)) + randf() * float(o.get("alto", 1.4))
+		var rr := r * (0.75 + randf() * 0.5)
+		var pts := []
+		for k in 17:
+			var t := k / 16.0
+			var rad := rr * ((1 - t * 0.75) if o.get("cierra", false) else ((0.4 + t * 0.9) if o.get("abre", false) else 1.0))
+			var an := a0 + sg * arc * t
+			pts.append(Vector3(c.x + cos(an) * rad, c.y + y0 + float(o.get("sube", 0.0)) * t, c.z + sin(an) * rad))
+		hebraAire(pts, {"w": float(o.get("w", 0.012)) * (0.6 + randf() * 1.1), "T": float(o.get("T", 0.45)) * (0.8 + randf() * 0.4), "del": randf() * float(o.get("esc", 0.15)), "len": o.get("len", 0.45), "op": float(o.get("op", 0.5)) * (0.6 + randf() * 0.6)})

@@ -64,7 +64,9 @@ func _sig() -> void:
 		"R":
 			es_ult = true
 			nombre = C.ultis.nombre(el, "g:2:%d" % int(it[2]))
-			C.ultis.empezar(P, E, int(it[2]))
+			P.kit["R"] = "g:2:%d" % int(it[2])
+			P.cds["R"] = 0.0
+			C.ultis.ulti(P)
 			dur = 14.0
 	var fo := FileAccess.open("/tmp/th/seg.txt", FileAccess.READ_WRITE)
 	fo.seek_end()
@@ -97,7 +99,7 @@ func _process(_dt):
 	fi += 1
 	var fin := t >= dur
 	if es_ult:
-		fin = (not C.ultis.activo() and t > 1.0) or t > 16.0
+		fin = (not C.ultis.activo() and t > 3.0) or t > 16.0
 	if fin:
 		for i in 20:
 			C.tick(dt)
