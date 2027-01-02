@@ -18,7 +18,7 @@ const OPT := {
 	"fuego": [["Estallido", "Bola ígnea", "Salto ígneo", "Lanzallamas"], ["Onda de calor", "Ascuas", "Mano ardiente", "Chispas vivas"], ["Ignición", "Fénix", "Horno", "Remolino de fuego"]],
 	"tierra": [["Picos", "Muro de roca", "Pisotón", "Roca"], ["Coraza", "Hundir", "Firmeza", "Arma de piedra"], ["Terremoto", "Lluvia de escombros", "Prisión de roca", "Hundimiento"]],
 	"aire": [["Golpe de viento", "Salto de viento", "Presión", "Estruendo"], ["Corriente", "Escudo de viento", "Asfixia", "Ráfaga ascendente"], ["Tempestad", "Prensa", "Ojo de la tormenta", "Aliento del cielo"]],
-	"luz": [["Lanza solar", "Destello cegador", "Reflejos", "Quemadura solar"], ["Bendición", "Escudo de luz", "Espejismo", "Calor solar"], ["Santuario", "Prisma", "Amanecer", "Lanza del alba"]],
+	"luz": [["Lanza solar", "Cegar", "Cadenas de luz", "Dagas de luz"], ["Sanar", "Escudo de luz", "Clon de luz", "Jabalina"], ["Prisión de cristal", "Espejos", "Legión de luz", "Lanza del alba"]],
 	"oscuridad": [["Orbe", "Zarpa de sombra", "Lazo", "Sombra anclada"], ["Velo de sombra", "Peso de la sombra", "Miedo", "Sombra viva"], ["Abrazo de sombra", "Eclipse", "Legión", "Devorar"]],
 }
 
@@ -45,9 +45,9 @@ const DESC := {
 		[[T_DA, "Levantas a todos en 13 m y los estrellas contra el suelo: 45 más 70 de daño. Si no te alejas del centro, también te golpea."], [T_CO, "Te elevas y bajas un muro de aire denso sobre la zona: aplasta 1,8 s y aturde al final."], [T_DA, "Un tornado de 4 s atrae hacia su centro y dentro las dagas de aire cortan sin parar."], [T_DD, "Una línea de viento de 22 m arrastra a los rivales, los estrella con 90 de daño y los aturde."]],
 	],
 	"luz": [
-		[[T_DD, "Un haz sale de la punta de tu arma (24 m): 40 de daño."], [T_CO, "Destello en un cono de 8 m: ciega 2,5 s y el rival falla la mitad de sus ataques."], [T_CO, "Dos clones de luz te imitan y luego explotan uno tras otro: 15 de daño y ciegan 2 s."], [T_DA, "Concentras la luz sobre el rival en un círculo que crece 3 s y quema a quien esté dentro."]],
-		[[T_CU, "Te curas al instante el 14% de tu vida máxima."], [T_DE, "Brillas por completo y nada te daña durante 1,6 s."], [T_DE, "Durante 3 s todos los ataques del rival fallan."], [T_DD, "Enfocas la luz como una lupa 3 s: daña y quema al rival que miras. Vas más lento y no atacas."]],
-		[[T_CU, "Zona de 9 m por 5 s que cura a tus aliados y ciega y daña a los rivales."], [T_CO, "Encierras al rival entre espejos 3 s: no puede moverse y la luz rebota dañándolo y cegándolo."], [T_CO, "Brillas 6 s: quien te mire queda ciego."], [T_DD, "Cargas 2 s y disparas un haz enorme de 32 m: 180 de daño."]],
+		[[T_DD, "Un haz sale de la punta de tu arma (24 m): 40 de daño."], [T_CO, "Un reflejo de sol sale de tu espada hacia los ojos de los rivales del frente: ciega 2,5 s."], [T_CO, "Una cadena de luz atrapa al rival (11 m), lo aturde y lo jala hacia ti."], [T_DD, "Tu espada se carga y lanza tres dagas de luz en abanico: 12 de daño cada una."]],
+		[[T_CU, "Placas de luz se arman sobre tu cuerpo como una armadura y te curan mientras duran."], [T_DE, "Un escudo de luz sólida en tu brazo: nada te daña durante 1,6 s."], [T_DE, "Dejas un clon de luz que distrae y te apartas: los ataques contra ti fallan 2,5 s."], [T_DD, "Formas una jabalina de luz y la arrojas (22 m): 38 de daño y deja al rival clavado."]],
+		[[T_CO, "Cristales de luz encierran al rival, se cierran sobre él y estallan."], [T_CO, "Espejos de luz rodean al rival y le disparan dagas desde todos lados."], [T_DD, "Cuatro clones de luz atacan al rival en cadena y tú rematas."], [T_DD, "Cargas 2 s y disparas un haz enorme de 32 m: 180 de daño."]],
 	],
 	"oscuridad": [
 		[[T_DD, "Lanzas un orbe de sombra que daña y envenena."], [T_CO, "Una garra de sombra atrapa al rival (13 m) y lo jala hacia ti: 15 de daño y veneno."], [T_CO, "Encadenas al rival 4 s: no puede alejarse más de 6 m de ti."], [T_CO, "Clavas la sombra del rival al suelo: no puede moverse 1,5 s."]],

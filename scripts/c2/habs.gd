@@ -8,7 +8,7 @@ const OPT := {
 	"fuego": [["Estallido", "Bola ígnea", "Salto ígneo", "Lanzallamas"], ["Onda de calor", "Ascuas", "Mano ardiente", "Chispas vivas"], ["Ignición", "Fénix", "Horno", "Remolino de fuego"]],
 	"tierra": [["Picos", "Muro de roca", "Pisotón", "Roca"], ["Coraza", "Hundir", "Firmeza", "Arma de piedra"], ["Terremoto", "Lluvia de escombros", "Prisión de roca", "Hundimiento"]],
 	"aire": [["Golpe de viento", "Salto de viento", "Presión", "Estruendo"], ["Corriente", "Escudo de viento", "Asfixia", "Ráfaga ascendente"], ["Tempestad", "Prensa", "Ojo de la tormenta", "Aliento del cielo"]],
-	"luz": [["Lanza solar", "Destello cegador", "Reflejos", "Quemadura solar"], ["Bendición", "Escudo de luz", "Espejismo", "Calor solar"], ["Santuario", "Prisma", "Amanecer", "Lanza del alba"]],
+	"luz": [["Lanza solar", "Cegar", "Cadenas de luz", "Dagas de luz"], ["Sanar", "Escudo de luz", "Clon de luz", "Jabalina"], ["Prisión de cristal", "Espejos", "Legión de luz", "Lanza del alba"]],
 	"oscuridad": [["Orbe", "Zarpa de sombra", "Lazo", "Sombra anclada"], ["Velo de sombra", "Peso de la sombra", "Miedo", "Sombra viva"], ["Abrazo de sombra", "Eclipse", "Legión", "Devorar"]],
 }
 const TIPO := {
@@ -16,7 +16,7 @@ const TIPO := {
 	"fuego": [["ARE", "DIR", "MOV", "DIR"], ["CON", "DEF", "CON", "CON"]],
 	"tierra": [["DIR", "DEF", "CON", "DEF"], ["DEF", "CON", "DEF", "MEJ"]],
 	"aire": [["DIR", "MOV", "CON", "CON"], ["CON", "DEF", "CON", "CON"]],
-	"luz": [["DIR", "CON", "CON", "ARE"], ["CUR", "DEF", "DEF", "DIR"]],
+	"luz": [["DIR", "CON", "CON", "DIR"], ["CUR", "DEF", "DEF", "DIR"]],
 	"oscuridad": [["DIR", "CON", "CON", "CON"], ["MOV", "CON", "CON", "DIR"]],
 }
 # habilidades del video: [nombre, recarga, tipo]
@@ -25,7 +25,7 @@ const HAB := {
 	"fuego": {"Q": ["BOLA DE FUEGO", 6.0, "DIR"], "E": ["ANILLO DE FUEGO", 9.0, "ARE"], "F": ["LANZALLAMAS", 9.0, "DIR"]},
 	"tierra": {"Q": ["PICOS", 6.0, "DIR"], "E": ["ROCA LANZADA", 8.0, "DIR"], "F": ["MURO DE PIEDRA", 10.0, "DEF"]},
 	"aire": {"Q": ["CUCHILLA DE VIENTO", 5.0, "DIR"], "E": ["HURACÁN", 9.0, "CON"], "F": ["RÁFAGA", 8.0, "CON"]},
-	"luz": {"Q": ["LANZA SOLAR", 6.0, "DIR"], "E": ["DESTELLO CEGADOR", 10.0, "CON"], "F": ["CÍRCULO SAGRADO", 12.0, "CUR"]},
+	"luz": {"Q": ["DAGAS DE LUZ", 6.0, "DIR"], "E": ["CEGAR", 10.0, "CON"], "F": ["SEGUNDA ESPADA", 12.0, "MEJ"]},
 	"oscuridad": {"Q": ["ORBE", 6.0, "DIR"], "E": ["PASO SOMBRÍO", 8.0, "MOV"], "F": ["TENTÁCULOS", 10.0, "CON"]},
 }
 const DEF_KIT := {"aire": {"Q": "g:0:0", "E": "g:1:3", "F": "g:1:1"}, "rayo": {"Q": "v:E", "E": "g:0:1", "F": "g:0:0"}, "fuego": {"Q": "g:0:0", "E": "g:1:0", "F": "g:1:1"},
@@ -44,7 +44,7 @@ const RNG := {
 	"luz": [[22.0, 7.0, 8.0, 14.0], [5.0, 4.0, 5.0, 16.0]], "oscuridad": [[20.0, 12.0, 9.0, 12.0], [9.0, 10.0, 8.0, 4.5]],
 }
 const BAL_HAB := {"fuego": 1.75, "rayo": 1.9, "tierra": 1.25, "aire": 1.15, "luz": 0.3, "oscuridad": 0.85}
-const BAL_ID := {"luz:v:F": [0.8, 1.0], "oscuridad:g:0:1": [0.9, 1.0], "tierra:g:0:0": [0.8, 1.0], "tierra:v:E": [0.85, 1.0]}
+const BAL_ID := {"oscuridad:g:0:1": [0.9, 1.0], "tierra:g:0:0": [0.8, 1.0], "tierra:v:E": [0.85, 1.0]}
 const MARCA_NOM := {"fuego": "BRASA", "rayo": "CARGADO", "tierra": "SIN EQUILIBRIO", "aire": "A MERCED DEL VIENTO", "luz": "EXPUESTO A LA LUZ", "oscuridad": "MARCA DE SOMBRA"}
 const RANGO_OK := {"DIR": [4.5, 14.0], "ARE": [0.0, 4.5], "CON": [1.5, 8.0]}
 const GNOM := {

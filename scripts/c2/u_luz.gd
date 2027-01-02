@@ -1,6 +1,6 @@
 class_name C2ULuz
 extends C2UTierra
-## Ultis de luz: SANTUARIO, PRISMA, AMANECER, LANZA DEL ALBA (tal cual el prototipo)
+## Ultis de luz: PRISIÓN DE CRISTAL, ESPEJOS, LEGIÓN DE LUZ, LANZA DEL ALBA
 
 
 static func g_octa() -> ArrayMesh:
@@ -28,7 +28,7 @@ func _fin_l(x, ciega := 0.0) -> void:
 		x.st_t = 1.2
 
 
-# SANTUARIO
+# PRISIÓN DE CRISTAL: cristales de luz encierran al rival, se cierran sobre él y estallan
 func _luz_g_2_0(f):
 	var x = tgt(f, 12.0)
 	if x == null:
@@ -42,80 +42,84 @@ func _luz_g_2_0(f):
 	var ds := dir_sd(f, x)
 	var dir: Vector3 = ds[0]
 	var sd: Vector3 = ds[1]
-	var cen := sety(f.position.lerp(xp, 0.5), 0)
-	var F := "brightness(1.05) saturate(.8) sepia(.2)"
-	ultCine(f, x, "SANTUARIO", 7, func(u, _dt):
+	var F := "brightness(1.05) saturate(.85) sepia(.15)"
+	var cr: Array = []
+	var st := {"luz": null, "tick": 0.0}
+	ultCine(f, x, "PRISIÓN DE CRISTAL", 6.6, func(u, dt):
 		efectosUlt(u, F)
-		var rdt: float = u["rdt"]
 		var t: float = u["t"]
-		una(u, "a", 0, func():
+		una(u, "a", 0.0, func():
 			filtroC(F)
-			f.play("TR_clavado", 0.3, 1, true)
+			f.play("TR_planta", 0.2, 1, true)
 			x.play("Aire_M_Guardia", 0.2)
-			cam(u, sety(f.position + dir * 2 + sd * 1.3, 0.4), sety(ctr(f), 0.6), true))
-		una(u, "b", 0.7, func():
-			u["sk"] = 0.8
-			luz(sety(f.position, 0.5), 0xffe9a0, 120, 1)
-			destello(sety(f.position, 0.2), 0xfff4c0, 3, 0.5))
-		if t > 0.7 and t < 3:
-			for k in 2:
-				espiralLuz(cen, 3 + randf() * 4, 6 + randf() * 3, randf() * 6.28)
-			var a := (t - 0.7) * 0.6
-			cam(u, cen + Vector3(cos(a) * 9, 2 + (t - 0.7), sin(a) * 9), sety(cen, 1.6))
-		una(u, "c", 3, func():
+			cam(u, sety(f.position + dir * 2.2 + sd * 1.4, 0.5), sety(ctr(f), 0.7), true))
+		una(u, "b", 0.6, func():
+			x.play("TR_v_sujeto", 0.1, 1, true)
+			Sfx.play("chime")
+			for i in 8:
+				cr.append(luzSolida(gRombo(2.4, 0.18, 0.12, 0.15), 0.75))
+			var l := OmniLight3D.new()
+			l.light_color = LUZ_ORO
+			l.omni_range = 5.0
+			C.add_child(l)
+			l.global_position = xp + Vector3(0, 1.0, 0)
+			st["luz"] = l
+			for i in 6:
+				trozos(xp + Vector3(randf() - 0.5, 0, randf() - 0.5), 1, 3.0, 0.08, 0.8))
+		if t > 0.6 and t < 3.4:
+			var tt := t - 0.6
+			var sube := clampf(tt / 0.2, 0.0, 1.0)
+			var cierra := clampf((tt - 0.5) / 2.2, 0.0, 1.0)
+			var r := lerpf(1.0, 0.42, cierra * cierra)
+			if is_instance_valid(st["luz"]):
+				st["luz"].light_energy = 0.5 + 3.0 * cierra
+			for i in cr.size():
+				if not is_instance_valid(cr[i]):
+					continue
+				var m: MeshInstance3D = cr[i]
+				var a := i / 8.0 * TAU + tt * 0.2
+				m.global_position = xp + Vector3(cos(a) * r, -2.0 + 2.0 * sube, sin(a) * r)
+				m.look_at(xp + Vector3(cos(a) * r * 0.35, 2.5, sin(a) * r * 0.35), Vector3.RIGHT, true)
+				(m.material_override as ShaderMaterial).set_shader_parameter("uG", 1.0 + cierra * 1.5 + 0.2 * sin(tt * 30.0) * cierra)
+			st["tick"] += dt
+			if st["tick"] > 0.5 and cierra > 0.0:
+				st["tick"] = 0.0
+				golpeUlt(f, x, 3)
+			var ca := 0.9 + tt * 0.2
+			cam(u, xp + Vector3(cos(ca) * 3.8, 1.8, sin(ca) * 3.8), sety(xp, 1.0))
+		una(u, "c", 3.4, func():
 			cuadroImpacto(u)
-			u["sk"] = 1.2
-			x.play("TR_v_electro", 0.1, 1, true)
-			cam(u, sety(xp + sd * 3, 1.1), ctr(x), true))
-		if t > 3 and t < 4.8:
-			var uu := (t - 3) / 1.8
-			x.position.y = uu * 1.6
-			for k in 2:
-				espiralLuz(x.position, 0.7, 2.2, randf() * 6.28, x.position.y)
-			if randf() < 0.3:
-				golpeUlt(f, x, 2)
-			u["cam"]["p"] = (u["cam"]["p"] as Vector3).lerp(sety(xp + sd * 4, 1.6 + uu), rdt * 2)
-			u["cam"]["m"] = ctr(x)
-		una(u, "d", 4.4, func():
-			u["kb"] = 0.5
-			u["k"] = 0.5
-			f.play("TR_b_libera", 0.1, 1, true))
-		una(u, "e", 4.8, func():
-			cuadroImpacto(u)
-			u["kb"] = 0.3
-			u["hs"] = 0.35
-			u["sk"] = 2.2
+			u["sk"] = 2.0
 			C.cam_punch = 6.0
-			golpeUlt(f, x, 45)
-			curar(f, C.VIDA0 * 0.2)
-			for i in 24:
-				var d := Vector3(cos(i / 24.0 * 6.28), (randf() - 0.3) * 0.6, sin(i / 24.0 * 6.28))
-				hebra(curvaRafaga(ctr(x), d, 5 + randf() * 3, {"bend": 0.3}), {"col": 0xfff0b0, "w": 0.02, "T": 0.5, "len": 0.8, "op": 0.8})
-			destello(ctr(x), 0xffffff, 6, 0.6)
-			luz(ctr(x), 0xffe9a0, 200, 0.8)
+			golpeUlt(f, x, 42)
+			destello(xp + Vector3(0, 1.0, 0), 0xfff2c8, 4.0, 0.7)
+			luz(xp + Vector3(0, 1.0, 0), 0xffe9a0, 200, 0.8)
+			for m in cr:
+				if is_instance_valid(m):
+					astillarLuz(m, 6, 0.12)
+			if is_instance_valid(st["luz"]):
+				st["luz"].queue_free()
 			x.play("TR_v_volando", 0.05, 1, true)
-			u["y0"] = x.position.y)
-		if u["hechos"].has("e") and t < 5.3:
-			var uu := minf(1.0, (t - 4.8) / 0.5)
-			x.position.y = u["y0"] * (1 - uu * uu)
-		una(u, "f", 5.3, func():
-			u["kb"] = 1.0
-			u["k"] = 1.0
-			x.position.y = 0
-			x.play("TR_v_tendido", 0.05, 1, true)
-			girar(x, PI / 2)
-			x.m.position = Vector3(0, 0.15, 0)
-			polvo(sety(xp, 0.05), 14, {"r": 1, "sp": 4, "s": 1, "T": 1.2, "op": 0.3})
-			cam(u, sety(xp + sd * 4, 1.2), sety(xp, 0.4), true))
-		una(u, "g", 5.9, func():
-			f.play("TR_remate", 0.6, 1, true)
-			cam(u, sety(f.position + dir * 2.2 + sd * 1, 0.5), hc(f, 0.4), true))
+			cam(u, sety(xp + sd * 4.5 - dir * 1.0, 1.4), sety(xp, 1.2), true))
+		if u["hechos"].has("c") and t < 4.3:
+			var uu := clampf((t - 3.4) / 0.9, 0.0, 1.0)
+			x.position = xp + dir * 1.6 * uu + Vector3(0, sin(uu * PI) * 1.5, 0)
+		una(u, "d", 4.3, func():
+			_tendido(x, sety(xp + dir * 1.6, 0))
+			u["sk"] = 1.0
+			polvo(sety(xp + dir * 1.6, 0.05), 12, {"r": 1, "sp": 4, "s": 1, "T": 1.2, "op": 0.3}))
+		una(u, "e", 5.0, func():
+			f.play("TR_remate", 0.5, 1, true)
+			cam(u, sety(f.position + dir * 2.2 + sd * 1.0, 0.5), hc(f, 0.4), true))
 		u["fin"] = func():
-			_fin_l(x, 2.0)
-			sx_set(f, "glow", 4.0))
+			for m in cr:
+				quitar(m)
+			if is_instance_valid(st["luz"]):
+				st["luz"].queue_free()
+			_fin_l(x, 1.5))
 
 
-# PRISMA
+# ESPEJOS: espejos de luz rodean al rival y le disparan dagas desde todos lados
 func _luz_g_2_1(f):
 	var x = tgt(f, 12.0)
 	if x == null:
@@ -129,111 +133,84 @@ func _luz_g_2_1(f):
 	var ds := dir_sd(f, x)
 	var dir: Vector3 = ds[0]
 	var sd: Vector3 = ds[1]
-	var F := "brightness(.95) saturate(.85) contrast(1.1)"
-	var cr := []
-	var colsH := [0xfff0b0, 0xffc8f0, 0xb8f0ff]
-	ultCine(f, x, "PRISMA", 7, func(u, _dt):
+	var F := "brightness(1.05) saturate(.85) sepia(.15)"
+	var esp: Array = []
+	var st := {"n": 0, "prox": 1.4}
+	ultCine(f, x, "ESPEJOS", 7.4, func(u, _dt):
 		efectosUlt(u, F)
-		var rdt: float = u["rdt"]
 		var t: float = u["t"]
-		una(u, "a", 0, func():
+		una(u, "a", 0.0, func():
 			filtroC(F)
-			f.play("TR_p_concentra", 0.3, 1, true)
-			x.play("Aire_M_Guardia", 0.2)
-			cam(u, sety(f.position + dir * -1.6 + sd * 0.9, 1.6), ctr(x), true))
-		una(u, "b", 0.6, func():
-			x.play("TR_v_electro", 0.2, 1, true)
-			cam(u, sety(xp + sd * 4.5, 1.4), sety(xp, 1.2), true)
-			for i in 7:
-				var a := i / 7.0 * 6.28
-				var h := 2.4 + randf() * 1.2
-				var m := solida(g_octa(), 0xfff6d8, {"em": 0xffd77a, "emi": 0.6, "op": 0.45, "rough": 0.1, "sombra": false})
-				(m.material_override as StandardMaterial3D).depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-				m.scale = Vector3(0.35, 0.001, 0.35)
-				m.global_position = Vector3(xp.x + cos(a) * 1.2, 0, xp.z + sin(a) * 1.2)
-				m.rotation = Vector3(cos(a) * -0.25, a, sin(a) * 0.25)
-				cr.append({"m": m, "h": h}))
-		if t > 0.6 and t < 1.6:
-			var uu := t - 0.6
-			for o in cr:
-				var m = o["m"]
+			f.play("TR_p_abre", 0.2, 1, true)
+			x.play("TR_v_sujeto", 0.1, 1, true)
+			cam(u, sety(f.position + dir * 2.0 + sd * 1.3, 0.6), sety(ctr(f), 0.7), true))
+		for i in 6:
+			una(u, "m%d" % i, 0.3 + 0.1 * i, func():
+				var m := luzSolida(gHex(0.42, 0.04), 0.8)
+				var a0: float = i / 6.0 * TAU + u["t"] * 0.5
+				m.global_position = xp + Vector3(cos(a0) * 2.2, 0.3, sin(a0) * 2.2)
+				brilloLuz(m, 0.5, 2.5)
+				esp.append(m)
+				formarLuz(m, 0.25)
+				Sfx.play("chime", -8.0))
+		for i in esp.size():
+			if not is_instance_valid(esp[i]):
+				continue
+			var m: MeshInstance3D = esp[i]
+			var a := i / 6.0 * TAU + t * 0.5
+			var sube := clampf((t - 0.3 - 0.1 * i) / 0.4, 0.0, 1.0)
+			m.global_position = xp + Vector3(cos(a) * 2.2, 0.3 + 1.1 * sube, sin(a) * 2.2)
+			m.look_at(xp + Vector3(0, 1.1, 0), Vector3.UP)
+			m.rotate_object_local(Vector3(1, 0, 0), PI * 0.5)
+		if t > 1.0:
+			var ca := 0.6 + (t - 1.0) * 0.25
+			cam(u, xp + Vector3(cos(ca) * 4.0, 2.0, sin(ca) * 4.0), sety(xp, 1.1))
+		# cada espejo dispara dagas, cada vez mas rapido
+		if t >= st["prox"] and st["n"] < 22 and esp.size() > 0:
+			var j: int = st["n"]
+			st["n"] = j + 1
+			st["prox"] = t + maxf(0.07, 0.16 - j * 0.004)
+			var mo = esp[j % esp.size()]
+			if is_instance_valid(mo):
+				var m: MeshInstance3D = mo
+				var d := luzSolida(gRombo(0.5, 0.07, 0.025))
+				var a0: Vector3 = m.global_position
+				var b0: Vector3 = ctr(x) + Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * 0.4
+				spr(a0, 0xfff4d0, 0.3, {"T": 0.15, "s1": 0.5})
+				vuelaLuz(d, a0, b0, 0.13, func():
+					golpeUlt(f, x, 2)
+					x.play("TR_v_impacto" if j % 2 == 0 else "TR_v_impacto2", 0.05, 1, true)
+					spr(b0, 0xfff0c0, 0.5, {"T": 0.2, "s1": 0.9, "op": 0.8})
+					astillarLuz(d, 3, 0.05))
+		una(u, "v", 5.2, func():
+			for m in esp:
 				if is_instance_valid(m):
-					m.scale.y = maxf(0.001, o["h"] * minf(1.0, uu * 1.4))
-					m.global_position.y = m.scale.y * 0.5
-		una(u, "c", 1.8, func():
-			f.play("TR_r_horiz", 0.05, 1, true)
-			f.position = xp + dir * -1.8
+					var d := luzSolida(gRombo(0.7, 0.09, 0.03))
+					vuelaLuz(d, m.global_position, ctr(x), 0.18, func(): astillarLuz(d, 4, 0.06))
+			Sfx.play("shoot"))
+		una(u, "w", 5.4, func():
 			cuadroImpacto(u)
-			u["sk"] = 1.0
-			cam(u, sety(xp + dir * -4 + sd * 2, 1.3), ctr(x), true))
-		if t > 1.9 and t < 4.4 and cr.size() > 0:
-			if randf() < 0.7:
-				var i := randi() % cr.size()
-				var j := (i + 2 + randi() % 3) % cr.size()
-				var a := sety(cr[i]["m"].global_position, 0.4 + randf() * 2)
-				var b := sety(cr[j]["m"].global_position, 0.4 + randf() * 2)
-				hebra([a, a.lerp(b, 0.5), b], {"col": colsH[randi() % 3], "w": 0.022, "T": 0.3, "len": 0.9, "op": 0.85})
-			if randf() < 0.25:
-				golpeUlt(f, x, 3)
-				x.play("TR_v_lado" if randf() < 0.5 else "TR_v_doblado", 0.05, 1, true)
-				u["sk"] = 0.4
-			var a2 := (t - 1.9) * 0.9
-			cam(u, xp + Vector3(cos(a2) * 4, 1.4 + sin(a2) * 0.6, sin(a2) * 4), ctr(x))
-		una(u, "d", 4.1, func():
-			u["kb"] = 0.5
-			u["k"] = 0.5
-			f.play("TR_r_estoc", 0.1, 1, true))
-		una(u, "e", 4.5, func():
-			cuadroImpacto(u)
-			u["kb"] = 0.3
-			u["hs"] = 0.35
-			u["sk"] = 2.4
-			C.cam_punch = 7.0
-			golpeUlt(f, x, 45)
-			destello(ctr(x), 0xffffff, 6, 0.6)
-			luz(ctr(x), 0xfff0c0, 220, 0.8)
-			for o in cr:
-				var v: Vector3 = sety(o["m"].global_position - xp, 0).normalized() * (6 + randf() * 4)
-				v.y = 3 + randf() * 3
-				o["v"] = v
+			u["sk"] = 2.0
+			C.cam_punch = 6.0
+			golpeUlt(f, x, 30)
+			destello(ctr(x), 0xfff2c8, 3.0, 0.6)
+			for m in esp:
+				astillarLuz(m, 10, 0.08)
 			x.play("TR_v_volando", 0.05, 1, true)
-			u["x0"] = x.position
-			cam(u, sety(xp + sd * 6, 1.6), ctr(x), true))
-		if u["hechos"].has("e"):
-			for o in cr:
-				var m = o["m"]
-				if not is_instance_valid(m) or not o.has("v"):
-					continue
-				var v: Vector3 = o["v"]
-				v.y -= 9 * rdt * u["k"]
-				o["v"] = v
-				m.global_position += v * (rdt * u["k"])
-				m.rotation.x += rdt * 5
-				var mt: StandardMaterial3D = m.material_override
-				mt.albedo_color.a = maxf(0.0, mt.albedo_color.a - rdt * 0.3)
-			if t < 5.4:
-				var uu := (t - 4.5) / 0.9
-				x.position = (u["x0"] as Vector3) + dir * (uu * 4)
-				x.position.y = sin(uu * PI) * 2
-				girar(x, -uu * PI * 2)
-				u["cam"]["m"] = (u["cam"]["m"] as Vector3).lerp(ctr(x), rdt * 5)
-		una(u, "f", 5.4, func():
-			u["kb"] = 1.0
-			u["k"] = 1.0
-			var g := sety(xp + dir * 4, 0)
-			_tendido(x, g)
-			polvo(sety(g, 0.05), 14, {"r": 1, "sp": 4, "s": 1, "T": 1.2, "op": 0.3})
-			u["sk"] = 1.2)
-		una(u, "g", 6, func():
-			f.play("TR_remate", 0.6, 1, true)
-			cam(u, sety(f.position + dir * 2.2 + sd * 1, 0.5), hc(f, 0.4), true))
+			cam(u, sety(xp + sd * 4.5, 1.3), sety(xp, 1.0), true))
+		if u["hechos"].has("w") and t < 6.2:
+			var uu := clampf((t - 5.4) / 0.8, 0.0, 1.0)
+			x.position = xp + dir * 1.4 * uu + Vector3(0, sin(uu * PI) * 1.3, 0)
+		una(u, "x", 6.2, func():
+			_tendido(x, sety(xp + dir * 1.4, 0))
+			polvo(sety(xp + dir * 1.4, 0.05), 12, {"r": 1, "sp": 4, "s": 1, "T": 1.2, "op": 0.3}))
 		u["fin"] = func():
-			for o in cr:
-				quitar(o["m"])
+			for m in esp:
+				quitar(m)
 			_fin_l(x, 1.5))
 
 
-# AMANECER
+# LEGIÓN DE LUZ: cuatro clones de luz atacan al rival en cadena y tú rematas
 func _luz_g_2_2(f):
 	var x = tgt(f, 12.0)
 	if x == null:
@@ -243,101 +220,83 @@ func _luz_g_2_2(f):
 		return
 	face(f, x.position)
 	face(x, f.position)
-	var c0: Vector3 = f.position
 	var xp: Vector3 = x.position
 	var ds := dir_sd(f, x)
 	var dir: Vector3 = ds[0]
 	var sd: Vector3 = ds[1]
-	var F := "brightness(.85) saturate(.9) sepia(.15)"
-	var S := {"sol": null}
-	ultCine(f, x, "AMANECER", 6.8, func(u, _dt):
+	var F := "brightness(1.05) saturate(.85) sepia(.15)"
+	var ataques := [["TR_r_horiz", 0.3, 0.6], ["TR_r_desc", 0.35, 2.2], ["TR_r_estoc", 0.3, 3.9], ["TR_r_ascen", 0.3, 5.5]]
+	var cls: Array = [null, null, null, null]
+	ultCine(f, x, "LEGIÓN DE LUZ", 7.0, func(u, _dt):
 		efectosUlt(u, F)
-		var rdt: float = u["rdt"]
 		var t: float = u["t"]
-		una(u, "a", 0, func():
+		una(u, "a", 0.0, func():
 			filtroC(F)
-			f.play("TR_salto", 0.1, 1, true)
-			x.play("Aire_M_Guardia", 0.2)
-			cam(u, sety(c0 + dir * 3 + sd * 1, 0.3), ctr(f), true))
-		if t < 1.2:
-			var uu := t / 1.2
-			f.position = c0 + dir * (uu * 1.5)
-			f.position.y = (1 - (1 - uu) * (1 - uu)) * 6
-			u["cam"]["m"] = (u["cam"]["m"] as Vector3).lerp(ctr(f), rdt * 8)
-		una(u, "b", 1.1, func():
-			f.play("TR_apice", 0.2, 1, true)
-			var sol := OmniLight3D.new()
-			sol.light_color = cc(0xffe2a0)
-			sol.light_energy = 0
-			sol.omni_range = 60
-			C.add_child(sol)
-			S["sol"] = sol
-			u["sp"] = sety(f.position + dir * -3, f.position.y + 2.5)
-			sol.global_position = u["sp"]
-			cam(u, sety(xp + dir * 1.2 + sd * 0.8, 0.4), u["sp"], true))
-		if u["hechos"].has("b") and t < 3.4:
-			var uu := minf(1.0, (t - 1.1) / 1.5)
-			var sp: Vector3 = u["sp"]
-			if S["sol"] != null and is_instance_valid(S["sol"]):
-				S["sol"].light_energy = uu * 300 / 35.0
-			spr(sp, 0xffffff, 2 + uu * 5, {"T": 0.12, "s1": 2.4 + uu * 6, "op": 1})
-			spr(sp, 0xffc860, 4 + uu * 10, {"T": 0.12, "s1": 5 + uu * 12, "op": 0.75})
-			if randf() < 0.8:
-				var a := randf() * 6.28
-				var d := Vector3(cos(a), sin(a), 0).rotated(JY, atan2(dir.x, dir.z))
-				hebra(curvaRafaga(sp, d, 3 + uu * 5, {"bend": 0.05, "lift": 0.05}), {"col": 0xffe0a0, "w": 0.02, "T": 0.3, "len": 0.6, "op": 0.6})
-			filtroC("brightness(%.2f) saturate(.9) sepia(.15)" % (0.85 + uu * 0.6))
-		una(u, "c", 2.2, func():
-			x.play("TR_v_doblado", 0.2, 1, true)
-			cegar(x, 3.0)
-			cam(u, sety(xp + dir * -2.5 + sd * 1.2, 1.6), ctr(x), true))
-		una(u, "d", 3, func():
-			f.play("TR_picado", 0.1, 1, true)
-			u["c1"] = f.position
-			cam(u, sety(xp + sd * 6, 2.5), sety(f.position.lerp(xp, 0.5), 2), true))
-		if u["hechos"].has("d") and t < 3.4:
-			var uu := (t - 3) / 0.4
-			var c1: Vector3 = u["c1"]
-			f.position = c1.lerp(xp + dir * -0.9, uu * uu)
-			f.position.y = c1.y * (1 - uu * uu)
-			hebra([sety(f.position, f.position.y + 1), sety(f.position, f.position.y + 2.5)], {"col": 0xfff0b0, "w": 0.03, "T": 0.2, "len": 0.7, "op": 0.7})
-		una(u, "e", 3.4, func():
+			f.play("TR_carga2", 0.2, 1, true)
+			x.play("TR_v_mira", 0.2)
+			cam(u, sety(f.position + dir * 1.8 + sd * 1.2, 0.5), sety(ctr(f), 0.6), true))
+		var ca := -0.9 + t * 0.2
+		if t > 0.8 and t < 4.2:
+			cam(u, xp + Vector3(cos(ca) * 4.3, 1.9, sin(ca) * 4.3), sety(xp, 1.0))
+		for i in 4:
+			var t0 := 0.8 + i * 0.75
+			una(u, "c%d" % i, t0, func():
+				var at: Array = ataques[i]
+				var g := clonCuerpoLuz(f, at[0], at[1])
+				var a: float = atan2(sd.z, sd.x) + at[2]
+				var desde := xp + Vector3(cos(a), 0, sin(a)) * 2.4
+				g.global_position = desde
+				g.look_at(Vector3(xp.x, desde.y, xp.z), Vector3.UP, true)
+				opGrupo(g, 0.0)
+				spr(desde + Vector3(0, 1, 0), 0xfff4d0, 1.0, {"T": 0.25, "s1": 1.5, "op": 0.7})
+				Sfx.play("magic", -6.0)
+				cls[i] = {"g": g, "desde": desde, "hasta": xp - Vector3(cos(a), 0, sin(a)) * 1.2})
+			var c = cls[i]
+			if c != null and is_instance_valid(c["g"]):
+				var k := t - t0
+				if k < 0.15:
+					opGrupo(c["g"], 0.85 * k / 0.15)
+				elif k > 0.22 and k < 0.36:
+					(c["g"] as Node3D).global_position = (c["desde"] as Vector3).lerp(c["hasta"], (k - 0.22) / 0.14)
+					spr((c["g"] as Node3D).global_position + Vector3(0, 1.0, 0), 0xffe8a8, 0.2, {"T": 0.2, "s1": 0.0, "op": 0.6})
+				elif k >= 0.36:
+					golpeUlt(f, x, 9)
+					x.play("TR_v_impacto" if i % 2 == 0 else "TR_v_impacto2", 0.05, 1, true)
+					Sfx.play("hit_corte", -3.0)
+					var pc: Vector3 = (c["g"] as Node3D).global_position + Vector3(0, 1.0, 0)
+					for s in 8:
+						var sh := luzSolida(gRombo(0.15, 0.05, 0.03), 0.9)
+						sh.global_position = pc + Vector3(randf() - 0.5, randf() * 1.4 - 0.7, randf() - 0.5) * 0.4
+						astillarLuz(sh, 1, 0.05)
+					(c["g"] as Node3D).queue_free()
+					cls[i] = null
+		una(u, "f", 4.0, func():
+			f.play("TR_r_estoc", 0.05, 1, true)
+			u["p0"] = f.position
+			cam(u, sety(xp + sd * 3.5 - dir * 1.5, 1.2), sety(xp, 1.0), true))
+		if u["hechos"].has("f") and t < 4.2:
+			f.position = (u["p0"] as Vector3).lerp(xp - dir * 0.9, clampf((t - 4.0) / 0.2, 0.0, 1.0))
+		una(u, "g", 4.25, func():
 			cuadroImpacto(u)
-			u["hs"] = 0.35
-			u["sk"] = 2.6
-			C.cam_punch = 7.0
-			f.position.y = 0
-			f.play("TR_clavado", 0.03, 1, true)
-			golpeUlt(f, x, 50)
-			filtroC(F)
-			if S["sol"] != null and is_instance_valid(S["sol"]):
-				S["sol"].light_energy = 120 / 35.0
-			for i in 36:
-				var a := i / 36.0 * 6.28
-				hebra(curvaRafaga(sety(xp, 0.15), Vector3(cos(a), 0.02, sin(a)), 6 + randf() * 5, {"bend": 0.15, "lift": 0}), {"col": 0xffe6a0, "w": 0.025, "T": 0.55, "len": 0.7, "op": 0.8})
-			destello(sety(xp, 0.5), 0xffffff, 7, 0.6)
-			polvo(sety(xp, 0.05), 24, {"r": 1.5, "sp": 7, "s": 1.3, "T": 1.4, "op": 0.35})
-			x.play("TR_v_volando", 0.05, 1, true)
-			u["x0"] = x.position
-			cam(u, sety(xp + sd * 5, 1.3), ctr(x), true))
-		if u["hechos"].has("e") and t < 4.4:
-			var uu := t - 3.4
-			x.position = (u["x0"] as Vector3) + dir * (uu * 3)
-			x.position.y = sin(uu * PI) * 1.8
-			girar(x, -uu * PI * 2)
-			if S["sol"] != null and is_instance_valid(S["sol"]):
-				S["sol"].light_energy = maxf(0.0, 120 * (1 - uu)) / 35.0
-		una(u, "f", 4.4, func():
-			_tendido(x, sety(xp + dir * 3, 0))
-			u["sk"] = 1.0)
-		una(u, "g", 5.3, func():
-			f.play("TR_remate", 0.6, 1, true)
-			cam(u, sety(f.position + dir * 2.2 + sd * 1, 0.5), hc(f, 0.4), true))
+			u["sk"] = 2.0
+			C.cam_punch = 6.0
+			golpeUlt(f, x, 30)
+			destello(ctr(x), 0xfff2c8, 3.0, 0.6)
+			x.play("TR_v_volando", 0.05, 1, true))
+		if u["hechos"].has("g") and t < 5.1:
+			var uu := clampf((t - 4.25) / 0.85, 0.0, 1.0)
+			x.position = xp + dir * 1.8 * uu + Vector3(0, sin(uu * PI) * 1.4, 0)
+		una(u, "h", 5.1, func():
+			_tendido(x, sety(xp + dir * 1.8, 0))
+			polvo(sety(xp + dir * 1.8, 0.05), 12, {"r": 1, "sp": 4, "s": 1, "T": 1.2, "op": 0.3}))
+		una(u, "i", 5.6, func():
+			f.play("TR_remate", 0.5, 1, true)
+			cam(u, sety(f.position + dir * 2.0 + sd * 1.0, 0.5), hc(f, 0.4), true))
 		u["fin"] = func():
-			quitar(S["sol"])
-			f.position.y = 0
-			_fin_l(x, 2.5)
-			sx_set(f, "glow", 4.0))
+			for c in cls:
+				if c != null and is_instance_valid(c["g"]):
+					(c["g"] as Node3D).queue_free()
+			_fin_l(x, 1.5))
 
 
 # LANZA DEL ALBA

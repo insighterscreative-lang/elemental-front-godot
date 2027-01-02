@@ -43,184 +43,290 @@ func _luz_g_0_0(f):
 	haz(f, from, apuntar(f, from, x0), 24.0, 1.1, 40.0, GC["luz"])
 
 
-# DESTELLO CEGADOR
+# ---------- LUZ COMO MATERIA: armas, cadenas, escudos y clones de luz solida ----------
+
+## pieza de luz que vuela hacia un rival siguiendolo; al llegar llama a 'al_pegar'
+func _luzHacia(m: Node3D, a: Vector3, x, T: float, al_pegar: Callable) -> void:
+	m.global_position = a
+	fx_t(T, func(u, _dt):
+		if not is_instance_valid(m):
+			return
+		var b: Vector3 = ctr(x) if C.alive(x) else m.global_position
+		var q := a.lerp(b, u)
+		if q.distance_to(m.global_position) > 0.001:
+			m.look_at(q + (q - m.global_position), Vector3.UP, true)
+		m.global_position = q
+		spr(q, 0xffd070, 0.2, {"T": 0.2, "s1": 0.0, "op": 0.7}),
+		al_pegar)
+
+
+# DAGAS DE LUZ (Q): la espada se carga y lanza tres dagas en abanico
+func _luz_g_0_3(f):
+	var x = tgt(f, 18.0)
+	if x == null:
+		return whiff(f)
+	face(f, x.position)
+	var base: Vector3 = tip(f)
+	Sfx.play("shoot", -3.0)
+	for i in 3:
+		var d := luzSolida(gRombo(0.6, 0.085, 0.03))
+		d.global_position = base + Vector3(0, 0.06 * i, 0)
+		formarLuz(d, 0.08)
+		var sd: Vector3 = Vector3(-f.fwd().z, 0, f.fwd().x)
+		var ori: Vector3 = base + sd * (i - 1) * 0.18
+		later(0.06 + 0.05 * i, _daga_sale.bind(f, x, d, ori, i))
+
+
+func _daga_sale(f, x, d: Node3D, ori: Vector3, i: int) -> void:
+	var T := clampf(ori.distance_to(ctr(x)) / 26.0, 0.08, 0.6)
+	_luzHacia(d, ori, x, T, _daga_pega.bind(f, x, d, i))
+
+
+func _daga_pega(f, x, d: Node3D, _i: int) -> void:
+	if C.alive(x) and x.position.distance_to(d.global_position) < 2.2:
+		herir(f, x, 12.0)
+		Sfx.play("hit_dagas", -4.0)
+	later(0.35, astillarLuz.bind(d, 5, 0.06))
+
+
+# JABALINA (Q): forma una lanza de luz en la mano y la arroja; atraviesa y deja al rival clavado
+func _luz_g_1_3(f):
+	var x = tgt(f, 22.0)
+	if x == null:
+		return whiff(f)
+	face(f, x.position)
+	var lz := Node3D.new()
+	C.add_child(lz)
+	var pu := luzSolida(gRombo(0.45, 0.09, 0.03, 0.3))
+	pu.reparent(lz, false)
+	pu.position = Vector3(0, 0, 1.0)
+	var asta := luzSolida(gRombo(1.1, 0.025, 0.025, 0.85))
+	asta.reparent(lz, false)
+	brilloLuz(lz, 1.5)
+	var a: Vector3 = manoP(f) + Vector3(0, 0.15, 0)
+	lz.global_position = a
+	lz.look_at(ctr(x), Vector3.UP, true)
+	formarLuz(lz, 0.12)
+	Sfx.play("light", -2.0)
+	var T := clampf(a.distance_to(ctr(x)) / 30.0, 0.08, 0.7)
+	later(0.12, func(): _luzHacia(lz, a, x, T, _jabalina_pega.bind(f, x, lz)))
+
+
+func _jabalina_pega(f, x, lz: Node3D) -> void:
+	if not is_instance_valid(lz):
+		return
+	if C.alive(x) and x.position.distance_to(lz.global_position) < 2.5:
+		var d: Vector3 = C.flat(x.position - f.position).normalized()
+		herir(f, x, 38.0, {"knock": d * 3.0})
+		sx_set(x, "root", 0.9)
+		C.tag(x, "CLAVADO", LUZ_C)
+		Sfx.play("hit_lanza", -2.0)
+		# atraviesa y se clava en el piso detras del rival
+		var b := lz.global_position
+		var c := b + d * 1.1 + Vector3(0, -0.95, 0)
+		fx_t(0.2, func(u, _dt):
+			if is_instance_valid(lz):
+				lz.global_position = b.lerp(c, u))
+		later(1.4, astillarLuz.bind(lz, 12, 0.1))
+	else:
+		astillarLuz(lz, 10, 0.1)
+
+
+# CEGAR (E): un reflejo de sol sale de la hoja de la espada hacia los ojos de los rivales del frente
 func _luz_g_0_1(f):
-	var tp := tip(f)
-	var fw: Vector3 = f.fwd()
-	destello(tp, 0xfff4c0, 5, 0.45)
-	luz(tp, 0xffffff, 140, 0.5)
-	for i in 14:
-		var d := fw.rotated(JY, (randf() - 0.5) * 1.3)
-		d.y = (randf() - 0.3) * 0.5
-		hebra(curvaRafaga(tp, d.normalized(), 3 + randf() * 4, {"bend": 0.1, "lift": 0.1}), {"col": 0xfff0b0, "w": 0.014, "T": 0.3, "len": 0.7, "op": 0.75})
-	if C.P in C.rivales(f) and C.P.position.distance_to(f.position) < 9:
+	var hp: Vector3 = tip(f).lerp(manoP(f), 0.45)
+	destello(hp, 0xfff2c8, 1.2, 0.45)
+	luz(hp, 0xffffff, 90, 0.4)
+	Sfx.play("light")
+	if C.P in C.rivales(f) and C.P.position.distance_to(f.position) < 9 and C.P.fwd().dot(C.flat(f.position - C.P.position).normalized()) > 0.2:
 		blancura()
-	cono(f, 8.0, 0.3, func(x, _v, _d):
+	cono(f, 9.0, 0.35, func(x, _v, _d):
+		var ojos: Vector3 = wp(x, "Head") + Vector3(0, 0.05, 0)
+		var hz := luzSolida(gRombo(hp.distance_to(ojos), 0.05, 0.05, 0.0), 0.5)
+		hz.global_position = hp
+		hz.look_at(ojos, Vector3.UP, true)
+		fx_t(0.35, func(u, _dt):
+			op(hz, 0.6 * (1.0 - u)), func(): quitar(hz))
+		destello(ojos, 0xffffff, 1.2, 0.5)
 		cegar(x, 2.5)
 		herir(f, x, 8.0)
 		C.tag(x, "CEGADO", _gl()))
 
 
-# REFLEJOS
+# CADENAS DE LUZ (E): una cadena atrapa al rival y lo jala hacia ti
 func _luz_g_0_2(f):
-	var x = tgt(f, 12.0)
+	var x = tgt(f, 11.0)
 	if x == null:
 		return whiff(f)
 	face(f, x.position)
-	C.tag(x, "REFLEJOS", _gl())
-	var cls: Array = []
-	for i in 2:
-		var c := clonLuz(f)
-		var a: float = f.yaw + (1.7 if i == 1 else -1.7)
-		c.global_position = f.position + Vector3(sin(a) * 1.4, 0, cos(a) * 1.4)
-		c.play("Aire_M_Guardia")
-		destello(c.global_position + Vector3(0, 1.1, 0), 0xfff4c0, 2, 0.3)
-		cls.append(c)
-	var gs := [0.3, 0.65, 1.0, 1.35, 1.7, 2.05]
-	var st := {"gi": 0}
-	var golpes := ["Aire_K_slash", "Aire_K_slash_5", "Aire_K_attack_4", "Aire_K_slash_3"]
-	fx_t(2.5, func(u, dt):
-		var t: float = u * 2.5
-		for c in cls:
-			if is_instance_valid(c):
-				c.avanzar(dt)
-		var gi: int = st["gi"]
-		if gi < gs.size() and t >= gs[gi]:
-			var c = cls[gi % 2]
-			if C.alive(x) and is_instance_valid(c):
-				var a := atan2(c.global_position.x - x.position.x, c.global_position.z - x.position.z) + (1.0 if gi % 2 == 1 else -1.0) * (1.1 + randf() * 0.8)
-				var np: Vector3 = sety(x.position + Vector3(sin(a) * 1.3, 0, cos(a) * 1.3), 0)
-				hebra([sety(c.global_position, 1), sety(c.global_position.lerp(np, 0.5), 1.15), sety(np, 1)], {"col": 0xfff0b0, "w": 0.03, "T": 0.3, "len": 0.8, "op": 0.7})
-				c.global_position = np
-				c.rotation.y = atan2(x.position.x - np.x, x.position.z - np.z)
-				c.play(golpes[gi % 4], 0.03, 1.7, true)
-				herir(f, x, 7.0)
-				cegar(x, 0.4)
-				destello(ctr(x), 0xfff4c0, 1.4, 0.2)
-			st["gi"] = gi + 1,
-		func():
-			for c in cls:
-				if is_instance_valid(c):
-					destello(c.global_position + Vector3(0, 1.1, 0), 0xffffff, 2.4, 0.3)
-					c.queue_free())
+	var esl: Array = []
+	for i in 20:
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.035
+		tm.outer_radius = 0.065
+		tm.rings = 8
+		tm.ring_segments = 6
+		var s := luzSolida(tm)
+		s.visible = false
+		esl.append(s)
+	Sfx.play("chime", -3.0)
+	var st := {"t": 0.0, "pega": false}
+	fx_t(1.2, func(_u, dt):
+		st["t"] += dt
+		var a: Vector3 = manoP(f)
+		var b: Vector3 = ctr(x) if C.alive(x) else a
+		var kk := clampf(st["t"] / 0.18, 0.0, 1.0)
+		for i in esl.size():
+			var s: MeshInstance3D = esl[i]
+			if not is_instance_valid(s):
+				continue
+			var fr := float(i) / (esl.size() - 1)
+			s.visible = fr <= kk
+			var q := a.lerp(b, fr * kk)
+			s.global_position = q
+			var dd := b - a
+			if dd.length() > 0.01:
+				s.look_at(q + dd, Vector3.UP if absf(dd.normalized().y) < 0.95 else Vector3.RIGHT)
+			if i % 2 == 1:
+				s.rotate_object_local(Vector3(0, 0, 1), PI * 0.5)
+			s.rotate_object_local(Vector3(1, 0, 0), PI * 0.5)
+		if kk >= 1.0 and not st["pega"]:
+			st["pega"] = true
+			_cadena_jala(f, x), func():
+		for s in esl:
+			if is_instance_valid(s) and randf() < 0.35:
+				astillarLuz(s, 2, 0.05)
+			else:
+				quitar(s))
 
 
-# QUEMADURA SOLAR
-func _luz_g_0_3(f):
-	var x = tgt(f, 16.0)
-	if x == null:
-		return whiff(f)
-	face(f, x.position)
-	var st := {"p": sety(x.position, 0)}
-	var disc := disco(0.6, GC["luz"], 0.3)
-	disc.global_position = sety(st["p"], 0.06)
-	luz(sety(st["p"], 3), 0xffe9a0, 60, 3)
-	area({"dur": 3.0, "tick": 0.3, "obj": disc, "upd": func(t, _dt):
+func _cadena_jala(f, x) -> void:
+	if not C.alive(x) or esquivo(x, false):
+		return
+	herir(f, x, 10.0, {"stun": 0.6})
+	C.tag(x, "ATRAPADO", LUZ_C)
+	var e0: Vector3 = x.position
+	var dst: Vector3 = f.position + C.flat(x.position - f.position).normalized() * 1.4
+	fx_t(0.35, func(u, _dt):
 		if C.alive(x):
-			st["p"] = (st["p"] as Vector3).lerp(sety(x.position, 0), 0.2)
-		var p: Vector3 = st["p"]
-		if is_instance_valid(disc):
-			disc.global_position = sety(p, 0.06)
-			var rr := 0.8 + minf(1.0, t) * 1.4
-			disc.scale = Vector3(rr, rr, 1)
-			if randf() < 0.5:
-				var a := randf() * 6.28
-				var q := p + Vector3(sin(a) * rr * 0.7, 0.05, cos(a) * rr * 0.7)
-				hebra([q, q + Vector3((randf() - 0.5) * 0.3, 0.8, 0), q + Vector3(0, 1.8, (randf() - 0.5) * 0.3)], {"col": 0xffd070, "w": 0.012, "T": 0.5, "len": 0.5, "op": 0.55}),
-		"on_tick": func():
-			for y in foes(f):
-				if C.hd(y.position, st["p"]) < 2.4:
-					herir(f, y, 8.0, {"dot": true})
-					quemar(y, 1.0, 4.0)})
+			var q := e0.lerp(dst, u * u)
+			x.position = Vector3(q.x, x.position.y, q.z))
 
 
-# BENDICIÓN
+# SANAR (F): placas de luz se arman sobre el cuerpo como una armadura y lo curan mientras duran
 func _luz_g_1_0(f):
-	curar(f, C.VIDA0 * 0.14)
-	emit(ctr(f), 0x7dff9e, 24, 3, 0.5, 0.25)
-	pilar(f.position, 0x7dff9e, 4, 0.8, 0.8)
+	var huesos := ["Spine2", "Spine", "LeftArm", "RightArm", "LeftForeArm", "RightForeArm", "LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg", "Hips", "Neck"]
+	Sfx.play("magic", -3.0)
+	for i in huesos.size():
+		later(0.05 * i, _placa_sanar.bind(f, huesos[i], 2.6 - 0.05 * i))
+	# cura por tramos mientras dura la armadura
+	for k in 5:
+		later(0.5 * (k + 1), func():
+			if C.alive(f):
+				curar(f, C.VIDA0 * 0.032))
 
 
-# ESCUDO DE LUZ
+func _placa_sanar(f, hn: String, dur: float) -> void:
+	var pl := luzSolida(gHex(0.14, 0.025), 0.95)
+	var desde: Vector3 = ctr(f) + Vector3(randf() - 0.5, randf() - 0.2, randf() - 0.5).normalized() * 1.1
+	var st := {"t": 0.0}
+	fx_t(dur, func(_u, dt):
+		if not is_instance_valid(pl) or not C.alive(f):
+			return
+		st["t"] += dt
+		var bp: Vector3 = wp(f, hn)
+		var fuera: Vector3 = bp - Vector3(f.position.x, bp.y, f.position.z)
+		if fuera.length() < 0.05:
+			fuera = f.fwd()
+		fuera = fuera.normalized()
+		var k := clampf(st["t"] / 0.25, 0.0, 1.0)
+		pl.global_position = desde.lerp(bp + fuera * 0.11, k * k)
+		pl.look_at(pl.global_position + fuera, Vector3.UP if absf(fuera.y) < 0.9 else Vector3.RIGHT)
+		pl.rotate_object_local(Vector3(1, 0, 0), PI * 0.5)
+		(pl.material_override as ShaderMaterial).set_shader_parameter("uG", 0.8 + 0.5 * sin(st["t"] * 8.0))
+		if randf() < 0.05:
+			spr(pl.global_position, 0x9dffb0, 0.05, {"v": Vector3(0, 1.0, 0), "T": 0.6, "s1": 0.0}), func(): astillarLuz(pl, 2, 0.04))
+
+
+# ESCUDO DE LUZ (F): un escudo solido en el brazo; nada te dana mientras dura
 func _luz_g_1_1(f):
 	f.inv = maxf(f.inv, 1.6)
 	sx_set(f, "glow", 1.6)
-	flash(ctr(f), 0xffffff, 6)
-	esfera(ctr(f), GC["luz"], 1, 1.4, 1.6, 0.3)
-
-
-# ESPEJISMO
-func _luz_g_1_2(f):
-	sx_set(f, "mirage", 3.0)
-	emit(ctr(f), GC["luz"], 24, 3, 0.5, 0.25)
-
-
-# CALOR SOLAR
-func _luz_g_1_3(f):
-	sx_set(f, "noAtk", 3.0)
-	lento(f, 3.0, 0.6)
-	var st := {"foc": tgt(f, 18.0)}
-	var cn := malla(g_cyl(0.0, 1.1, 3.6, 28, 1, true), 0xffd88a, {"op": 0})
-	var pl := luz(f.position, 0xffd070, 50, 3.1)
-	area({"dur": 3.0, "tick": 0.2, "upd": func(_t, _dt):
-		if not C.alive(f) or not is_instance_valid(cn):
+	var es := luzSolida(gHex(0.5, 0.05), 0.9)
+	brilloLuz(es, 1.0, 3.0)
+	Sfx.play("block", -4.0)
+	var st := {"primero": true}
+	fx_t(1.6, func(_u, _dt):
+		if not is_instance_valid(es) or not C.alive(f):
 			return
-		st["foc"] = tgt(f, 18.0)
-		var foc = st["foc"]
-		if foc != null:
-			if not f.jug:
-				face(f, foc.position)
-			var top: Vector3 = sety(foc.position, foc.position.y + 4)
-			cn.global_position = sety(foc.position, foc.position.y + 1.8)
-			op(cn, 0.16)
-			if is_instance_valid(pl):
-				pl.global_position = top
-			spr(top, 0xffe7a0, 1.1, {"T": 0.2, "s1": 1.3, "op": 0.7})
-			if randf() < 0.6:
-				var a := randf() * 6.28
-				var q: Vector3 = foc.position + Vector3(sin(a) * 0.5, 0.2, cos(a) * 0.5)
-				hebra([q, q + Vector3(0.15, 0.9, 0), q + Vector3(-0.1, 2, 0.1)], {"col": 0xffb060, "w": 0.012, "T": 0.45, "len": 0.5, "op": 0.5})
-		else:
-			op(cn, 0),
-		"on_tick": func():
-			var foc = st["foc"]
-			if foc != null and C.alive(foc):
-				herir(f, foc, 7.0, {"dot": true})
-				quemar(foc, 1.0, 3.0)
-				for o in alrededor(f, foc, foc.position, 1.4):
-					herir(f, o, 5.0, {"dot": true}),
-		"end": func(): quitar(cn)})
+		var p: Vector3 = wp(f, "LeftForeArm").lerp(wp(f, "LeftHand"), 0.5) + f.fwd() * 0.22
+		es.global_position = p
+		es.look_at(p + f.fwd(), Vector3.UP)
+		es.rotate_object_local(Vector3(1, 0, 0), PI * 0.5)
+		if st["primero"]:
+			st["primero"] = false
+			formarLuz(es, 0.12), func(): astillarLuz(es, 10, 0.1))
 
 
-# CÍRCULO SAGRADO (v:F)
+# CLON DE LUZ (F): deja una copia de luz que distrae; los ataques contra ti fallan mientras dura
+func _luz_g_1_2(f):
+	var c := clonLuz(f)
+	c.global_position = f.position
+	c.rotation.y = f.yaw
+	c.play("Aire_M_Guardia")
+	destello(f.position + Vector3(0, 1.1, 0), 0xfff4c0, 1.6, 0.3)
+	sx_set(f, "mirage", 2.5)
+	# tu te apartas a un lado mientras el rival mira al clon
+	var sd: Vector3 = Vector3(-f.fwd().z, 0, f.fwd().x) * (1.0 if randf() < 0.5 else -1.0)
+	var p0: Vector3 = f.position
+	fx_t(0.25, func(u, _dt):
+		if C.alive(f):
+			f.position = p0 + sd * 2.2 * (1.0 - pow(1.0 - u, 2.0)))
+	Sfx.play("magic", -4.0)
+	fx_t(2.5, func(_u, dt):
+		if is_instance_valid(c):
+			c.avanzar(dt), func():
+		if is_instance_valid(c):
+			var pc: Vector3 = c.global_position + Vector3(0, 1.0, 0)
+			destello(pc, 0xfff2c8, 1.6, 0.4)
+			for i in 12:
+				var a := luzSolida(gRombo(0.14 + randf() * 0.1, 0.05, 0.03), 0.9)
+				a.global_position = pc + Vector3(randf() - 0.5, randf() * 1.6 - 0.8, randf() - 0.5) * 0.5
+				astillarLuz(a, 1, 0.05)
+			c.queue_free())
+
+
+# SEGUNDA ESPADA (F): crea una espada de luz en la mano libre; tus golpes pegan mas fuerte mientras dura
 func _luz_v_F(f):
-	var p: Vector3 = sety(f.position, 0)
-	var ms := []
-	for e in [[4.2, 4.4, 64], [2.6, 2.7, 64], [0.5, 0.6, 6]]:
-		var m := malla(g_ring(e[0], e[1], e[2]), 0xffe04a)
-		m.rotation.x = -PI / 2
-		m.global_position = sety(p, 0.06)
-		ms.append(m)
-	for i in 6:
-		var a := i / 6.0 * PI * 2
-		pilar(p + Vector3(cos(a) * 4.3, 0, sin(a) * 4.3), 0xffe04a, 9, 0.12, 3.5)
-	var toc := {}
-	fx_t(3.5, func(u, dt):
-		for i in ms.size():
-			var m = ms[i]
-			if is_instance_valid(m):
-				m.rotation.z += dt * (i - 1) * 0.8
-				op(m, 0.9 * minf(1.0, minf(u * 8, (1 - u) * 6)))
-		if f.position.distance_to(p) < 4.4:
-			f.hp = minf(f.hp_max, f.hp + dt * 12 * 0.45)
-		nube(p + Vector3((randf() - 0.5) * 8, 0, (randf() - 0.5) * 8), 0xffe04a, 1, {"sp": 0.5, "up": 4, "T": 1, "s": 0.15})
-		for o in enemigos_cerca(f, p, 4.3):
-			var t: float = toc.get(o, 0.0) + dt
-			toc[o] = t
-			if t > 0.5:
-				toc[o] = 0.0
-				danio(f, o, 3.0, {"ignora": true})
-				o.vel *= 0.5,
-		func():
-			for m in ms:
-				quitar(m))
+	var dur := 6.0
+	sx_set(f, "espada2", dur)
+	var esp := Node3D.new()
+	C.add_child(esp)
+	var hoja := luzSolida(gRombo(0.95, 0.045, 0.012, 0.02))
+	hoja.reparent(esp, false)
+	var guarda := luzSolida(gCaja(Vector3(0.22, 0.03, 0.04)))
+	guarda.reparent(esp, false)
+	var mango := luzSolida(gRombo(0.16, 0.02, 0.02, 0.9))
+	mango.reparent(esp, false)
+	mango.position = Vector3(0, 0, -0.03)
+	brilloLuz(esp, 0.9, 3.0)
+	# agarre espejado del arma real: misma posicion relativa a la mano, en la otra mano
+	var sk: Skeleton3D = f.m.skel
+	var rh := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("mixamorig_RightHand"))
+	var rel: Transform3D = rh.affine_inverse() * f.m.hold.global_transform
+	var M := Basis.from_scale(Vector3(-1, 1, 1))
+	var rel_l := Transform3D(M * rel.basis * M, M * rel.origin)
+	var li := sk.find_bone("mixamorig_LeftHand")
+	var st := {"primero": true}
+	Sfx.play("desenvainar", -3.0)
+	fx_t(dur, func(_u, _dt):
+		if not is_instance_valid(esp):
+			return
+		if not C.alive(f):
+			quitar(esp)
+			return
+		var tf: Transform3D = sk.global_transform * sk.get_bone_global_pose(li) * rel_l
+		esp.global_transform = Transform3D(tf.basis.orthonormalized(), tf.origin)
+		if st["primero"]:
+			st["primero"] = false
+			formarLuz(esp, 0.25), func(): astillarLuz(esp, 10, 0.08))

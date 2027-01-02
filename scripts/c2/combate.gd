@@ -1688,6 +1688,10 @@ func _resolver_golpe(f: C2Luchador) -> void:
 			dmg *= MEL.get(f.el, 1.0) * habs.k_in(o, f) * (1.3 if habs.sx_on(f, "stoneW") else 1.0)
 			if habs.sx_on(o, "embers"):
 				habs.quemar(f, 3.0, 8.0)
+			if habs.sx_on(f, "espada2"):
+				# la segunda espada de luz acompana cada golpe
+				dmg *= 1.35
+				habs.spr(o.ctr(), 0xffe8a8, 0.5, {"T": 0.2, "s1": 0.9, "op": 0.8})
 			if habs.sx_on(f, "cluz"):
 				dmg *= 1.0 + 0.06 * f.luz_stack
 				f.luz_stack = mini(6, f.luz_stack + 1)
