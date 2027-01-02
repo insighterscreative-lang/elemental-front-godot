@@ -2165,7 +2165,7 @@ func _sombra_caza(f, x) -> void:
 # =====================================================================
 # DASH MANTENIDO (Shift sostenido)
 # =====================================================================
-const MANT := {"fuego": [12.5, 0.17], "rayo": [13.0, 0.17], "oscuridad": [9.0, 0.16], "aire": [10.5, 0.15], "tierra": [7.5, 0.16], "luz": [0.0, 0.18]}
+const MANT := {"fuego": [12.5, 0.17], "rayo": [13.0, 0.17], "oscuridad": [9.0, 0.16], "aire": [10.5, 0.15], "tierra": [7.5, 0.16], "luz": [9.5, 0.2]}
 
 
 func iniciar_manten(f) -> void:
@@ -2184,6 +2184,21 @@ func iniciar_manten(f) -> void:
 	elif f.el == "oscuridad":
 		f.m.visible = false
 		v_humo(f.ctr(), Color(0.07, 0.02, 0.12), 10, 1.0)
+	elif f.el == "luz":
+		# patines de luz: dos cuchillas bajo las botas que imprimen un riel de cristal
+		var pat := []
+		for i in 2:
+			var b := luzSolida(gRombo(0.55, 0.075, 0.02, 0.55), 1.0)
+			brilloLuz(b, 0.9, 1.8)
+			pat.append(b)
+			formarLuz(b, 0.08)
+		f.manten["pat"] = pat
+		f.manten["riel"] = 0.0
+		f.manten["pasos"] = 0
+		f.manten["peldano"] = 0.0
+		if f.m.has("Patin_Luz"):
+			f.play("Patin_Luz", 0.1, 1.0, true)
+		Sfx.play("chime", -6.0)
 	elif f.el == "tierra":
 		var mi := MeshInstance3D.new()
 		var bm := BoxMesh.new()
@@ -2246,23 +2261,55 @@ func tick_manten(f, dt: float) -> void:
 				herir(f, x, 18.0, {"knock": dir * 11.0, "up": 2.5})
 				C.shake(0.2)
 	elif f.el == "luz":
-		m["paso"] -= dt
-		if m["paso"] <= 0.0 and f.on_ground:
-			m["paso"] = 0.24
-			m["st"] = {"dir": dir, "t": 0.0}
-			f.yaw = atan2(dir.x, dir.z)
-			f.play("Aire_M_Arrancada", 0.03, 2.6, true)
-			var l := OmniLight3D.new()
-			l.light_color = Color("fff1c8")
-			l.light_energy = 2.0
-			l.omni_range = 3.0
-			C.add_child(l)
-			l.global_position = f.ctr()
-			m["luces"].append(l)
-		if m.has("st"):
-			var k := minf(dt, maxf(0.0, 0.1 - m["st"]["t"]))
-			f.position += m["st"]["dir"] * (19.0 * k)
-			m["st"]["t"] += dt
+		_patines_tick(f, m, dir, dt)
+
+
+## patines de luz: las cuchillas siguen las botas, el riel se imprime delante de los pies,
+## y en el aire se moldean en peldanos para dar zancadas en el vacio (dos como maximo)
+func _patines_tick(f, m: Dictionary, dir: Vector3, dt: float) -> void:
+	if m["t"] > 1.6:
+		soltar_manten(f, true)
+		return
+	f.yaw = lerp_angle(f.yaw, atan2(dir.x, dir.z), minf(1.0, dt * 9.0))
+	if f.on_ground and f.m.cur != "Patin_Luz" and f.m.has("Patin_Luz"):
+		f.play("Patin_Luz", 0.1, 1.0, true)
+	m["riel"] += dt
+	m["peldano"] -= dt
+	var pat: Array = m["pat"]
+	for i in pat.size():
+		var b: MeshInstance3D = pat[i]
+		if not is_instance_valid(b):
+			continue
+		var fp := hueso(f, "LeftFoot" if i == 0 else "RightFoot")
+		var q := Vector3(fp.x, maxf(fp.y - 0.085, f.position.y + 0.015), fp.z) + dir * 0.05
+		b.global_position = q
+		b.look_at(q + dir, Vector3.UP, true)
+		if m["riel"] > 0.03 and f.on_ground and q.y - f.position.y < 0.2:
+			var r := luzSolida(gCaja(Vector3(0.045, 0.008, 0.16)), 0.95)
+			var rp := q + dir * 0.32
+			r.global_position = Vector3(rp.x, f.position.y + 0.006, rp.z)
+			r.look_at(r.global_position + dir, Vector3.UP)
+			fx_t(0.55, func(u, _dt):
+				op(r, 0.8 * (1.0 - u)), func(): quitar(r))
+	if m["riel"] > 0.03:
+		m["riel"] = 0.0
+	# zancada en el vacio: el patin se moldea en un peldano inclinado y lo impulsa hacia arriba
+	if not f.on_ground and m["pasos"] < 2 and m["peldano"] <= 0.0 and f.vy < 2.0:
+		m["pasos"] += 1
+		m["peldano"] = 0.3
+		f.vy = 6.5
+		f.vel = dir * 7.0
+		f.play("Aire_M_Aereo1" if m["pasos"] == 1 else "Aire_M_Aereo2", 0.05, 1.3, true)
+		var fp := hueso(f, "LeftFoot" if m["pasos"] == 1 else "RightFoot")
+		var st := luzSolida(gHex(0.2, 0.03), 0.9)
+		st.global_position = fp + Vector3(0, -0.1, 0)
+		st.look_at(st.global_position + dir, Vector3.UP)
+		st.rotate_object_local(Vector3(1, 0, 0), -0.35)
+		brilloLuz(st, 0.8, 2.0)
+		formarLuz(st, 0.05)
+		spr(fp, 0xfff4d0, 0.5, {"T": 0.2, "s1": 0.9})
+		Sfx.play("chime", -8.0)
+		later(0.3, func(): astillarLuz(st, 8, 0.05))
 
 
 func soltar_manten(f, suelta: bool) -> void:
@@ -2301,13 +2348,17 @@ func soltar_manten(f, suelta: bool) -> void:
 		if L != null and is_instance_valid(L):
 			L.queue_free()
 	elif f.el == "luz":
-		for l in m["luces"]:
-			if not is_instance_valid(l):
+		# las hojas se clavan en el piso como anclas y se astillan con un chasquido
+		for bl in m.get("pat", []):
+			if not is_instance_valid(bl):
 				continue
-			var c: Vector3 = l.global_position
-			if suelta:
-				for x in foes(f):
-					if C.alive(x) and x.position.distance_to(c) < 7.0 and x.fwd().dot(C.flat(c - x.position).normalized()) > 0.2:
-						cegar(x, 2.0)
-						C.tag(x, "CEGADO", LUZ_C)
-			l.queue_free()
+			var p: Vector3 = bl.global_position
+			fx_t(0.08, func(u, _dt):
+				if is_instance_valid(bl):
+					bl.global_position = p + Vector3(0, -0.06 * u, 0)
+					bl.rotation.x = lerpf(bl.rotation.x, 0.7, u), func():
+				spr(Vector3(p.x, p.y + 0.03, p.z), 0xfff4d0, 0.4, {"T": 0.18, "s1": 0.8})
+				astillarLuz(bl, 9, 0.04))
+		if suelta:
+			f.vel = f.vel * 0.3
+			Sfx.play("chime", -4.0)

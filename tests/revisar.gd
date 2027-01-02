@@ -23,6 +23,8 @@ func _init():
 	for n in ["Hips", "Spine", "Spine2", "Neck", "Head", "LeftUpLeg", "LeftLeg", "LeftFoot", "LeftToeBase", "RightUpLeg", "RightLeg", "RightFoot", "RightToeBase", "LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand"]:
 		B[n] = m.skel.find_bone(m._hueso(n))
 	SK = m._xf_modelo(m.skel)
+	if "Patin_Luz" in OS.get_environment("CLIPS"):
+		m.crear_patinaje()
 	for clip in OS.get_environment("CLIPS").split(","):
 		var a := m.ap.get_animation(clip)
 		if a == null:

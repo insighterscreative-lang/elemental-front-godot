@@ -2573,3 +2573,149 @@ func remolinoHebrasAire(c: Vector3, r: float, o := {}) -> void:
 			var an := a0 + sg * arc * t
 			pts.append(Vector3(c.x + cos(an) * rad, c.y + y0 + float(o.get("sube", 0.0)) * t, c.z + sin(an) * rad))
 		hebraAire(pts, {"w": float(o.get("w", 0.012)) * (0.6 + randf() * 1.1), "T": float(o.get("T", 0.45)) * (0.8 + randf() * 0.4), "del": randf() * float(o.get("esc", 0.15)), "len": o.get("len", 0.45), "op": float(o.get("op", 0.5)) * (0.6 + randf() * 0.6)})
+
+
+# ---------- luz solida: la luz como materia (armas, escudos, espejos, clones) ----------
+const LUZ_ORO := Color(1.0, 0.74, 0.22)
+const SH_LUZ_SOLIDA := """shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_back, shadows_disabled, fog_disabled;
+uniform vec3 uC = vec3(1.0, 0.74, 0.22);
+uniform float uOp = 1.0;
+uniform float uG = 1.0;
+void fragment() {
+	// cristal de luz: centro dorado y bordes blancos encendidos
+	float fr = 1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0);
+	vec3 borde = vec3(1.0, 0.97, 0.88);
+	ALBEDO = mix(uC * 1.6, borde * 1.3, pow(fr, 1.2)) * (0.85 + 0.4 * uG);
+	ALPHA = uOp * (0.78 + 0.22 * fr);
+}"""
+
+
+## rombo alargado facetado (hoja de daga, punta de lanza, cristal): punta en +Z
+static func gRombo(L: float, w: float, th: float, atras := 0.12) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pf := Vector3(0, 0, L)
+	var pb := Vector3(0, 0, -L * atras)
+	var b := 0.18 * L
+	var an := [Vector3(w, 0, b), Vector3(0, th, b), Vector3(-w, 0, b), Vector3(0, -th, b)]
+	for i in 4:
+		var a: Vector3 = an[i]
+		var c: Vector3 = an[(i + 1) % 4]
+		st.add_vertex(pf); st.add_vertex(c); st.add_vertex(a)
+		st.add_vertex(pb); st.add_vertex(a); st.add_vertex(c)
+	st.generate_normals()
+	return st.commit()
+
+
+static func gHex(r: float, th: float) -> CylinderMesh:
+	var cm := CylinderMesh.new()
+	cm.top_radius = r
+	cm.bottom_radius = r
+	cm.height = th
+	cm.radial_segments = 6
+	cm.rings = 1
+	return cm
+
+
+static func gCaja(s: Vector3) -> BoxMesh:
+	var b := BoxMesh.new()
+	b.size = s
+	return b
+
+
+func luzSolida(mesh: Mesh, op := 1.0) -> MeshInstance3D:
+	return shader_malla(mesh, "luz_solida", SH_LUZ_SOLIDA, {"uC": LUZ_ORO, "uOp": op, "uG": 1.0})
+
+
+func brilloLuz(n: Node3D, I := 1.2, r := 4.0) -> OmniLight3D:
+	var l := OmniLight3D.new()
+	l.light_color = LUZ_ORO
+	l.light_energy = I
+	l.omni_range = r
+	n.add_child(l)
+	return l
+
+
+## la pieza de luz se forma con un destello y crece desde cero
+func formarLuz(m: Node3D, T := 0.15) -> void:
+	var s0 := m.scale
+	m.scale = s0 * 0.01
+	spr(m.global_position, 0xfff4d0, 0.35, {"T": 0.25, "s1": 0.7})
+	fx_t(T, func(u, _dt):
+		if is_instance_valid(m):
+			m.scale = s0 * maxf(0.01, u))
+
+
+## se rompe en astillas de luz que caen y se disuelven
+func astillarLuz(m: Node3D, n := 8, s := 0.08) -> void:
+	if not is_instance_valid(m):
+		return
+	var p := m.global_position
+	for i in n:
+		var a := luzSolida(gRombo(s * (1.0 + randf()), s * 0.35, s * 0.25), 0.9)
+		a.global_position = p + Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * 0.3
+		a.rotation = Vector3(randf(), randf(), randf()) * TAU
+		var v := Vector3(randf() - 0.5, randf() * 0.8, randf() - 0.5).normalized() * (2.0 + randf() * 3.0)
+		var rv := Vector3(randf(), randf(), randf()) * 12.0
+		fx_t(0.5 + randf() * 0.3, func(u, dt):
+			if not is_instance_valid(a):
+				return
+			v.y -= 9.0 * dt
+			a.global_position += v * dt
+			a.rotation += rv * dt
+			op(a, 0.9 * (1.0 - u)),
+			func(): quitar(a))
+	for i in 5:
+		spr(p, 0xffe6a0, 0.08, {"v": Vector3(randf() - 0.5, randf(), randf() - 0.5) * 3.0, "T": 0.5, "s1": 0.0, "g": -4.0})
+	spr(p, 0xfff4d0, 0.5, {"T": 0.2, "s1": 0.9, "op": 0.8})
+	quitar(m)
+
+
+## copia de luz del cuerpo de un luchador en su pose actual (o la de un clip en un momento dado)
+func clonCuerpoLuz(f, clip := "", tt := 0.0) -> Node3D:
+	var M = f.m
+	var prev: String = M.cur
+	var prev_t: float = M.ap.current_animation_position if M.ap.is_playing() else 0.0
+	var prev_sp: float = M.ap.speed_scale
+	if clip != "" and M.ap.has_animation(clip):
+		M.play_at(clip, tt, 0.0)
+	var g := Node3D.new()
+	C.add_child(g)
+	g.global_transform = M.model.global_transform
+	for mi in M.model.find_children("*", "MeshInstance3D", true, false):
+		var m3 := mi as MeshInstance3D
+		if m3.skin == null or not m3.visible:
+			continue
+		var am := m3.bake_mesh_from_current_skeleton_pose()
+		if am == null:
+			continue
+		var s := luzSolida(am, 0.85)
+		s.reparent(g, false)
+		s.transform = M.model.global_transform.affine_inverse() * m3.global_transform
+	if clip != "" and prev != "":
+		M.play(prev, 0.0, 1.0, true)
+		if M.ap.has_animation(prev):
+			M.ap.seek(prev_t, true)
+		M.ap.speed_scale = prev_sp
+	return g
+
+
+func opGrupo(g: Node3D, v: float) -> void:
+	if not is_instance_valid(g):
+		return
+	for c in g.get_children():
+		if c is MeshInstance3D:
+			op(c, v)
+
+
+## vuela de a hasta b (apuntando), dejando un rastro dorado
+func vuelaLuz(m: Node3D, a: Vector3, b: Vector3, T: float, fin := Callable()) -> void:
+	m.global_position = a
+	if a.distance_to(b) > 0.01:
+		m.look_at(b, Vector3.UP if absf((b - a).normalized().y) < 0.95 else Vector3.RIGHT, true)
+	fx_t(T, func(u, _dt):
+		if is_instance_valid(m):
+			m.global_position = a.lerp(b, u)
+			spr(m.global_position, 0xffd070, 0.22, {"T": 0.22, "s1": 0.0, "op": 0.7}),
+		fin)

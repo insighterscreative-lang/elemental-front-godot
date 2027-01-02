@@ -54,6 +54,7 @@ var aire_n := 0
 var salto_v := false
 var buf_salto := 0.0
 var shift_t := 0.0
+var shift_fase := 0  # 0 apretado, 1 dash del elemento, 2 modo mantenido
 var c_pend := 0.0
 var pasivo := false
 var inmortal := false

@@ -99,6 +99,8 @@ func setup(element: String, tinte := false) -> void:
 	hold.add_child(sw)
 	_guardia_combate()
 	_dashes()
+	if element == "luz":
+		crear_patinaje()
 	play("Aire_M_Guardia")
 
 static var _gw: AnimationLibrary
@@ -1413,3 +1415,132 @@ func t() -> float:
 
 func largo() -> float:
 	return ap.current_animation_length
+
+
+## Patinaje (dash mantenido de luz): zancadas alternadas como un patinador.
+## Un pie se desliza bajo el cuerpo mientras el otro empuja en diagonal hacia afuera y atras, se levanta y vuelve.
+## El cuerpo va bajo, inclinado hacia adelante, y se balancea sobre el pie que desliza. Clip en bucle de 1 s (dos zancadas).
+func crear_patinaje(nombre := "Patin_Luz", base_n := "Aire_M_Reposo") -> void:
+	if ap.has_animation(nombre) or not ap.has_animation(base_n):
+		return
+	var base := ap.get_animation(base_n)
+	var pre := str(base.track_get_path(0)).get_slice(":", 0)
+	var B := {}
+	for n in ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head", "LeftUpLeg", "LeftLeg", "LeftFoot", "RightUpLeg", "RightLeg", "RightFoot", "LeftShoulder", "LeftArm", "LeftForeArm"]:
+		var i := skel.find_bone(_hueso(n))
+		if i < 0:
+			return
+		B[n] = i
+	var SK := _xf_modelo(skel)
+	var gm := func(i: int) -> Transform3D:
+		return SK * _fk(i) if i >= 0 else SK
+	var girar := func(i: int, R: Basis) -> void:
+		var g: Transform3D = gm.call(i)
+		var par: Transform3D = gm.call(skel.get_bone_parent(i))
+		skel.set_bone_pose_rotation(i, (par.basis.orthonormalized().inverse() * (R * g.basis.orthonormalized())).get_rotation_quaternion())
+		skel.force_update_all_bone_transforms()
+	var apuntar := func(i: int, hijo: int, hacia: Vector3) -> void:
+		var g: Transform3D = gm.call(i)
+		var d0: Vector3 = ((gm.call(hijo) as Transform3D).origin - g.origin).normalized()
+		var d1 := (hacia - g.origin).normalized()
+		var ax := d0.cross(d1)
+		if ax.length() > 0.0001:
+			girar.call(i, Basis(ax.normalized(), d0.angle_to(d1)))
+	var huesos := []
+	for t in base.get_track_count():
+		if base.track_get_type(t) == Animation.TYPE_ROTATION_3D:
+			var i := skel.find_bone(str(base.track_get_path(t)).get_slice(":", 1))
+			if i >= 0 and not (i in huesos):
+				huesos.append(i)
+	for n in B:
+		if not (B[n] in huesos):
+			huesos.append(B[n])
+	var rot := {}
+	for i in huesos:
+		rot[i] = []
+	var hpos := []
+	var hips_i: int = B["Hips"]
+	var L := 1.0
+	var nk := 24
+	var FW := Vector3(0, 0, 1)
+	var IZQ := Vector3(1, 0, 0)
+	var Y0 := 0.098  # tobillo apoyado
+	for k in nk + 1:
+		var u := float(k) / nk
+		_poner_pose(base, 0.0)
+		var pies := {"Left": gm.call(B["LeftFoot"]), "Right": gm.call(B["RightFoot"])}
+		# balanceo: el peso va sobre el pie que desliza (izquierdo la primera mitad, derecho la segunda)
+		var bal := cos(u * TAU)  # +1 sobre el izquierdo, -1 sobre el derecho
+		var baja := 0.16 + 0.025 * cos(u * TAU * 2.0)  # baja mas al empujar
+		var parH: Transform3D = gm.call(skel.get_bone_parent(hips_i))
+		var off := Vector3(0.09 * bal, -baja, 0.03)
+		skel.set_bone_pose_position(hips_i, skel.get_bone_pose_position(hips_i) + parH.basis.inverse() * off)
+		skel.force_update_all_bone_transforms()
+		# inclinado hacia adelante, la cadera gira un poco hacia el pie que desliza
+		girar.call(hips_i, Basis(Vector3.UP, deg_to_rad(7.0 * bal)) * Basis(IZQ, deg_to_rad(16.0)))
+		girar.call(B["Spine"], Basis(IZQ, deg_to_rad(4.0)) * Basis(FW, deg_to_rad(-3.0 * bal)))
+		girar.call(B["Spine1"], Basis(IZQ, deg_to_rad(3.0)) * Basis(Vector3.UP, deg_to_rad(-9.0 * bal)))
+		girar.call(B["Spine2"], Basis(Vector3.UP, deg_to_rad(-6.0 * bal)))
+		# la cabeza mira al frente
+		girar.call(B["Neck"], Basis(IZQ, deg_to_rad(-12.0)))
+		girar.call(B["Head"], Basis(IZQ, deg_to_rad(-10.0)))
+		# brazo libre: se balancea cruzando el cuerpo, contrario a la pierna que empuja
+		girar.call(B["LeftArm"], Basis(Vector3.UP, deg_to_rad(-28.0 * bal)) * Basis(IZQ, deg_to_rad(-22.0 - 18.0 * bal)))
+		# piernas
+		for lado in ["Left", "Right"]:
+			var sg := 1.0 if lado == "Left" else -1.0
+			# fase propia: 0..0.5 desliza bajo el cuerpo, 0.5..0.82 empuja afuera y atras, 0.82..1 se levanta y vuelve
+			var s := fmod(u + (0.0 if lado == "Left" else 0.5), 1.0)
+			var x := 0.0
+			var z := 0.0
+			var y := Y0
+			var abre := 0.0
+			if s < 0.5:
+				var q := s / 0.5
+				x = sg * (0.11 + 0.03 * q) + 0.09 * bal
+				z = lerpf(0.12, 0.0, q)
+				abre = 6.0
+			elif s < 0.82:
+				var q := smoothstep(0.0, 1.0, (s - 0.5) / 0.32)
+				x = sg * lerpf(0.14, 0.5, q)
+				z = lerpf(0.0, -0.36, q)
+				abre = lerpf(6.0, 38.0, q)
+			else:
+				var q := smoothstep(0.0, 1.0, (s - 0.82) / 0.18)
+				x = sg * lerpf(0.5, 0.12, q)
+				z = lerpf(-0.36, 0.12, q)
+				y = Y0 + 0.2 * sin(q * PI)
+				abre = lerpf(38.0, 6.0, q)
+			var pf: Transform3D = pies[lado]
+			var T := Vector3(x, y, z)
+			var fb := Basis(Vector3.UP, deg_to_rad(abre * sg)) * pf.basis.orthonormalized()
+			var up_i: int = B[lado + "UpLeg"]
+			var lg_i: int = B[lado + "Leg"]
+			var ft_i: int = B[lado + "Foot"]
+			var S: Vector3 = (gm.call(up_i) as Transform3D).origin
+			var K: Vector3 = (gm.call(lg_i) as Transform3D).origin
+			var F: Vector3 = (gm.call(ft_i) as Transform3D).origin
+			# rodilla hacia adelante y un poco afuera, siguiendo la punta del pie
+			var polo := (Basis(Vector3.UP, deg_to_rad(abre * sg)) * FW) * 1.0 + IZQ * sg * 0.25
+			var E := _codo(S, T, (K - S).length(), (F - K).length(), polo.normalized())
+			apuntar.call(up_i, lg_i, E)
+			apuntar.call(lg_i, ft_i, T)
+			var pp: Transform3D = gm.call(skel.get_bone_parent(ft_i))
+			skel.set_bone_pose_rotation(ft_i, (pp.basis.orthonormalized().inverse() * fb).get_rotation_quaternion())
+			skel.force_update_all_bone_transforms()
+		for i in huesos:
+			rot[i].append([u * L, skel.get_bone_pose_rotation(i)])
+		hpos.append([u * L, skel.get_bone_pose_position(hips_i)])
+	var a := Animation.new()
+	a.length = L
+	a.loop_mode = Animation.LOOP_LINEAR
+	for i in huesos:
+		var tr := a.add_track(Animation.TYPE_ROTATION_3D)
+		a.track_set_path(tr, NodePath(pre + ":" + skel.get_bone_name(i)))
+		for d in rot[i]:
+			a.rotation_track_insert_key(tr, d[0], d[1])
+	var tp := a.add_track(Animation.TYPE_POSITION_3D)
+	a.track_set_path(tp, NodePath(pre + ":" + skel.get_bone_name(hips_i)))
+	for d in hpos:
+		a.position_track_insert_key(tp, d[0], d[1])
+	ap.get_animation_library("").add_animation(nombre, a)

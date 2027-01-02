@@ -31,6 +31,9 @@ const DASH := {
 	"rayo": {"d": 6.0, "t": 0.22, "c": 0.22}, "fuego": {"d": 6.0, "t": 0.45, "c": 0.26}, "tierra": {"d": 6.5, "t": 0.5, "c": 0.3, "h": 1.8},
 	"aire": {"d": 5.2, "t": 0.3, "c": 0.22, "h": 0.5}, "luz": {"d": 3.2, "t": 0.42, "c": 0.15}, "oscuridad": {"d": 5.6, "t": 0.42, "c": 0.3, "sombra": true},
 }
+## tocar el dash: voltereta en el piso, igual para todos los elementos
+const DASH_RUEDA := {"d": 3.4, "t": 0.42, "c": 0.15}
+const T_TOQUE := 0.16  # mas corto que esto es tocar; mas largo, mantener
 const MEL := {"fuego": 1.26, "rayo": 1.32, "tierra": 1.12, "aire": 1.0, "luz": 0.78, "oscuridad": 0.9}
 const MANT := {"fuego": 12.5, "rayo": 13.0, "oscuridad": 9.0, "aire": 10.5, "tierra": 7.5, "luz": 0.0}
 
@@ -72,7 +75,7 @@ var fin_t := 0.0
 var hud: C2Hud
 var habs: C2Habs
 var ultis: C2Ultis
-var MANT_V := {"fuego": 12.5, "rayo": 13.0, "oscuridad": 9.0, "aire": 10.5, "tierra": 7.5, "luz": 0.0}
+var MANT_V := {"fuego": 12.5, "rayo": 13.0, "oscuridad": 9.0, "aire": 10.5, "tierra": 7.5, "luz": 9.5}
 var tags: Array = []
 var _fx: Array = []
 var ext: C2Puente
@@ -219,7 +222,7 @@ func _hacer(f, n: String, a: Array) -> bool:
 		"sal":
 			saltar(f)
 		"dash":
-			dashear(f, Vector3(float(a[0]), 0, float(a[1])), bool(a[2]))
+			dashear(f, Vector3(float(a[0]), 0, float(a[1])), bool(a[2]), bool(a[3]) if a.size() > 3 else false)
 		"g":
 			poner_guardia(f, bool(a[0]))
 		"rc":
@@ -1068,7 +1071,7 @@ func saltar(f: C2Luchador) -> void:
 	Sfx.play("jump")
 
 
-func dashear(f: C2Luchador, dir: Vector3, agacha := false) -> void:
+func dashear(f: C2Luchador, dir: Vector3, agacha := false, rueda := false) -> void:
 	if cuenta > 0.0:
 		return
 	if puede_cancelar(f):
@@ -1091,7 +1094,7 @@ func dashear(f: C2Luchador, dir: Vector3, agacha := false) -> void:
 		f.inv = 0.32
 		f.play("TR_agachado", 0.05, 1.0, true)
 		return
-	var D: Dictionary = DASH[f.el]
+	var D: Dictionary = DASH_RUEDA if rueda else DASH[f.el]
 	var pies: bool = habs.sx_on(f, "piesR") or habs.sx_on(f, "ctierra")
 	if not pies and f.est < D["c"]:
 		return
@@ -1107,6 +1110,21 @@ func dashear(f: C2Luchador, dir: Vector3, agacha := false) -> void:
 	var a := dir.dot(fw)
 	var b := dir.dot(rt)
 	var c := ("Arrancada" if a >= 0.0 else "SaltoAtras") if absf(a) >= absf(b) else ("EsquiveDer" if b > 0.0 else "EsquiveIzq")
+	if rueda:
+		# voltereta comun: rueda pegada al piso hacia donde apunta
+		f.dash["clip"] = c
+		f.dash["rueda"] = true
+		var dr: String = {"Arrancada": "DashL_Ade", "SaltoAtras": "DashL_Atr", "EsquiveDer": "DashL_Der", "EsquiveIzq": "DashL_Izq"}[c]
+		if f.m.has(dr):
+			f.play(dr, 0.05, clampf(0.5 / (D["t"] + 0.2), 0.9, 2.2), true)
+		else:
+			f.play("Aire_M_" + c, 0.04, 1.2, true)
+		var p0 := Vector3(f.position.x, 0.05, f.position.z)
+		habs.polvo(p0, 5, {"r": 0.3, "dir": -dir, "sp": 1.8, "s": 0.6, "T": 0.6, "op": 0.26, "up": 0.25})
+		shake(0.04)
+		f.inv = 0.3
+		Sfx.play("dash")
+		return
 	if f.el == "fuego" and not f.m.has("DashF_Ade"):
 		f.dash["clip"] = "Arrancada"
 		f.yaw = atan2(dir.x, dir.z)
@@ -1294,6 +1312,11 @@ func dash_fx_tick(f: C2Luchador, ds: Dictionary, u: float, dt: float) -> void:
 	var dir: Vector3 = ds["dir"]
 	if dir == Vector3.ZERO:
 		return
+	if ds.get("rueda", false):
+		_rueda_tick(f, dir, u)
+		if u > 0.15 and u < 0.85 and randf() < 0.5:
+			habs.polvo(Vector3(f.position.x, 0.05, f.position.z), 1, {"r": 0.15, "sp": 0.8, "s": 0.4, "T": 0.4, "op": 0.2, "up": 0.2})
+		return
 	match f.el:
 		"fuego":
 			# fuego que sale de los puños hacia atras: es lo que lo empuja
@@ -1321,17 +1344,7 @@ func dash_fx_tick(f: C2Luchador, ds: Dictionary, u: float, dt: float) -> void:
 				var nr := Vector3.UP if randf() < 0.5 else Vector3.UP.cross(dir).normalized()
 				habs.cinta(habs.curvaRizo(q, -dir, 0.9 + randf() * 0.4, nr, {"r": 0.13}), {"w": 0.06, "T": 0.3, "len": 0.6, "op": 0.6})
 		"luz":
-			# voltereta en el piso: el cuerpo hecho bolita rueda hacia donde va
-			var dl := (f.global_transform.basis.inverse() * dir)
-			dl = Vector3(dl.x, 0, dl.z).normalized()
-			var eje := Vector3.UP.cross(dl).normalized()
-			# el giro va al ritmo del avance; en el medio el cuerpo baja para rodar pegado al piso
-			var ug := clampf((u - 0.1) / 0.78, 0.0, 1.0)
-			var ang := TAU * (ug * ug * (3.0 - 2.0 * ug))
-			var piv := Vector3(0, 0.42, 0)
-			var R := Basis(eje, ang)
-			var bajo := -0.12 * sin(ug * PI)
-			f.m.transform = Transform3D(R, piv - R * piv + Vector3(0, bajo, 0))
+			_rueda_tick(f, dir, u)
 			for i in 3:
 				habs.spr(habs.wp(f, "Spine2") + Vector3((randf() - 0.5) * 0.5, (randf() - 0.5) * 0.6, (randf() - 0.5) * 0.5), habs.COLS["luz"], 0.3, {"T": 0.5, "s1": 0.04, "op": 0.9})
 		"oscuridad":
@@ -1344,11 +1357,28 @@ func dash_fx_tick(f: C2Luchador, ds: Dictionary, u: float, dt: float) -> void:
 			ds["prev_pos"] = f.position
 
 
+## voltereta en el piso: el cuerpo hecho bolita rueda hacia donde va
+func _rueda_tick(f: C2Luchador, dir: Vector3, u: float) -> void:
+	var dl := (f.global_transform.basis.inverse() * dir)
+	dl = Vector3(dl.x, 0, dl.z).normalized()
+	var eje := Vector3.UP.cross(dl).normalized()
+	# el giro va al ritmo del avance; en el medio el cuerpo baja para rodar pegado al piso
+	var ug := clampf((u - 0.1) / 0.78, 0.0, 1.0)
+	var ang := TAU * (ug * ug * (3.0 - 2.0 * ug))
+	var piv := Vector3(0, 0.42, 0)
+	var R := Basis(eje, ang)
+	var bajo := -0.12 * sin(ug * PI)
+	f.m.transform = Transform3D(R, piv - R * piv + Vector3(0, bajo, 0))
+
+
 func dash_fx_fin(f: C2Luchador, ds: Dictionary) -> void:
 	var p1 := Vector3(f.position.x, 0.05, f.position.z)
 	var dir: Vector3 = ds["dir"]
-	if f.el == "luz":
+	if f.el == "luz" or ds.get("rueda", false):
 		f.m.transform = Transform3D.IDENTITY
+	if ds.get("rueda", false):
+		habs.polvo(p1, 4, {"r": 0.3, "sp": 1.5, "s": 0.6, "T": 0.6, "op": 0.24})
+		return
 	match f.el:
 		"tierra":
 			habs.polvo(p1, 8, {"r": 0.5, "sp": 2.5, "s": 0.8, "T": 0.8, "op": 0.32})
@@ -1742,9 +1772,9 @@ func input(e: InputEvent) -> void:
 		elif k == KEY_SPACE:
 			red_act("sal")
 		elif k == KEY_SHIFT:
+			# tocar = voltereta (al soltar); mantener = dash del elemento y despues su modo mantenido
 			P.shift_t = t_now
-			var dd := dir_input()
-			red_act("dash", [snappedf(dd.x, 0.0001), snappedf(dd.z, 0.0001), not _mueve_teclas()])
+			P.shift_fase = 0
 		elif k == KEY_R:
 			red_act("ult")
 		elif k == KEY_C:
@@ -1763,7 +1793,12 @@ func input(e: InputEvent) -> void:
 		if e.physical_keycode == KEY_W:
 			sprint = false
 		if e.physical_keycode == KEY_SHIFT:
+			if P.shift_t > 0.0 and P.shift_fase == 0 and t_now - P.shift_t <= T_TOQUE:
+				var dd := dir_input()
+				var quieto := not _mueve_teclas()
+				red_act("dash", [snappedf(dd.x, 0.0001), snappedf(dd.z, 0.0001), quieto, not quieto])
 			P.shift_t = 0.0
+			P.shift_fase = 0
 			if P.manten != null:
 				red_act("sman")
 	elif e is InputEventMouseButton:
@@ -1863,14 +1898,21 @@ func control_jugador(dt: float) -> void:
 				lmb_q = 0.0
 	if rmb and not P.guard and not ocupado(P) and P.dash == null:
 		red_act("g", [true])
-	if P.shift_t > 0.0 and P.dash == null and P.manten == null and t_now - P.shift_t > 0.18 and _k(KEY_SHIFT):
+	if P.shift_t > 0.0 and P.shift_fase == 0 and t_now - P.shift_t > T_TOQUE and _k(KEY_SHIFT):
+		P.shift_fase = 1
+		# luz no tiene dash de arranque: empieza a patinar de una
+		if P.el != "luz":
+			var dd := dir_input()
+			if not _mueve_teclas():
+				dd = P.fwd()
+			red_act("dash", [snappedf(dd.x, 0.0001), snappedf(dd.z, 0.0001), false, false])
+	if P.shift_t > 0.0 and P.shift_fase == 1 and P.dash == null and P.manten == null and _k(KEY_SHIFT):
 		P.shift_t = 0.0
+		P.shift_fase = 2
 		red_act("man")
 	if P.manten != null:
 		P.guard = false
-		if P.el == "luz":
-			P.mov = null
-		else:
+		if true:
 			var dm: Vector3 = flat(P.mov).normalized() if P.moving and P.mov != null else P.fwd()
 			P.mov = dm * MANT_V[P.el]
 			P.yaw = lerp_ang(P.yaw, atan2(dm.x, dm.z), minf(1.0, dt * (18.0 if P.el == "aire" else 10.0)))
@@ -1951,7 +1993,7 @@ func ia(e: C2Luchador, dt: float, T: C2Luchador) -> void:
 			vm = lat + dir_p * (0.5 if dist > 5.0 else -0.4 if dist < 3.0 else 0.0)
 		vm = vm.normalized()
 		e.yaw = lerp_ang(e.yaw, atan2(vm.x, vm.z), minf(1.0, dt * 10.0))
-		e.mov = null if e.el == "luz" else vm * MANT_V[e.el]
+		e.mov = vm * MANT_V[e.el]
 		if ai["mant_t"] <= 0.0 or (ai.get("mant_plan", "") == "acercar" and dist < 2.4):
 			habs.soltar_manten(e, true)
 			ai["calma"] = 0.0
